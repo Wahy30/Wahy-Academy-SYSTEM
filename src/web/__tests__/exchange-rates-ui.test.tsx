@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
 import { canOpenPage } from '../access';
-import { ExchangeRates, scaleRate, showRate } from '../../modules/billing/ui/ExchangeRates';
+import { ExchangeRates, scaleRate, rateText } from '../../modules/billing/ui/ExchangeRates';
 const me = (role: Role): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'account.self'] });
 const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200, headers: { 'content-type': 'application/json' } });
 const rate = { id: 'r1', from_currency: 'USD', to_currency: 'EGP', effective_date: '2026-12-01', rate_scaled: 51_250_000, rate_scale: 1_000_000, created_by: 'user:x', created_at: '2026-12-01T10:00:00.000Z' };
@@ -15,23 +15,24 @@ describe('exchange rate screen', () => {
   it('scales rates exactly and rejects bad text', () => {
     expect(scaleRate('51.25')).toBe(51_250_000); expect(scaleRate('0.000001')).toBe(1); expect(scaleRate('50')).toBe(50_000_000);
     for (const t of ['', '0', '0.0', '-1', '1.2345678', 'abc', '1e3', '1,5']) expect(scaleRate(t)).toBeNull();
-    expect(showRate(51_250_000, 1_000_000)).toBe('51.25'); expect(showRate(50_000_000, 1_000_000)).toBe('50.0'); expect(showRate(1, 1_000_000)).toBe('0.000001');
+    expect(rateText(51_250_000, 1_000_000)).toBe('51.250000'); expect(rateText(50_000_000, 1_000_000)).toBe('50.000000'); expect(rateText(1, 1_000_000)).toBe('0.000001');
   });
-  // ٨ ديسمبر ٢٠٢٦: شاشة المصدر بتقول «1 USD = 53.9225 EGP» والقايمة كانت بتقول «53.922479» — نفس الرقم بشكلين.
-  it('the list reads the same four decimals as the source screen', async () => {
+  // ٨ ديسمبر ٢٠٢٦ (قرار المالك): ست منازل ثابتة في كل مكان — القايمة وشاشة المصدر بيعرضوا نفس الرقم بالحرف،
+  // لأن ده الرقم المخزّن اللي القيد بيتحسب بيه.
+  it('the list reads the same six decimals as the source screen', async () => {
     const long = { ...rate, rate_scaled: 53_922_479 };
     vi.stubGlobal('fetch', vi.fn(async () => json({ rates: [long] })));
     await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
-    expect(host.textContent).toContain('1 USD = 53.9225 EGP');
-    expect(host.textContent).not.toContain('53.922479');
+    expect(host.textContent).toContain('1 USD = 53.922479 EGP');
+    expect(host.textContent).not.toContain('1 USD = 53.9225 EGP');
   });
-  // ٨ ديسمبر ٢٠٢٦: الصفوف القديمة كانت بتفقد الأصفار («53.922»، «52.4»، «56.0») جنب صف بـ٤ منازل — نفس العمود بشكلين.
-  it('every row carries four decimals, including the ones that end in zeros', async () => {
+  // ٨ ديسمبر ٢٠٢٦: كل صف بياخد ست منازل، واللي بيكمل بأصفار بيظهر بأصفاره («52.400000»، «56.000000») مش «52.4».
+  it('every row carries six decimals, including the ones that end in zeros', async () => {
     const rows = [{ ...rate, id: 'r3', rate_scaled: 53_922_479 }, { ...rate, id: 'r2', rate_scaled: 52_400_000 }, { ...rate, id: 'r1', rate_scaled: 56_000_000 }];
     vi.stubGlobal('fetch', vi.fn(async () => json({ rates: rows })));
     await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
     const cells = [...host.querySelectorAll('td[data-label="السعر"]')].map((c) => c.textContent);
-    expect(cells).toEqual(['1 USD = 53.9225 EGP', '1 USD = 52.4000 EGP', '1 USD = 56.0000 EGP']);
+    expect(cells).toEqual(['1 USD = 53.922479 EGP', '1 USD = 52.400000 EGP', '1 USD = 56.000000 EGP']);
     expect(host.textContent).not.toContain('= 52.4 EGP'); expect(host.textContent).not.toContain('= 56.0 EGP');
   });
   it('only owner and accountant can open the page', () => {
@@ -43,8 +44,8 @@ describe('exchange rate screen', () => {
   it('lists rates for the accountant without a form, owner gets the form and saves with a key', async () => {
     const fetch = vi.fn(async (_u: string, init?: RequestInit) => init?.method === 'POST' ? json({ ...rate }) : json({ rates: [rate] })); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<ExchangeRates me={me('accountant')} />));
-    expect(host.textContent).toContain('1 USD = 51.2500 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
-    const table=host.querySelector('table[aria-label="أسعار الصرف"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['ساري من','السعر','اتسجل']);expect(table.querySelector('td[data-label="السعر"][dir="ltr"]')?.textContent).toBe('1 USD = 51.2500 EGP');
+    expect(host.textContent).toContain('1 USD = 51.250000 EGP'); expect(host.querySelector('[aria-label="تسجيل سعر"]')).toBeNull();
+    const table=host.querySelector('table[aria-label="أسعار الصرف"]')!;expect(table).not.toBeNull();expect([...table.querySelectorAll('th[scope="col"]')].map(h=>h.textContent)).toEqual(['ساري من','السعر','اتسجل']);expect(table.querySelector('td[data-label="السعر"][dir="ltr"]')?.textContent).toBe('1 USD = 51.250000 EGP');
     act(() => root.unmount()); root = createRoot(host);
     await act(async () => root.render(<ExchangeRates me={me('owner')} />));
     const input = host.querySelector('input[placeholder="51.25"]') as HTMLInputElement, refInput = host.querySelector('input[placeholder="مثال: نشرة البنك المركزي"]') as HTMLInputElement, btn = [...host.querySelectorAll('button')].find((b) => b.textContent === 'تسجيل') as HTMLButtonElement;

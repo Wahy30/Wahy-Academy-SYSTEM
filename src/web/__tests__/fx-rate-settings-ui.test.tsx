@@ -20,14 +20,14 @@ describe('fx rate settings screen', () => {
     await act(async () => root.render(<FxRateSettings me={me('admin')} />));
     expect(fetch).not.toHaveBeenCalled();
   });
-  // ٨ ديسمبر ٢٠٢٦: «1 USD = 53.922479 EGP» و«2026-12-07» — سعر بستة منازل وتاريخ ISO وسط شاشات عربية.
-  it('the last rate reads with four decimals at most, on an Arabic date', async () => {
+  // ٨ ديسمبر ٢٠٢٦ (قرار المالك): ست منازل ثابتة، والرقم اللي على الشاشة هو المخزّن بالحرف، والتاريخ عربي.
+  it('the last rate reads with six fixed decimals on an Arabic date', async () => {
     const fetch = vi.fn(async () => json({ ...data, last_rate: { effective_date: '2026-12-07', rate_scaled: 53922479, status: 'accepted', source: 'x' } }));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<FxRateSettings me={me('owner')} />));
     const line = host.querySelector('[data-last-rate]')?.textContent ?? '';
-    expect(line).toContain('1 USD = 53.9225 EGP');
-    expect(line).not.toContain('53.922479');
+    expect(line).toContain('1 USD = 53.922479 EGP');
+    expect(line).not.toContain('1 USD = 53.9225 EGP');
     expect(line).toContain('7 ديسمبر 2026');
     expect(line).not.toContain('2026-12-07');
   });
@@ -37,7 +37,7 @@ describe('fx rate settings screen', () => {
     const a = host.querySelector('a[href="https://www.exchangerate-api.com"]') as HTMLAnchorElement;
     expect(a.textContent).toBe('Rates By Exchange Rate API'); expect(a.rel).toContain('noopener');
     const table=host.querySelector('table[aria-label="مصادر سعر الصرف"]')!;expect(table.querySelectorAll('thead th[scope="col"]')).toHaveLength(3);expect(table.querySelectorAll('tbody tr')).toHaveLength(2);
-    expect(host.textContent).toContain('1 USD = 48.5000 EGP');
+    expect(host.textContent).toContain('1 USD = 48.500000 EGP');
     await act(async () => ([...host.querySelectorAll('button')].find((b) => b.textContent === 'إقفال') as HTMLButtonElement).click());
     let post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/fx-sources/enable'); expect(JSON.parse(String(post[1]!.body))).toEqual({ code: 'open_er_api', enabled: false, expected_updated_at: 'T1' });

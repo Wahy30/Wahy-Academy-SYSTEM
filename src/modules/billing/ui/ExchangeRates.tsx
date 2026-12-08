@@ -20,12 +20,17 @@ export function scaleRate(text: string): number | null {
   const n = Number(m[1]) * 1_000_000 + Number((m[2] ?? '').padEnd(6, '0'));
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
-export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
-/** سعر الصرف اللي الموظف بيقراه: ٤ منازل عشرية بالكتير (قرار المالك ٨ ديسمبر ٢٠٢٦ — «53.922479» مش سعر يتقرا).
- *  تقريب للعرض بس؛ الرقم المخزّن بمنازله الكاملة ومش بيتغير، والقيود بتتحسب من المخزّن. */
-export const rateText = (scaled: number, scale: number) => { const v = scaled / scale; return Number.isFinite(v) ? v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') : 'مش متاح'; };
-/** تثبيت عدد المنازل العشرية جوه العمود (رِلي المنسق 2:39:42 م — مراجعة الفلوس): كل الصفوف بتتعبّى لأطول كسور ظاهر، من غير ما رقم يفقد دقته. */
-export const alignRates = (rows: readonly RateRow[]) => { const texts = rows.map((x) => showRate(x.rate_scaled, x.rate_scale)); const maxFrac = texts.reduce((m, t) => Math.max(m, (t.split('.')[1] ?? '').length), 0); return texts.map((t) => { const [w, f = ''] = t.split('.'); return w + '.' + f.padEnd(maxFrac, '0'); }); };
+/** سعر الصرف اللي الموظف بيقراه: **ست منازل عشرية ثابتة** — نفس دقة السعر المخزّن (قرار المالك ٨ ديسمبر ٢٠٢٦:
+ *  كل رقم على الشاشة لازم يطابق مصدره؛ التقريب للعرض بيخلّي المحاسب يدوّر على رقم غير اللي القيد اتحسب بيه).
+ *  البناء من العدد الصحيح مش من قسمة عشرية، فالرقم ما بيفقدش دقة. */
+export const rateText = (scaled: number, scale: number) => {
+  if (!Number.isSafeInteger(scaled) || !Number.isFinite(scale) || scale <= 0) return 'مش متاح';
+  const digits = Math.round(Math.log10(scale));
+  if (digits < 0 || digits > 12) return 'مش متاح';
+  const sign = scaled < 0 ? '−' : '';
+  const s = String(Math.abs(scaled)).padStart(digits + 1, '0'), cut = s.length - digits;
+  return sign + s.slice(0, cut) + '.' + (s.slice(cut) + '000000').slice(0, Math.max(6, digits));
+};
 const today = () => new Date().toISOString().slice(0, 10);
 // رسائل التعارض المسموح عرضها من الخادم (قائمة بيضاء — نص الخادم الخام ميتعرضش أبدًا)
 const JUMP_CONFLICT = 'rate differs from the last rate by more than 3%: explicit confirmation required';
@@ -53,7 +58,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><TextField label="إلى" value={to} readOnly dir="ltr" /></div>
-      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
+      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const rows = r.rates.map((rate)=>({rate,aligned:rateText(rate.rate_scaled,rate.rate_scale)})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'date',label:'ساري من',headerScope:'col',mobileLabel:'ساري من',render:x=>formatDate(x.rate.effective_date)},
         {key:'rate',label:'السعر',headerScope:'col',mobileLabel:'السعر',dir:'ltr',render:x=><>1 {x.rate.from_currency} = {x.aligned} {x.rate.to_currency}</>},
         {key:'created',label:'اتسجل',headerScope:'col',mobileLabel:'اتسجل',render:x=>formatDate(cairoDay(x.rate.created_at))}

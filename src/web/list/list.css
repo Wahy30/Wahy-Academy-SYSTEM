@@ -29,9 +29,14 @@
 
 .row-menu > summary::-webkit-details-marker { display: none; }
 
-.row-menu-panel { position: absolute; z-index: 5; inset-inline-start: 0; top: 40px; display: flex; flex-direction: column; gap: .25rem; min-width: 12rem; padding: .4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); }
+/* الپانل بيرسم في `body` (portal) وموضعه بيتحسب من rect الزرار في `RowMenu.tsx`.
+   عيب WAHY-QA-015 (٨ ديسمبر ٢٠٢٦): كان `position:absolute` جوه الخلية، فـ`sticky` الخلية بتحجبه،
+   و`overflow:auto` بتاع الجدول بيقصّه، و`inset-inline-start:0` في RTL رماه ٦٠px برّه الشاشة. */
+.row-menu-panel { position: fixed; z-index: 40; display: flex; flex-direction: column; gap: .25rem; min-width: 12rem; padding: .4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); }
 
 .row-menu-panel button.link { text-align: start; white-space: nowrap; }
+/* بند القايمة هو الزرار نفسه (role=menuitem) — الإطار بيبان عليه. */
+.row-menu-panel [role="menuitem"]:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 /* كثافة صف القايمة (عيب 8 ديسمبر، users = 66px مقابل billing = 33px): زرار الإجراء جوّه الخلية
    كان min-height 30px بيرفع كل صف. هنا بياخد مقاس سطر واحد زي روابط billing، والقايمة بتفضل
    هي المكان اللي فيه الإجراءات الخطرة. */
@@ -127,8 +132,8 @@
 /* بين ٦٤٠ و١١٥٠: ٧ أعمدة محتاجة ١٠٩٣px + هامش (قياس 8 ديسمبر 2026)، فأي عرض أقل بياخد التخطيط المطوي، فاللي مش أساسي بيتنقل لـ«تفاصيل» — قاعدة واحدة في الكومبوننت، مفيش شاشة بتتلمس.
    (قياس 8 ديسمبر 2026 على شكل شاشة الحصص: الجدول محتاج ٩٥٦px والحاوية ٧٥١ عند ٧٦٨، فعمود «الوقت» بيتفعّص ٨٩px والنص بيتكسر كلمة في سطر.) */
 @media (max-width: 1149px) {
-  /* خلية منيو الصف بتترسم فوق الخلايا اللي بعدها، وإلا الپانل بيطلع تحتها والنص بتاعها بيبان فوقه.
-     القيمة 5 هي نفس طبقة الپانلات المستخدمة في الملف (`.row-menu-panel`)، مش رقم جديد. */
+  /* خلية منيو الصف بتترسم فوق الخلايا اللي بعدها (كروت الموبايل بتتراكب). الپانل نفسه بقى portal في
+     `body`، فمش محتاج طبقة هنا. */
   .screen-table-scroll:not(.no-cards) td:has(.row-menu) { position: relative; z-index: 5; }
   .screen-table-scroll:not(.no-cards) td[data-more], .screen-table-scroll:not(.no-cards) thead th[data-more] { display: none; }
   .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .1rem .5rem .2rem; }
@@ -247,11 +252,6 @@
 .row-menu summary::-webkit-details-marker { display: none; }
 
 .row-menu[open] summary { border-color: var(--brand); color: var(--brand-hover); }
-
-.row-menu-body { position: absolute; inset-inline-end: 0; top: calc(100% + 4px); z-index: 40; min-width: 12rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px var(--c-shadow-2)); padding: .35rem; display: grid; gap: .25rem; }
-
-.row-menu-body button { width: 100%; justify-content: flex-start; text-align: start; }
-
 /* QA: main table كانت overflow:hidden فبتخلي الجدول نفسه سكرول كونتينر، ورأس الليست الثابت كان بيلتصق
    بالنسبة للجدول فبيظهر تحت الصف الأول. الليست لازم overflow:visible عشان الرأس يتثبت على الشاشة. */
 main table.lv-table { overflow: visible; }

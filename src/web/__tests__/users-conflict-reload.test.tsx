@@ -29,7 +29,9 @@ it('reloads users on 409 and sends the fresh version on explicit retry', async (
   // ٨ ديسمبر ٢٠٢٦: إجراءات الصف بقت جوه قائمة «⋯» (`details.row-menu`)، والزرار اسمه «إيقاف الحساب»
   // (نفس اسم زرار التأكيد في الحوار) مش «إيقاف». الاختبار بيفتح القائمة زي المستخدم قبل ما يدوس.
   const openRowMenu = () => host.querySelector<HTMLElement>('tbody details.row-menu > summary')!.click();
-  const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف الحساب')!;
+  // ٨ ديسمبر ٢٠٢٦ (WAHY-QA-015): الپانل بقى portal في `body` برّه الجدول (كان جوه الخلية فحاوية السكرول
+  // كانت بتقصّه و`sticky` الخلية بتحجبه) — الزرار مش جوه `tbody` خلاص.
+  const toggle = () => Array.from(document.body.querySelectorAll<HTMLButtonElement>('.row-menu-panel button')).find((b) => b.textContent === 'إيقاف الحساب')!;
   const confirmToggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === 'إيقاف الحساب')!;
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));

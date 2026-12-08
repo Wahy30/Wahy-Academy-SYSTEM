@@ -3,6 +3,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
+import { RowMenu } from '../../../web/list/RowMenu';
 import { useResource } from '../../../web/useResource';
 import { PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable } from '../../../web/components';
 import { Result } from './parts';
@@ -55,15 +56,13 @@ function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, 
       {key:'price',label:'السعر الشهري',render:({p,list})=><>{list.length ? list.map((r) => <div key={r.id}><Money amount={r.amount} currency={r.currency} /></div>) : <EmptyState as="span" className="hint" message={`مفيش سعر. الباقة دي مسودة — حدّد سعرها عشان تبقى نشطة.`} />}</>},
       {key:'date',label:'يبدأ من',render:({p,list})=><>{list.map((r) => <div key={r.id}>{formatDate(r.effective_from)}</div>)}</>},
       {key:'status',label:'حالة السعر',render:({p,list})=><>{list.map((r) => <div key={r.id} className="screen-actions"><StatusBadge tone={STATE_TONES[r.state]}>{STATE_LABEL[r.state]}</StatusBadge>{r.confirmed ? <StatusBadge tone="success">متأكد</StatusBadge> : <StatusBadge tone="warning">مش متأكد</StatusBadge>}</div>)}</>},
-      {key:'actions',label:'إجراءات',render:({p,list})=><><details className="row-menu" open={menu.open === p.id} onToggle={(e) => { const el = e.currentTarget; if (el.open && menu.open !== p.id) menu.openPanel(p.id); else if (!el.open && menu.open === p.id) menu.closePanel(); }}><summary aria-label={`إجراءات ${packageName(p)}`}>⋯</summary>
-          <div className="row-menu-panel">
+      {key:'actions',label:'إجراءات',render:({p,list})=><><RowMenu open={menu.open === p.id} onOpenChange={(next) => (next ? menu.openPanel(p.id) : menu.closePanel())} label={`إجراءات ${packageName(p)}`} rowKey={p.id}>
             {list.map((r) => <span key={r.id} className="screen-actions">
               {!r.confirmed && canConfirmPrices(me) && <button type="button" disabled={busy} onClick={() => onConfirm(r)}>تأكيد السعر</button>}
               {!r.confirmed && !r.in_use && <button type="button" className="billing-danger" disabled={busy} onClick={() => onWithdraw(r)}>سحب</button>}
             </span>)}
             {canTogglePackages(me) && p.updated_at && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{p.active ? 'إيقاف البيع' : 'تفعيل البيع'}</>} onClick={() => onToggle(p, !p.active)} />}
-          </div>
-        </details></>}
+        </RowMenu></>}
     ]}/>
   </article>;
 }

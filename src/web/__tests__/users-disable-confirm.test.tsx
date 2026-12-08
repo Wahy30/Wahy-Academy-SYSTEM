@@ -21,6 +21,9 @@ const setup = () => {
 
 // عقد مرحلة D (06/12/2026): التأكيد بقى حوار في الشاشة بدل window.confirm — نفس الشرط (اسم المستخدم ظاهر)
 // ونفس الأثر (مفيش PATCH غير بعد التأكيد)، والتأكيد بيبعت PATCH واحد.
+// ٨ ديسمبر ٢٠٢٦: پانل قائمة الصف بقى portalled لـ`document.body` (خارج الصف اللي فيه `overflow`)،
+// وبيترندر لما القايمة تتفتح بس. فالوصول للپانل بقى بالـ`aria-controls` بتاع الـ`summary` — مش بكلاس
+// جوه الصف. اللي بيتقاس لسه نفسه: التأكيد بيظهر باسم الموظف، والرجوع مبيبعتش PATCH.
 it('تعطيل مستخدم بيسأل تأكيد فيه اسمه في حوار الشاشة، والرجوع ميبعتش PATCH', async () => {
   const { host, root, calls } = setup();
   const proto = HTMLDialogElement.prototype;
@@ -31,13 +34,17 @@ it('تعطيل مستخدم بيسأل تأكيد فيه اسمه في حوار 
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     // ٦٤ (مقصود): الإجراء اتنقل جوّه قايمة الصف واسمه بقى «إيقاف الحساب» — فالتست بيفتح القايمة الأول
     // ويدوس من جواها، زي ما الموظف بيعمل بالظبط.
-    const toggle = () => {
-      const menu = host.querySelector<HTMLDetailsElement>('tbody td.cell-actions details')!;
-      if (!menu.open) menu.querySelector('summary')!.click();
-      return Array.from(menu.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === 'إيقاف الحساب')!;
+    // الفتح بيمر بـ`act`: الپانل بيتولد من إعادة رندر بعد ما القايمة تتفتح.
+    const rowMenu = async () => {
+      const menu = host.querySelector<HTMLDetailsElement>('tbody details.row-menu')!;
+      const summary = menu.querySelector('summary')!;
+      if (!menu.open) await act(async () => summary.click());
+      const panel = document.getElementById(summary.getAttribute('aria-controls') ?? '');
+      return Array.from(panel?.querySelectorAll<HTMLButtonElement>('button') ?? []);
     };
+    const toggle = async () => (await rowMenu()).find((b) => b.textContent === 'إيقاف الحساب')!;
     const dialogButton = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === text)!;
-    await act(async () => toggle().click());
+    await act(async () => (await toggle()).click());
     const dialog = host.querySelector('dialog');
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent).toContain('Fake User');
@@ -45,7 +52,7 @@ it('تعطيل مستخدم بيسأل تأكيد فيه اسمه في حوار 
     await act(async () => {});
     expect(host.querySelector('dialog')).toBeNull();
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0);
-    await act(async () => toggle().click());
+    await act(async () => (await toggle()).click());
     await act(async () => dialogButton('إيقاف الحساب').click());
     await act(async () => {});
     expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(1);

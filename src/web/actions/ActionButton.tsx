@@ -23,6 +23,8 @@ export const ACTION_UNAVAILABLE = 'الإجراء ده مش متاح لحساب�
 const TONE_ORDER: Record<ActionTone, number> = { primary: 0, secondary: 1, danger: 2, utility: 3 };
 
 export type ActionButtonProps = {
+  /** دور ARIA اختياري — بيتحط على الزرار نفسه لما الكومبوننت بيبقى بند جوه قائمة (`menuitem`). الافتراضي: مفيش دور. */
+  role?: string;
   /** اختياري (قرار المالك ٨ ديسمبر ٢٠٢٦): إجراء محلي مش جاي من السيرفر = ظاهر ومسموح. */
   action?: ActionView | null;
   label: ReactNode;
@@ -57,14 +59,14 @@ export type ActionButtonProps = {
 /** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */
 export const LOCAL_ACTION: ActionView = { visible: true, allowed: true };
 
-export function ActionButton({ action = LOCAL_ACTION, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed }: ActionButtonProps) {
+export function ActionButton({ action = LOCAL_ACTION, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed, role }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   // `legacy` = شكل الشاشة الحالي (مفيش كلاسات .wahy-action*): الكومبوننت بيملك السلوك والشكل لسه للشاشة.
   const legacy = shape === 'legacy';
   // في `legacy` مفيش سبب مخترع: الزرار بيفضل مقفول زي ما كان، من غير tooltip أو سطر جديد.
   const reason = action.allowed ? null : action.reason ?? (legacy ? null : ACTION_UNAVAILABLE);
-  return <ReasonedButton type="button" data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title} aria-pressed={ariaPressed}
+  return <ReasonedButton type="button" role={role} data-tone={shown} data-shape={legacy ? 'legacy' : undefined} title={title} aria-pressed={ariaPressed}
     className={(legacy ? 'wahy-action-legacy' : 'wahy-action wahy-action-' + shown) + (className ? ' ' + className : '')}
     disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
 }

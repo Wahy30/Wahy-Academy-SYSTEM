@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, ROLE_LABELS, type Role } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
+import { userLabel } from '../../../web/labels';
 import { EmptyState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { ListView } from '../../../web/list/ListView';
+import { RowMenu } from '../../../web/list/RowMenu';
 import { TextField } from '../../../web/form/TextField';
 import { useConfirm } from '../../../web/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
@@ -133,7 +135,7 @@ export function Users({ meId }: { meId: string }) {
   const patch = async (u: User, body: Partial<User>) => {
     if (needsReload) return;
     // تأكيد صريح بالاسم قبل تعطيل حساب — التعطيل بيقفل الجلسات فورًا
-    if (body.active === false && u.active && !(await ask({ title: `إيقاف حساب ${u.name}`, body: `${ROLE_LABELS[u.role]} · هيتقفل فورًا وكل جلساته هتتنهي.`, confirmLabel: 'إيقاف الحساب' }))) return;
+    if (body.active === false && u.active && !(await ask({ title: `إيقاف حساب ${userLabel(u)}`, body: `${ROLE_LABELS[u.role]} · هيتقفل فورًا وكل جلساته هتتنهي.`, confirmLabel: 'إيقاف الحساب' }))) return;
     return withPatchLock(() => act(() => api('PATCH', `/users/${u.id}`, { ...body, expected_updated_at: u.updated_at }, undefined, EMAIL_ERRORS), 'اتحفظ.', true));
   };
   const saveEmail = (u: User) => {
@@ -145,16 +147,16 @@ export function Users({ meId }: { meId: string }) {
   const resetPw = (u: User) => {
     // كود استعادة مرة واحدة بيوصل للشخص نفسه — الإدارة مبتحطش كلمة سر لحد (تشديد أمني، بند الاستعادة 1)
     void (async () => {
-      if (!(await ask({ title: `إصدار كود استعادة لـ ${u.name}`, body: 'الكود هيظهر مرة واحدة بس، وصالح لمدة 30 دقيقة، وكل إصدار بيرفع تنبيه.', confirmLabel: 'إصدار الكود' }))) return;
+      if (!(await ask({ title: `إصدار كود استعادة لـ ${userLabel(u)}`, body: 'الكود هيظهر مرة واحدة بس، وصالح لمدة 30 دقيقة، وكل إصدار بيرفع تنبيه.', confirmLabel: 'إصدار الكود' }))) return;
       await act(async () => {
         const r = await api<{ code: string; expires_at: string }>('POST', `/users/${u.id}/password-reset-code`);
-        setIssuedCode({ name: u.name, code: r.code, expires_at: r.expires_at });
+        setIssuedCode({ name: userLabel(u), code: r.code, expires_at: r.expires_at });
       }, 'اتصدر الكود. سلّمه للشخص نفسه.');
     })();
   };
   const reset2fa = (u: User) => {
     void (async () => {
-      if (!(await ask({ title: `إلغاء التحقق بخطوتين لـ ${u.name}`, body: 'هيحتاج يفعله تاني.', confirmLabel: 'إلغاء التحقق' }))) return;
+      if (!(await ask({ title: `إلغاء التحقق بخطوتين لـ ${userLabel(u)}`, body: 'هيحتاج يفعله تاني.', confirmLabel: 'إلغاء التحقق' }))) return;
       await act(() => api('POST', `/users/${u.id}/2fa/reset`), 'اتلغى.');
     })();
   };
@@ -189,7 +191,7 @@ export function Users({ meId }: { meId: string }) {
         {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText> <span className="hint lv-inline-note" dir="ltr">· {u.username}</span></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailEdit.open === u.id && emailDraft?.id === u.id ? (
                 <div>
-                  <TextField ariaLabel={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(v) => setEmailDraft({ id: u.id, value: v })} />
+                  <TextField ariaLabel={`إيميل ${userLabel(u)}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(v) => setEmailDraft({ id: u.id, value: v })} />
                   <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" label="حفظ" onClick={() => void saveEmail(u)} />
                   <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء" onClick={() => { setEmailDraft(null); emailEdit.closePanel(); }} />
                 </div>
@@ -209,15 +211,12 @@ export function Users({ meId }: { meId: string }) {
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>},
         {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
-                <details className="row-menu" open={rowMenu.open === u.id} onToggle={(e) => { const el = e.currentTarget; if (el.open && rowMenu.open !== u.id) rowMenu.openPanel(u.id); else if (!el.open && rowMenu.open === u.id) rowMenu.closePanel(); }}>
-                  <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
-                  <div className="row-menu-panel">
+                <RowMenu open={rowMenu.open === u.id} onOpenChange={(next) => (next ? rowMenu.openPanel(u.id) : rowMenu.closePanel())} label={`إجراءات ${userLabel(u)}`} rowKey={u.id}>
                     <span className="hint row-menu-note">آخر دخول: {fmt(u.last_login_at)}</span>
                     <ActionButton action={{ visible: true, allowed: !(u.id === meId || patching || needsReload), reason: u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.' }} tone={u.active ? 'danger' : 'secondary'} busy={patching} label={u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'} onClick={() => void patch(u, { active: !u.active })} />
                     <ActionButton action={LOCAL_ACTION} tone="utility" label="كود استعادة" onClick={() => resetPw(u)} />
                     {u.totp_enabled && <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء التحقق بخطوتين" onClick={() => reset2fa(u)} />}
-                  </div>
-                </details>
+                </RowMenu>
               </>}
       ]}/></div>
 

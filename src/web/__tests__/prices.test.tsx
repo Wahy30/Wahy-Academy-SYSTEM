@@ -18,6 +18,18 @@ describe('packages and prices screen', () => {
   const buttons = (text: string) => Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === text);
   // الشاشة بقت فيها فورمين (باقة جديدة + سعر جديد) — استعلامات السعر بتتقفل على فورم السعر.
   const priceForm = () => Array.from(host.querySelectorAll('form')).find((f) => f.textContent?.includes('حفظ السعر'))!;
+  // ٨ ديسمبر ٢٠٢٦: پانل قائمة الصف بقى portalled لـ`document.body` وبيترندر لما القايمة تتفتح بس —
+  // فبنفتح قايمة الصف بالـ`summary` ونقرا الپانل من `aria-controls`، بدل ما ندوّر جوه الصف.
+  // اللي بيتقاس زي ما هو: السحب للمسودة اللي مش مستخدمة بس، وكل سعر معروض بياخد تأكيده.
+  const rowMenuButtons = async (rowIndex: number) => {
+    const menu = Array.from(host.querySelectorAll<HTMLDetailsElement>('tbody details.row-menu'))[rowIndex]!;
+    const summary = menu.querySelector('summary')!;
+    // الفتح بيمر بـ`act` — الپانل بيتولد من إعادة رندر، مش من تغيير الصف نفسه.
+    if (!menu.open) await act(async () => summary.click());
+    const panel = document.getElementById(summary.getAttribute('aria-controls') ?? '');
+    return Array.from(panel?.querySelectorAll<HTMLButtonElement>('button') ?? []);
+  };
+  const inRowMenu = async (rowIndex: number, text: string) => (await rowMenuButtons(rowIndex)).filter((b) => b.textContent === text);
   it('only owner and admin can open the page', () => {
     for (const role of ['owner', 'admin'] as const) expect(canOpenPage(me(role), 'prices')).toBe(true);
     for (const role of ['sales', 'marketing', 'coordinator', 'teacher'] as const) expect(canOpenPage(me(role), 'prices')).toBe(false);
@@ -33,7 +45,9 @@ describe('packages and prices screen', () => {
     expect(host.textContent).not.toContain('موقوفة');
     const tables=host.querySelectorAll('.screen-table-scroll table');expect(tables).toHaveLength(2);expect(tables[0]!.querySelector('tbody tr')?.getAttribute('aria-label')).toBe('30 دقيقة × 2 في الأسبوع');expect(tables[0]!.querySelectorAll('thead th')).toHaveLength(6);
     expect(buttons('تأكيد السعر')).toHaveLength(0);
-    expect(buttons('سحب')).toHaveLength(1);
+    // «سحب» للسعر اللي مش مستخدم بس: واحد في قايمة الباقة اللي عليها سعر مجدول، وصفر في الباقة اللي بلا أسعار.
+    expect(await inRowMenu(0, 'سحب')).toHaveLength(1);
+    expect(await inRowMenu(1, 'سحب')).toHaveLength(0);
     const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));
     const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
@@ -68,8 +82,9 @@ describe('packages and prices screen', () => {
     const fetch = vi.fn(async (_url: string, init?: RequestInit) => init?.method === 'POST' ? json({}) : json(data));
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<Prices me={me('owner')} />));
-    expect(buttons('تأكيد السعر')).toHaveLength(2);
-    await act(async () => buttons('تأكيد السعر')[0]!.click());
+    const confirms = await inRowMenu(0, 'تأكيد السعر');
+    expect(confirms).toHaveLength(2);
+    await act(async () => confirms[0]!.click());
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/prices/pl_a/confirm');
     expect(JSON.parse(String(post[1]!.body))).toEqual({ package_id: 'pkg_m30_w2', currency: 'USD', amount: 4800, effective_from: '2026-11-01', expected_updated_at: 'u1' });

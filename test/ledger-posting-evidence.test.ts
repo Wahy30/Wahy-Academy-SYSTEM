@@ -29,6 +29,10 @@ const invoiceInput = (family: string, sub: string, invoiceDate: string) => ({
 
 it('زحزحة الفاتورة وتأجيل الدفعة بيفضلوا مطابقين بعد فتح الشهر تاني', async () => {
   const at = jan.toISOString();
+  // 8 ديسمبر 2026: الإقفال وإعادة الفتح مش بيحصلوا في نفس المللي ثانية. شرط صلاحية التأجيل
+  // (migrations/0191) بيرتّب ORDER BY created_at DESC, version DESC، فبساعة متجمدة الإجراءين ليهم
+  // نفس created_at والـreopen بيكسب بالـversion، فيبقى التأجيل «مش آخر إجراء» ويطلع بندين وهميين.
+  const later = new Date(jan.getTime() + 2 * 60 * 1000);
   await resetFamilies();
   await active('invoice', 'payment');
   const family = (await createCard('+12125550187')).family.id;
@@ -63,7 +67,7 @@ it('زحزحة الفاتورة وتأجيل الدفعة بيفضلوا مطا�
   expect(await issues()).toEqual([]);
 
   // فتح نوفمبر تاني: الزحزحة والتأجيل كانوا واقعتين مشروعتين وقتهم، فمفيش تعارض جديد.
-  await changePeriodLock(ctx(owner, env.DB, jan), { period: '2025-11', action: 'reopen', expected_version: 1, expected_locked: true, reason: 'مراجعة الفترة' });
+  await changePeriodLock(ctx(owner, env.DB, later), { period: '2025-11', action: 'reopen', expected_version: 1, expected_locked: true, reason: 'مراجعة الفترة' });
   expect(await issues()).toEqual([]);
   // سجل التأجيل نفسه هو الإثبات، ومقروء من الـAPI (كان مفيش مسار قراءة ليه خالص).
   const invoiceDeferral = await readPostingDeferrals(ctx(owner, env.DB, jan), { source_type: 'invoice', source_id: shifted });

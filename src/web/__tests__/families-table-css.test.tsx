@@ -28,8 +28,12 @@ it('مفيش كسر حرف حرف في خلايا الأسر والأعمدة ا
   expect(css).not.toContain('.families-table td[data-label="الخطوة التالية"] { min-width: 9rem; overflow-wrap: anywhere; }');
 });
 
+// قرار ٧ ديسمبر ٢٠٢٦: «تاريخ الإضافة» بقى أول عمود، فبقى هو الثابت الأول (3rem)، والاسم بيتثبت بعده
+// بمسافة = عرض عمود التاريخ (`--families-date-w`). التثبيت شغال على كل المقاسات، وبيتلغي في الموبايل
+// (تحت ٦٤٠) للعمودين مع بعض.
 it('التثبيت شغال على كل المقاسات (مش تحت 1100px بس) وبيتلغي في الموبايل', () => {
-  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { position: sticky; inset-inline-start: 3rem; z-index: 2;');
+  expect(css).toContain('.families-table th.families-created, .families-table td.families-created { position: sticky; inset-inline-start: 3rem; z-index: 2;');
+  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { position: sticky; inset-inline-start: calc(3rem + var(--families-date-w)); z-index: 2;');
   expect(css).toContain('@media (max-width: 1100px) { .families-table table { min-width: 60rem; } }');
-  expect(css).toContain('.families-table th.families-name, .families-table td.families-name { position: static; width: auto; min-width: 0; max-width: none; }');
+  expect(css).toContain('.families-table th.families-name, .families-table td.families-name, .families-table th.families-created, .families-table td.families-created { position: static; width: auto; min-width: 0; max-width: none; }');
 });

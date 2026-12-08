@@ -41,7 +41,16 @@ it('شاشة من غير شريط: الوصف بيتطبع في مكانه زي 
 
 it('الترتيب في الـCSS: المسار قبل البحث على 390، ووصف الشريط عنصر مشترك', () => {
   const css = readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
-  const small = /@container \(max-width: 475px\) \{[\s\S]*?grid-template-areas: "actions" "search" "navigation"/.exec(css);
-  expect(small, 'شريط الموبايل لازم يبدأ بالمسار').not.toBeNull();
+  // «actions» هو area المسار (`.o_control_panel_breadcrumbs { grid-area: actions }`)، فترتيب القاعدة الأساسية
+  // هو المطلوب: المسار → البحث → التنقّل. القاعدة الأساسية بتسري على الموبايل لأن بلوك 475 مابيغيّرش
+  // grid-template-areas، وبلوك 768–1199 هو اللي بيرتّب التابلت. التست القديم كان بيطلب نفس السطر جوه
+  // بلوك 475 بالحرف، وكان بيسقط رغم إن الترتيب صح.
+  const base = /\.wahy-odoo-panel \.o_control_panel_main \{[\s\S]*?grid-template-areas: "actions" "search" "navigation";/.test(css);
+  expect(base, 'شريط الموبايل لازم يبدأ بالمسار').toBe(true);
+  const mobileStart = css.indexOf('@container (max-width: 475px)');
+  expect(mobileStart, 'بلوك الموبايل موجود').toBeGreaterThan(-1);
+  const nextBlock = css.indexOf('@container', mobileStart + 10);
+  const mobile = css.slice(mobileStart, nextBlock === -1 ? undefined : nextBlock);
+  expect(mobile, 'الموبايل مابيغيّرش ترتيب الشريط').not.toContain('grid-template-areas');
   expect(css).toContain('.wahy-odoo-panel .cp-description');
 });

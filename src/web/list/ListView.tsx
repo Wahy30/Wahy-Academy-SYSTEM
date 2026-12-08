@@ -7,7 +7,7 @@ import { ListLayoutCtx } from '../page-description';
 // الليست الموحد (مواصفة 4 ديسمبر 2026): مكوّن واحد لكل الشاشات — صف 31-34px، خط 13px،
 // رأس ثابت، checkbox أول عمود، أعمدة قابلة للترتيب، وكانبان بنفس البيانات على الشاشات الضيقة.
 export type SortState = { key: string; dir: 'asc' | 'desc' };
-export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; sortable?: boolean; width?: string; /** العمود اللي بياخد المساحة الزايدة (توزيع بالمحتوى — طلب أحمد 7 ديسمبر 2026). عمود واحد بس. */ grow?: boolean; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null; headerScope?: 'col'; rowHeader?: boolean; headerClassName?: string; cellClassName?: string; /** Domain data attributes on the cell itself (e.g. data-id) for legacy adapters that put them on td. */ cellData?: (row: T) => Record<`data-${string}`, string | undefined> };
+export type ListColumn<T> = { key: string; label: string; render: (row: T) => ReactNode; /** قيمة «تفاصيل» للنص الخام (قرار 8 ديسمبر 2026: «تفاصيل» للقراءة بس، مفيش أزرار جواها). */ renderText?: (row: T) => ReactNode; /** الاسم القديم لنفس الحاجة — لو الاتنين موجودين `renderText` بيكسب. */ value?: (row: T) => ReactNode; sortable?: boolean; width?: string; /** العمود اللي بياخد المساحة الزايدة (توزيع بالمحتوى — طلب أحمد 7 ديسمبر 2026). عمود واحد بس. */ grow?: boolean; align?: 'start' | 'end'; dir?: 'ltr' | 'rtl' | 'auto'; mobileLabel?: string | null; headerScope?: 'col'; rowHeader?: boolean; headerClassName?: string; cellClassName?: string; /** Domain data attributes on the cell itself (e.g. data-id) for legacy adapters that put them on td. */ cellData?: (row: T) => Record<`data-${string}`, string | undefined> };
 export type KanbanCard = { title: string; date?: string; amount?: string; badge?: ReactNode; sub?: string; actions?: ReactNode };
 export type ListViewProps<T> = {
   label: string;
@@ -72,10 +72,10 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
 export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, primaryColumns, rowOffset = 0, tableLayout = 'responsive', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   // خلية «تفاصيل» بتتولد بس في وضع الكارت (≤٦٤٠px، نفس بريك بوينت list.css).
   // فوق ٦٤٠ كل الأعمدة ظاهرة كأعمدة، فالخلية بتبقى عمود زيادة مش موجود في التصميم — فمش بتترندر أصلًا (قرار 7 ديسمبر 2026).
-  // «تفاصيل» بتتولد تحت ١٠٠٠px: تحت ٦٤٠ الكارت بياخد العمودين الأولين، وبين ٦٤٠ و١٠٠٠ الجدول بيعرض الأعمدة الأساسية بس والباقي جوه «تفاصيل».
+  // «تفاصيل» بتتولد تحت ١١٠٠px: تحت ٦٤٠ الكارت بياخد العمودين الأولين، وبين ٦٤٠ و١٠٠٠ الجدول بيعرض الأعمدة الأساسية بس والباقي جوه «تفاصيل».
   // فوق ١٠٠٠ كل الأعمدة ظاهرة كأعمدة، فمفيش خلية زيادة في الـDOM (قرار 8 ديسمبر 2026).
-  const [narrow, setNarrow] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 999px)').matches) ?? false);
-  useEffect(() => { const q = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 999px)') : null; if (!q) return; const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
+  const [narrow, setNarrow] = useState(() => (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 1099px)').matches) ?? false);
+  useEffect(() => { const q = typeof window !== 'undefined' ? window.matchMedia?.('(max-width: 1099px)') : null; if (!q) return; const on = () => setNarrow(q.matches); q.addEventListener('change', on); return () => q.removeEventListener('change', on); }, []);
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
@@ -141,7 +141,7 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
             </Cell>;})}
             {moreColumns.length>0 && narrow && <td className="lv-more" colSpan={moreColumns.length}>
               <details><summary>تفاصيل</summary>
-                <dl>{moreColumns.map(c => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(row)}</dd></div>)}</dl>
+                <dl>{moreColumns.map(c => <div key={c.key}><dt>{c.label}</dt><dd>{(c.renderText ?? c.value ?? c.render)(row)}</dd></div>)}</dl>
               </details>
             </td>}
           </tr>{detail!=null&&detail!==false&&<tr><td colSpan={columns.length+(selectable?1:0)}>{detail}</td></tr>}</Fragment>;

@@ -172,7 +172,7 @@ it('the list exposes a keyboard-focusable scrollport only while measured content
   await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.getAttribute('role')).toBe('region');expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')?.textContent).toContain('باقي الأعمدة');expect(box.querySelectorAll('thead th')).toHaveLength(2);expect(box.querySelectorAll('tbody td')).toHaveLength(4);
   width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('.lv-scroll-hint')).toBeNull();
 });
-it('خلية «تفاصيل» مش بتتولد فوق ١٠٠٠px: الأعمدة كلها ظاهرة كأعمدة، فمفيش عمود زيادة في الـDOM',async()=>{
+it('خلية «تفاصيل» مش بتتولد فوق ١١٠٠px: الأعمدة كلها ظاهرة كأعمدة، فمفيش عمود زيادة في الـDOM',async()=>{
   // تحت ١٠٠٠px الأعمدة اللي مش أساسية بتتنقل لـ«تفاصيل» بدل ما تتعرض كأعمدة (قرار 8 ديسمبر 2026)، وفوقها مفيش خلية زيادة.
   // الرندر شرطي مش إخفاء بـCSS — فالتست بيشوف الـDOM مش الستايل.
   const cols=[{key:'a',label:'أ',render:(r:Row)=>r.name},{key:'b',label:'ب',render:(r:Row)=>r.amount},{key:'c',label:'ج',render:(r:Row)=>r.id}];
@@ -215,4 +215,22 @@ it('plain and billing table adapters share overflow measurement and never nest f
     await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelectorAll('[role="region"]')).toHaveLength(1);expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')).not.toBeNull();expect(box.querySelectorAll('td')).toHaveLength(1);
     width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(host.querySelector('.lv-scroll-hint')).toBeNull();expect(box.hasAttribute('tabindex')).toBe(billing);
   }
+});
+
+it('«تفاصيل» بتعرض النص الخام (`renderText`/`value`) لو معلن، ومش `render` — عشان مفيش أزرار جواها',async()=>{
+  const cols=[
+    {key:'a',label:'أ',render:(r:Row)=><b>{r.name}</b>,renderText:(r:Row)=>r.name},
+    {key:'b',label:'ب',render:(r:Row)=><b>{r.amount}</b>,value:(r:Row)=>r.amount},
+    {key:'c',label:'ج',render:(r:Row)=><button type="button">فتح</button>},
+  ];
+  const realMM=window.matchMedia;
+  window.matchMedia=((q:string)=>({matches:true,media:q,addEventListener(){},removeEventListener(){},addListener(){},removeListener(){},onchange:null,dispatchEvent(){return false;}})) as unknown as typeof window.matchMedia;
+  const div=document.createElement('div');document.body.appendChild(div);const r2=createRoot(div);
+  try{
+    await act(async()=>r2.render(<ListView label="س" rows={rows} rowKey={(r:Row)=>r.id} columns={cols as any} primaryColumns={['a']}/>));
+    const dd=[...div.querySelectorAll('td.lv-more dd')].map(d=>d.textContent);
+    expect(dd[0]).toBe(String(rows[0]!.amount));
+    // العمود اللي مش معلن: بيفضل على render زي ما هو (مفيش قيمة خام نعرضها)
+    expect(div.querySelectorAll('td.lv-more dd button').length).toBeGreaterThan(0);
+  } finally { await act(async()=>r2.unmount()); div.remove(); window.matchMedia=realMM; }
 });

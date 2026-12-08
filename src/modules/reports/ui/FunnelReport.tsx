@@ -8,6 +8,7 @@ import { useResource } from '../../../web/useResource';
 import { loadFunnel, loadFunnelFamilies, reportGaps, type FunnelBasis } from './client';
 import { FunnelChart } from './OwnerCharts';
 import { Bars, defaultRange, GapPanel, Metric, numberText, Period, RangeFilter, ReportEmpty, ReportResult } from './ReportComponents';
+import { RadioField } from '../../../web/form';
 // Match Core's STAGE_DEFAULT_LABELS (core/labels.ts) without importing its worker dependencies.
 export const STAGE_DEFAULT_LABELS: Record<StageKey, string> = {
   new_conversation: 'محادثة جديدة',
@@ -27,7 +28,7 @@ export function FunnelReport({me,initialBasis}:{me:Me;initialBasis?:string}){
   const dflt=defaultRange(),isDefaultRange=range.from===dflt.from&&range.to===dflt.to;
   const stageName=(key:StageKey)=>(labels.resource.status==='ready'?labels.resource.data.find(l=>l.key===key)?.label:undefined)??STAGE_DEFAULT_LABELS[key]??key;
   return <><header className="reports-panel-heading"><h3>مراحل التحويل</h3><p>{basis==='event_date'?'عدد الأسر المختلفة التي دخلت كل مرحلة خلال الفترة، بناءً على تاريخ الحدث (مش نفس أساس «أول محادثة» اللي في الرئيسية، فالأرقام ممكن تختلف).':'الأسر اللي أول محادثة ليها في الفترة، ووصلت لحد فين (بيحكم على الإعلانات).'}</p></header>
-    <fieldset className="reports-basis"><legend>طريقة الحساب</legend><label><input type="radio" name="funnel-basis" checked={basis==='event_date'} onChange={()=>setBasis('event_date')}/> بتاريخ الحدث</label><label><input type="radio" name="funnel-basis" checked={basis==='first_conversation'} onChange={()=>setBasis('first_conversation')}/> بتاريخ أول محادثة</label></fieldset>
+    <RadioField label="طريقة الحساب" name="funnel-basis" value={basis} options={[{value:'event_date',label:'بتاريخ الحدث'},{value:'first_conversation',label:'بتاريخ أول محادثة'}]} onChange={v=>setBasis(v as FunnelBasis)} />
     <RangeFilter range={range} onApply={setRange} onRefresh={()=>{data.reload();labels.reload();}}/>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period from={r.from} to={r.to}/>{isDefaultRange&&<p className="reports-note" data-default-range>دي الفترة الافتراضية (آخر ٣٠ يوم). بتتغير لما تختار فترة وتضغط «عرض التقرير».</p>}{!r.available&&<p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب. جرّب تاني بعد شوية. الأرقام مش صفر، هي مش متاحة.</p>}{r.available&&<><div className="reports-metric-grid"><Metric label="أسر دخلت مدفوع أو نشط" value={r.converted} unit="أسرة" sample={r.convertedSample} tone="positive"/>{r.basis==='first_conversation'&&<><Metric label="أسر أول محادثة في الفترة" value={r.cohortSize} unit="أسرة" sample={r.cohortSample}/><Metric label="نسبة اللي دفعوا من الفوج" value={r.conversionPercent} unit="%" sample={r.cohortSample} tone="positive"/></>}</div><p className="reports-notice">{r.basis==='first_conversation'?'الرقم مش عدد أول دفعة فعلية: الأسرة ممكن تتكرر في فترة تانية، وإنشاء بطاقة من غير انتقال مش داخل في الحساب. النسبة':'الرقم مش عدد أول دفعة فعلية: الأسرة ممكن تتكرر في فترة تانية، وإنشاء بطاقة من غير انتقال مش داخل في الحساب. الأعداد مش فوج واحد ولا نسب تحويل.'}</p>
       {STAGE_KEYS.every(k=>r.entered[k]===0)&&r.converted===0&&<ReportEmpty message="مفيش انتقالات مراحل مسجلة خلال الفترة."/>}

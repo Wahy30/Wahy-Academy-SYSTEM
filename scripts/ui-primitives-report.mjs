@@ -36,6 +36,9 @@ function walk(dir, out = []) {
 }
 const inScope = p => (p.startsWith('src/web/') || /^src\/modules\/[^/]+\/ui\//.test(p));
 const isUi = p => p.startsWith('src/web/ui/');
+// حقول الفورم البدائية (TextField/TextArea/…) هي المكان الوحيد المسموح فيه `<input>/<select>/<textarea>` خام.
+const isFormPrimitive = p => p.startsWith('src/web/form/');
+const DATE_INPUT_TYPES = new Set(['date', 'datetime-local', 'time', 'month']);
 const files = walk('src').filter(inScope);
 
 const PANEL_TOKEN = t => t === 'card' || t === 'config-card' || /^(billing|config|reports|dash|invoice|old-chat)-panel$/.test(t);
@@ -82,7 +85,7 @@ function childTexts(el) {
 const baselineEarly = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
 const stateExceptions = baselineEarly?.state_text_exceptions ?? [];
 const usedExceptions = new Set();
-const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [] };
+const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [], raw_form_control: [], raw_date_input: [] };
 for (const p of files) {
   if (isUi(p)) continue;
   const src = readFileSync(join(root, p), 'utf8');
@@ -99,6 +102,15 @@ for (const p of files) {
       const op = n.openingElement; const name = jsxName(op);
       const at = `${p}:${lineOf(src, n.start)}`;
       if (name === 'button') hits.raw_button.push(at);
+      // حقول الفورم الخام (٨ ديسمبر ٢٠٢٦): `<input>/<select>/<textarea>` مكتوبة بإيد برّه البدائيات.
+      // حقل التاريخ ليه عدّاد بالاسم لأنه البند اللي أحمد طلبه صريح («حقل تاريخ مكتوب بإيده يفشل البوابة»).
+      if ((name === 'input' || name === 'select' || name === 'textarea') && !isFormPrimitive(p)) {
+        hits.raw_form_control.push(at);
+        if (name === 'input') {
+          const t = attr(op, 'type');
+          if (t && staticStrings(t.value).some(v => DATE_INPUT_TYPES.has(v))) hits.raw_date_input.push(at);
+        }
+      }
       if (name && /^[a-z]/.test(name)) {
         const cls = attr(op, 'className');
         if (cls && staticStrings(cls.value).some(s => s.split(/\s+/).some(PANEL_TOKEN))) hits.raw_panel.push(at);
@@ -133,7 +145,7 @@ if (args.has('--update')) {
 }
 if (args.has('--json')) console.log(JSON.stringify({ counts, files: fileCounts, max: baseline?.max ?? null, over, lower }, null, 2));
 else {
-  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs}`);
+  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs} · حقل فورم خام ${counts.raw_form_control} (${fileCounts.raw_form_control}) · حقل تاريخ خام ${counts.raw_date_input} (${fileCounts.raw_date_input})`);
   if (lower.length) console.log(`نزل تحت السقف: ${lower.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')} — شغّل --update في نفس الكوميت.`);
 }
 if (!baseline) { console.error('مفيش scripts/ui-primitives-baseline.json — فشل مقصود.'); process.exit(2); }

@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { ErrorState } from '../../../../web/components';
+import { READ_FAIL_STEPS } from '../../../../shared/error-text';
 import { api, errorText } from '../../../../web/api';
 import { formatBusinessDate, formatInstant } from '../../../../web/format';
 import { Money, UnavailableInline } from '../parts';
@@ -39,7 +41,7 @@ export function PaymentRecord({ id, reference }: { id: string; reference: string
   const record = useRecord<AllocationsPayload>('/billing/payments/' + encodeURIComponent(id) + '/allocations');
   const head = <h3>سجل الدفعة {reference ? <bdi dir="ltr">{reference}</bdi> : <UnavailableInline />}</h3>;
   if (record.status === 'loading') return <section className="billing-detail" aria-label="سجل الدفعة">{head}<p>جارٍ تحميل الدفعة…</p></section>;
-  if (record.status === 'error' || !record.data) return <section className="billing-detail" aria-label="سجل الدفعة">{head}<p role="alert">{record.message ?? 'الدفعة مش متاحة.'} <button type="button" className="link" onClick={record.retry}>إعادة المحاولة</button></p></section>;
+  if (record.status === 'error' || !record.data) return <section className="billing-detail" aria-label="سجل الدفعة">{head}<ErrorState cause={record.message ?? 'الدفعة مش متاحة.'} fixSteps={READ_FAIL_STEPS} retry={record.retry} /></section>;
   const { payment, allocations } = record.data;
   return <section className="billing-detail" aria-label="سجل الدفعة">
     {head}
@@ -67,7 +69,7 @@ export function CreditNoteRecord({ id, reference }: { id: string; reference: str
   const record = useRecord<CreditNoteFacts>('/billing/credit-notes/' + encodeURIComponent(id));
   const head = <h3>الإشعار الدائن {reference ? <bdi dir="ltr">{reference}</bdi> : <UnavailableInline />}</h3>;
   if (record.status === 'loading') return <section className="billing-detail" aria-label="سجل الإشعار الدائن">{head}<p>جارٍ تحميل الإشعار…</p></section>;
-  if (record.status === 'error' || !record.data) return <section className="billing-detail" aria-label="سجل الإشعار الدائن">{head}<p role="alert">{record.message ?? 'الإشعار مش متاح.'} <button type="button" className="link" onClick={record.retry}>إعادة المحاولة</button></p></section>;
+  if (record.status === 'error' || !record.data) return <section className="billing-detail" aria-label="سجل الإشعار الدائن">{head}<ErrorState cause={record.message ?? 'الإشعار مش متاح.'} fixSteps={READ_FAIL_STEPS} retry={record.retry} /></section>;
   const n = record.data;
   return <section className="billing-detail" aria-label="سجل الإشعار الدائن">
     {head}

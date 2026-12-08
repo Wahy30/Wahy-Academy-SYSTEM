@@ -7,7 +7,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { Money, Result, Table } from './parts';
 import { AGING_BUCKETS, canReadAging, loadAging, type AgingBucket, type AgingCur, type AgingRow } from './aging-client';
-import { DateField, PageHeader, UnavailablePage } from '../../../web/components';
+import { DateField, ErrorState, PageHeader, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { ScreenContainer } from '../../../web/ViewContainer';
@@ -44,7 +44,7 @@ export function AgingReport({ me }: { me: Me }) {
       {/* قرار أحمد ٧ ديسمبر ٢٠٢٦: كل رقم في الشاشة يقول بيعدّ إيه — التقرير بيستثني الأسر الممسوحة، وقايمة الفواتير لأ. */}
       <p className="hint">الأرقام دي <strong>بدون الأسر الممسوحة</strong> (الأسر اللي اتمسحت بياناتها مش داخلة في الإجمالي ولا في عدد الأسر)، بينما قايمة الفواتير بتعرض فواتيرها — عشان كده ممكن تلاقي فرق بين الاتنين.</p>
       {!valid && <p role="alert" className="billing-notice">اختار تواريخ صحيحة (البداية قبل النهاية).</p>}
-      {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <p role="alert" className="billing-notice">التقرير غير متاح لأن البيانات مش كاملة. ضيّق فترة الترحيل واعرض التقرير تاني.</p> : <>
+      {valid && <Result resource={resource} reload={reload}>{(r) => r.truncated ? <ErrorState cause="التقرير مش متاح لأن البيانات مش كاملة." fixSteps={['ضيّق فترة الترحيل واضغط «اعرض التقرير» تاني.', 'لو لسه بيحصل، ابعت للمالك الفترة اللي جرّبتها.']} /> : <>
         <p className="hint">{r.invoice_count.toLocaleString('en-US')} فاتورة غير مسددة · {r.rows.length.toLocaleString('en-US')} أسرة · التقرير لحد <bdi>{formatDate(r.as_of)}</bdi>.</p>
         {r.rows.length === 0 ? <p className="billing-notice" role="status">مفيش فواتير غير مسددة في الفترة دي.</p> : <ListView label="أعمار الديون" rows={r.rows} rowKey={x=>x.family_id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',rowHeader:true,render:(x:AgingRow)=>x.family_name??'مش متاح'},

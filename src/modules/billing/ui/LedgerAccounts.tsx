@@ -7,7 +7,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { Result, Table } from './parts';
 import { ListView } from '../../../web/list/ListView';
-import { EmptyState, PageHeader } from '../../../web/components';
+import { EmptyState, PageHeader, UnavailablePage } from '../../../web/components';
 import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-client';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField } from '../../../web/form';
@@ -21,7 +21,7 @@ export const validCode = (v: string) => /^[a-z0-9_]{1,64}$/.test(v);
 export function LedgerAccounts({ me }: { me: Me }) {
   // قرار 5 ديسمبر 2026 (تصويت 4-0): القراءة للمالك والمحاسب، والإضافة/الإيقاف للمالك بس — الزراير بتختفي مع سطر بيقول صاحبها.
   // نفس قاعدة الصفحة في access.ts بالظبط: المالك والمحاسب بس، عشان مفيش شاشة بتفتح من غير بوابتها.
-  if (!(me.user.role === 'owner' || me.user.role === 'accountant') || !canReadLedgerReports(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  if (!(me.user.role === 'owner' || me.user.role === 'accountant') || !canReadLedgerReports(me)) return <UnavailablePage />;
   const owner = canChangePeriodLock(me);
   const [code, setCode] = useState(''), [num, setNum] = useState(''), [name, setName] = useState(''), [type, setType] = useState('asset'), [cashType, setCashType] = useState(false), [busy, setBusy] = useState(false), [q, setQ] = useState(''), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   const { resource, reload } = useResource('ledger-accounts:' + me.user.id, (s) => api<{ accounts: AccountRow[] }>('GET', '/billing/ledger/accounts', undefined, s));

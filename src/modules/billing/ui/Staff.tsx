@@ -13,6 +13,7 @@ import { createStaffMember, loadDepartments, loadStaff, reviseStaffMember, type 
 import { DateField } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { CheckField } from '../../../web/form';
+import { TextField } from '../../../web/form';
 
 type Draft = { name: string; job: string; phone: string; hire: string; active: boolean };
 const empty: Draft = { name: '', job: '', phone: '', hire: '', active: true };
@@ -38,9 +39,9 @@ function StaffForm({ title, member, canEdit, busy, onSave, onCancel }: { title: 
   return <form ref={formRef} noValidate className="billing-form billing-panel" onSubmit={submit}>
     <fieldset disabled={!canEdit || busy}><legend>{title}</legend>
       <div className="billing-fields">
-        <label>اسم العامل<input value={d.name} disabled={linked} maxLength={120} onChange={(e) => setD((s) => ({ ...s, name: e.target.value }))} /></label>
-        <label>الوظيفة<input value={d.job} maxLength={80} onChange={(e) => setD((s) => ({ ...s, job: e.target.value }))} /></label>
-        <label>التليفون<input dir="ltr" value={d.phone} maxLength={32} onChange={(e) => setD((s) => ({ ...s, phone: e.target.value }))} /></label>
+        <TextField label="اسم العامل" value={d.name} disabled={linked} maxLength={120} onChange={(v) => setD((s) => ({ ...s, name: v }))} />
+        <TextField label="الوظيفة" value={d.job} maxLength={80} onChange={(v) => setD((s) => ({ ...s, job: v }))} />
+        <TextField label="التليفون" dir="ltr" value={d.phone} maxLength={32} onChange={(v) => setD((s) => ({ ...s, phone: v }))} />
         <DateField label="تاريخ التعيين" value={d.hire} onChange={(v) => setD((s) => ({ ...s, hire: v }))} />
         <CheckField ariaLabel="شغال" checked={d.active} onChange={(v) => setD((s) => ({ ...s, active: v }))} label="شغال" />
       </div>

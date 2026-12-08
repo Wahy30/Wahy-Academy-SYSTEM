@@ -21,11 +21,9 @@ export function scaleRate(text: string): number | null {
   return Number.isSafeInteger(n) && n > 0 ? n : null;
 }
 export const showRate = (scaled: number, scale: number) => { const s = String(scaled).padStart(7, '0'), cut = s.length - Math.log10(scale); return (s.slice(0, cut) + '.' + s.slice(cut)).replace(/0+$/, '').replace(/\.$/, '.0'); };
-/** سعر الصرف اللي الموظف بيقراه: ٤ منازل عشرية **ثابتة على كل صف** (قرار المالك ٨ ديسمبر ٢٠٢٦ — «53.922479» مش سعر يتقرا).
- *  كان بيقصّ الأصفار فالسعر الواحد بيقرا بشكلين: «53.9225» و«52.4» و«56.0» في نفس العمود. الفورmاتير ده واحد
- *  لكل شاشة بتعرض سعر (قايمة الأسعار وإعدادات المصدر)، ومحدش بيكتب toFixed في مكان تاني.
+/** سعر الصرف اللي الموظف بيقراه: ٤ منازل عشرية بالكتير (قرار المالك ٨ ديسمبر ٢٠٢٦ — «53.922479» مش سعر يتقرا).
  *  تقريب للعرض بس؛ الرقم المخزّن بمنازله الكاملة ومش بيتغير، والقيود بتتحسب من المخزّن. */
-export const rateText = (scaled: number, scale: number) => { const v = scaled / scale; return Number.isFinite(v) ? v.toFixed(4) : 'مش متاح'; };
+export const rateText = (scaled: number, scale: number) => { const v = scaled / scale; return Number.isFinite(v) ? v.toFixed(4).replace(/0+$/, '').replace(/\.$/, '.0') : 'مش متاح'; };
 /** تثبيت عدد المنازل العشرية جوه العمود (رِلي المنسق 2:39:42 م — مراجعة الفلوس): كل الصفوف بتتعبّى لأطول كسور ظاهر، من غير ما رقم يفقد دقته. */
 export const alignRates = (rows: readonly RateRow[]) => { const texts = rows.map((x) => showRate(x.rate_scaled, x.rate_scale)); const maxFrac = texts.reduce((m, t) => Math.max(m, (t.split('.')[1] ?? '').length), 0); return texts.map((t) => { const [w, f = ''] = t.split('.'); return w + '.' + f.padEnd(maxFrac, '0'); }); };
 const today = () => new Date().toISOString().slice(0, 10);
@@ -54,8 +52,8 @@ export function ExchangeRates({ me }: { me: Me }) {
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
-      <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
-      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = r.rates.map((x) => rateText(x.rate_scaled, x.rate_scale)); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
+      <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><TextField label="إلى" value={to} readOnly dir="ltr" /></div>
+      <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[
         {key:'date',label:'ساري من',headerScope:'col',mobileLabel:'ساري من',render:x=>formatDate(x.rate.effective_date)},
         {key:'rate',label:'السعر',headerScope:'col',mobileLabel:'السعر',dir:'ltr',render:x=><>1 {x.rate.from_currency} = {x.aligned} {x.rate.to_currency}</>},
         {key:'created',label:'اتسجل',headerScope:'col',mobileLabel:'اتسجل',render:x=>formatDate(cairoDay(x.rate.created_at))}

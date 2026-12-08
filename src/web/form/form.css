@@ -200,3 +200,13 @@
 .wahy-check-field-label input[type="checkbox"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
 .wahy-check-field[data-disabled] .wahy-check-field-label { cursor: not-allowed; color: var(--muted); }
 .wahy-check-field-reason { color: var(--muted); font-size: .78rem; }
+
+/* حقل الراديو المشترك — على FormField، والمجموعة native. مفيش font-size ولا لون بإيد: التوكينز بس. */
+.wahy-radio-field { min-inline-size: 0; }
+.wahy-radio-field-options { display: grid; gap: .1rem; min-inline-size: 0; }
+.wahy-radio-field-label { display: inline-flex; align-items: center; gap: .5rem; min-block-size: 32px; min-inline-size: 32px; cursor: pointer; }
+@media (pointer: coarse) {
+  .wahy-radio-field-label { min-block-size: 44px; min-inline-size: 44px; }
+}
+.wahy-radio-field-label input[type="radio"] { inline-size: 1.05rem; block-size: 1.05rem; min-inline-size: 1.05rem; min-block-size: auto; margin: 0; accent-color: var(--brand); }
+.wahy-radio-field[data-disabled] .wahy-radio-field-label { cursor: not-allowed; }

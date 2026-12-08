@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../../../../web/api';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import { formatInstant, todayInCairo } from '../../../../web/format';
-import { zonedToUtc, CAIRO_TZ, weekdayOf } from '../../../../shared/time';
+import { zonedToUtc, CAIRO_TZ, weekdayOf, addDays } from '../../../../shared/time';
 import type { Teacher } from '../../../teachers/ui/client';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { Trials } from '../Trials';
@@ -25,7 +25,9 @@ const me=(role:Role):Me=>({user:{id:'fictional-user',name:'موظف تجريبي
 const label=(key:string,label:string)=>({key,label,default_label:label,customized:true});
 const labels:Record<string,unknown[]>={trial_statuses:[label('booked','حالة حجز مخصصة'),label('attended','حضور مخصص'),label('cancelled','إلغاء مخصص')],child_levels:[label('beginner','مستوى مخصص تجريبي')]};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status});
-const future='2099-01-01',futureStart=future+'T12:00:00.000Z',futureEnd=future+'T14:00:00.000Z';
+// 9 ديسمبر 2026: التاريخ كان 2099-01-01، والتقويم بيتنقل شهر بشهر جوه act() — يعني ~865 نقلة
+// لاختبار هدفه التسميات العربية. تاريخ قريب (٤٢ يوم) بيقلل النقل لشهرين والتست بيقيس نفس الحاجة.
+const future=addDays(todayInCairo(),42),futureStart=future+'T12:00:00.000Z',futureEnd=future+'T14:00:00.000Z';
 function windowAt(hour:string):Window{const first=future+'T'+hour+':00:00.000Z',last=new Date(Date.parse(first)+120*60_000).toISOString();return {starts_at:first,ends_at:last,cairo:{...side,date:future,end_date:future,weekday:weekdayOf(future),start:String(Number(hour)+2).padStart(2,'0')+':00',end:String(Number(hour)+4).padStart(2,'0')+':00'},client:null};}
 const window=windowAt('12');
 function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
@@ -127,7 +129,7 @@ describe('trial screens',()=>{
   it('invalidates_selected_slot_when_duration_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('مدة التجربة بالدقائق','45');expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('invalidates_selected_slot_when_child_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await select('الطفل',family.children[1]!.id);expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('invalidates_selected_slot_when_family_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await select('الأسرة',family2.id);expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
-  it('invalidates_selected_slot_when_date_range_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('من تاريخ أوقات التدريس المتاحة','2099-01-02');expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
+  it('invalidates_selected_slot_when_date_range_changes',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('من تاريخ أوقات التدريس المتاحة',addDays(future,1));expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('invalidates_selected_slot_when_days_change',async()=>{await renderBooking();await prepareBooking();await loadSlot();await fill('عدد أيام البحث','8');expect(button('تأكيد الحجز')?.disabled).toBe(true);expect(button('اختار الفترة')).toBeUndefined();});
   it('refreshes_slots_after_conflict_without_replaying_booking',async()=>{conflict=true;await render('owner');await click('إضافة تجربة');await prepareBooking();await loadSlot();expect(reads('/api/trials/slots')).toBe(1);await click('تأكيد الحجز');expect(writes()).toHaveLength(1);expect(reads('/api/trials/slots')).toBe(2);expect(button('تأكيد الحجز')?.disabled).toBe(true);});
   it('ignores_out_of_order_slot_search_response',async()=>{const slow=deferred<Response>();slotOverride=(u)=>u.searchParams.get('duration_min')==='30'?slow.promise:Promise.resolve(response({teacher_id:teacher.id,duration_min:45,bookable:true,client_tz:null,slots:[windowAt('15')]}));await renderBooking();await prepareBooking();await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');await fill('مدة التجربة بالدقائق','45');await click('عرض المواعيد الفاضية');expect(host.textContent).toContain('5:00 م');await act(async()=>slow.resolve(response({teacher_id:teacher.id,duration_min:30,bookable:true,client_tz:null,slots:[window]})));expect(host.textContent).toContain('5:00 م');expect(host.textContent).not.toContain('2:00 م – 4:00 م');});

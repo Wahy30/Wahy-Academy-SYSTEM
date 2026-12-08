@@ -57,6 +57,27 @@ const PENDING_MIGRATION: readonly string[] = [
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/tasks/ui/TaskForms.tsx',
 ];
+/**
+ * استثناء مسمّى (قرار المالك ٨ ديسمبر ٢٠٢٦): زراير `mutation.resetAfterReview()` بتصفّر حالة طلب
+ * محلي بعد المراجعة، ومش فعل سيرفر. مش بتتحوّل `ActionButton` لأن الكومبوننت بيجرّ دلالات مش موجودة
+ * في زرار بيصفّر حالة (حالة انتظار، معالجة فشل، حراس). الشكل واحد لأن الشكل جاي من كلاس الشاشة نفسه
+ * (نفس الكلاس اللي الزراير المحوّلة بتستخدمه). أي زرار جديد بالاسم ده يتضاف هنا بالاسم، مش بيتحوّل.
+ */
+const RESET_ONLY_FILES: readonly string[] = [
+  'src/modules/billing/ui/MetaSpend.tsx',
+  'src/modules/conversations/ui/shared.tsx',
+  'src/modules/tasks/ui/Tasks.tsx',
+  'src/modules/teachers/ui/Teachers.tsx',
+];
+
+it('زراير resetAfterReview فاضلة <button> خام بالاسم — مش بتتحوّل ActionButton', () => {
+  for (const p of RESET_ONLY_FILES) {
+    const src = readFileSync(join(root, p), 'utf8');
+    expect(src, p).toMatch(/<button[^>]*onClick=\{[^}]*resetAfterReview/);
+    expect(src, p).not.toMatch(/<ActionButton[^>]*resetAfterReview/);
+  }
+});
+
 /** الحد الأعلى للقايمة: بيتنقص بس مع كل ترحيل، وممنوع يزيد. */
 
 function walk(dir: string, out: string[] = []): string[] {

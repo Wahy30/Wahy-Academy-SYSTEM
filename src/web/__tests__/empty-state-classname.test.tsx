@@ -31,3 +31,27 @@ it('EmptyState: صنف تاني بيتمرّر زي ما هو (reports-note)', a
   expect(p.className).toBe('reports-note');
   expect(p.getAttribute('role')).toBe('status');
 });
+
+// الحالات اللي كانت inline (جوه خلية جدول أو جوه نص): الوسم لازم يفضل زي ما هو، مش `<p>`.
+it('EmptyState: as="span" بيرسم span مش p', async () => {
+  await mount(async () => { const { EmptyState } = await import('../components');
+    return <EmptyState as="span" className="muted" message="مفيش موعد جاي" />; });
+  const el = host.firstElementChild!;
+  expect(el.tagName).toBe('SPAN');
+  expect(el.className).toBe('muted');
+  expect(el.getAttribute('role')).toBe('status');
+});
+
+// LoadingState: الوضع الافتراضي بيرسم هيكل عظمي، و`variant="text"` بيرسم السطر بس بنفس الوسم والصنف.
+it('LoadingState: skeleton افتراضيًا، وtext بيرسم السطر بس', async () => {
+  await mount(async () => { const { LoadingState } = await import('../components');
+    return <><LoadingState /><LoadingState variant="text" as="main" label="جارٍ التحميل…" /></>; });
+  const skeleton = host.querySelector('.loading-state')!;
+  expect(skeleton, 'الافتراضي لازم يفضل هيكل عظمي — ٩٤ موقع بيعتمد عليه').not.toBeNull();
+  expect(skeleton.querySelector('[role="status"]')!.textContent).toBe('جارٍ التحميل…');
+  const main = host.querySelector('main')!;
+  expect(main.tagName).toBe('MAIN');
+  expect(main.getAttribute('role')).toBe('status');
+  expect(main.textContent).toBe('جارٍ التحميل…');
+  expect(host.querySelectorAll('.loading-state')).toHaveLength(1);
+});

@@ -105,7 +105,7 @@ export function MetaSpend() {
       {snapshot.resource.status === 'error' && <ErrorState message="صرف النهارده ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب بعد شوية." retry={snapshot.reload}/>}
       {snapshot.resource.status === 'ready' && <div role="status" className="expense-total">
         <span>صرف اليوم الجاري · {formatDate(snapshot.resource.data.date)}</span>
-        {snapshot.resource.data.spend === null ? <span>مفيش بيانات متاحة لهذا اليوم بعد.</span> :
+        {snapshot.resource.data.spend === null ? <EmptyState as="span" className="" message={`مفيش بيانات متاحة لهذا اليوم بعد.`} /> :
           <Money amount={snapshot.resource.data.spend} currency="USD"/>}
         <span>وقت الطلب {new Date(snapshot.resource.data.requested_at).toLocaleTimeString('ar-EG', {
           timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit',

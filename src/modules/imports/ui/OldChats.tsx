@@ -3,7 +3,7 @@ import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, HttpError, type Role } from '../../../web/api';
-import { EmptyState, ltrIsolate, FileField } from '../../../web/components';
+import { LoadingState, EmptyState, ltrIsolate, FileField } from '../../../web/components';
 import { ARCHIVE_BYTES } from '../old-chat-upload-format';
 import { ArchiveError, OLD_CHAT_ROOT, parseArchive, uploadArchive, type Archive, type ClassifierSettings, type Progress, type Provider, type Review } from './old-chat-client';
 import './old-chat.css';
@@ -56,7 +56,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   return <ScreenContainer className="old-chat-screen" width="wide" dir="rtl" label="المحادثات القديمة"><header><h2>استيراد المحادثات القديمة</h2><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
     <section className="card old-chat-panel"><h3>إعدادات التصنيف</h3><p className="hint">اختبار الخدمة الحقيقية معلق لحد تجهيز بيئة الاختبار. نص المحادثات مش بيتبعت للموديل.</p>
       {config&&<><div className="old-chat-grid"><LabelSelect label="مزود التصنيف" ariaLabel="مزود التصنيف" allowEmpty={false} value={provider} disabled={busy} onChange={v=>setProvider(v as Provider)} options={config.available_providers.map(p=>({key:p,label:modes[p]}))}/><TextField label="حد الاستخدام اليومي" ariaLabel="حد التصنيف اليومي" type="number" min={50} max={9000} step={1} value={String(limit)} disabled={busy} reason={busy?BUSY_REASON:null} onChange={v=>setLimit(Number(v))}/></div><p className="hint">الحالة: {config.ready?'جاهز للتصنيف':'التصنيف موقوف أو مش متظبط'} · الموديل <bdi>{config.model}</bdi></p><ActionButton shape="legacy" reasonVisible={false} label="حفظ إعدادات التصنيف" action={{ visible: true, allowed: !(busy||!Number.isSafeInteger(limit)||limit<50||limit>9000||(provider===config.provider&&limit===config.daily_neurons)) }} onClick={saveSettings} /></>}
-      {!config&&!error&&<p role="status">جارٍ تحميل الإعدادات…</p>}
+      {!config&&!error&&<LoadingState variant="text" label="جارٍ تحميل الإعدادات…" />}
     </section>
     {error&&<p className="error" role="alert">{error}</p>}{message&&<p role="status" className="note">{message}</p>}
     {config&&!config.upload_enabled&&<p role="status" className="card">الاستيراد مش متاح في البيئة الحالية. هيتفعل بعد الموافقة وتجهيز بيئة الاختبار.</p>}

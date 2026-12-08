@@ -8,6 +8,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { accessKey,permissionScope } from '../../../web/access';
 import { chatterCapability } from '../../../contracts/chatter-access';
+import { LoadingState } from '../../../web/components';
 export const canReadChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p));
 export const canWriteChatter=(me:Me,entity:string)=>chatterCapability(entity,p=>permissionScope(me,p),true);
 
@@ -129,7 +130,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
       </div>
       {flash && <p role="status" className="hint">{flash}</p>}
     </div>}
-    {loading ? <p className="hint" role="status">جارٍ تحميل السجل…</p>
+    {loading ? <LoadingState variant="text" className="hint" label="جارٍ تحميل السجل…" />
       : error ? <FormNotices items={[{ key: 'error', tone: 'neutral', role: 'alert', content: error }]} />
         : timeline.length === 0 ? <p className="hint">{emptyHint}</p> : null}
     {rows !== null && timeline.length > 0 && <ol ref={listRef} className="chatter-list" hidden={loading || !!error} style={loading || error ? { display: 'none' } : undefined}

@@ -23,6 +23,7 @@ type Setup = { enabled: boolean; requesters: { id: string; name: string; role: s
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { EmptyState, ErrorState, LabelSelect, UnavailablePage } from '../../../web/components';
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
+import { CheckField, TextArea, TextField } from '../../../web/form';
 import { ScreenContainer } from '../../../web/ViewContainer';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
@@ -125,7 +126,7 @@ function PaymentLookup({ lookup, inputRef }: { lookup: ReturnType<typeof usePaym
   // فالزرارين كانوا بيشاوروا على نفس سطر السبب. المعرّف بيتولد جوه الكومبوننت نفسه (useId) فمستحيل يتكرر.
   const reasonId = useId();
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><label>رقم الدفعة<input ref={inputRef} dir="ltr" value={lookup.id} onChange={(e) => { lookup.setId(e.target.value); lookup.setFacts(null); }} placeholder="PAY/2026/00001" /></label>
+  return <><div className="billing-fields"><TextField label="رقم الدفعة" inputRef={inputRef} dir="ltr" value={lookup.id} onChange={(v) => { lookup.setId(v); lookup.setFacts(null); }} placeholder="PAY/2026/00001" />
     <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={lookup.busy || !payOk(lookup.id)} onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, reasonId)}>هات بيانات الدفعة</button></div></div>
     {!payOk(lookup.id) && <DisabledReason id={reasonId}>{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <ErrorState code={lookup.error.code} detail={lookup.error.detail} fixSteps={WRITE_FAIL_STEPS} />}
@@ -170,9 +171,9 @@ function ReversalSection({ me }: { me: Me }) {
       <div className="billing-fields">
         <LabelSelect label="نوع العكس" value={mode} allowEmpty={false} options={[{ key: 'cash_correction', label: 'تصحيح: الدفعة متحسبش خالص' }, { key: 'to_credit', label: 'الفلوس تفضل رصيد للأسرة' }]} onChange={(v) => { setMode(v as typeof mode); setSure(false); }} />
         <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REVERSAL_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={(v) => { setReason(v); setSure(false); }} />
-        <label>سبب العكس كتابةً<textarea id="reverse-written" value={written} onChange={(e) => { setWritten(e.target.value); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" /></label>
+        <TextArea label="سبب العكس كتابةً" id="reverse-written" rows={3} value={written} onChange={(v) => { setWritten(v); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" />
       </div>
-      <label><input id="reverse-sure" type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} disabled={!p} /> متأكد إني عايز أعكس الدفعة دي ({label(REVERSAL_REASONS, reason)})</label>
+      <CheckField id="reverse-sure" ariaLabel={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} label={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} checked={sure} onChange={setSure} disabled={!p} />
       {creditBlocked && <p role="alert" className="billing-notice">{REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK]}</p>}
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
@@ -242,7 +243,7 @@ function CreditNoteSection({ me }: { me: Me }) {
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <section className="billing-panel" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><fieldset><legend>الفاتورة</legend>
-      <div className="billing-fields"><label>رقم الفاتورة<input dir="ltr" value={id} onChange={(e) => { setId(e.target.value); setData(null); setNotice(null); }} placeholder="INV/2026/00161" /></label>
+      <div className="billing-fields"><TextField label="رقم الفاتورة" dir="ltr" value={id} onChange={(v) => { setId(v); setData(null); setNotice(null); }} placeholder="INV/2026/00161" />
         <div className="billing-form-footer"><button type="button" className="billing-secondary" disabled={busy || !id.trim()} onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')}>هات بيانات الفاتورة</button></div></div>
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
@@ -257,7 +258,7 @@ function CreditNoteSection({ me }: { me: Me }) {
           {key:'action',label:'إجراء',headerScope:'col',render:n=>{const mine=n.created_by==='user:'+me.user.id;return <>{n.status === 'draft' ? <><button type="button" disabled={busy || mine} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)}>أكّد</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void cancel(n)}>الغي</button>{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</>;}}
         ]}/>}
       {i?.managed && <><div className="billing-fields">
-        <label>مبلغ الإشعار ({i.currency})<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && !canCreate} /></label>
+        <TextField label={'مبلغ الإشعار (' + i.currency + ')'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && !canCreate} />
         <LabelSelect label="السبب" value={reason} allowEmpty={false} options={(data!.reasons ?? []).map((r) => ({ key: r, label: CREDIT_REASONS[r] ?? r }))} onChange={setReason} />
       </div>
       {data!.reasons === null && <p role="alert" className="billing-notice">أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.</p>}
@@ -318,7 +319,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
       <LabelSelect label="من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)" value={lotId} disabled={!lots} emptyLabel="من غير رصيد (فاتورة قديمة مش متأكدة)" options={(lots ?? []).map((l) => ({ key: l.id, label: 'رصيد ' + (l.balance / 100).toFixed(2) + ' ' + l.currency + (l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)') }))} onChange={setLotId} />
-      <label>المبلغ{p ? ` (${p.currency})` : ''}<input dir="ltr" inputMode="decimal" value={amountText} onChange={(e) => setAmount(e.target.value)} aria-invalid={amountText !== '' && (amount === null || amount > left)} /></label>
+      <TextField label={p ? 'المبلغ (' + p.currency + ')' : 'المبلغ'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && (amount === null || amount > left)} />
       <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REFUND_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={setReason} />
       <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
@@ -348,7 +349,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><fieldset><legend>2. تسجيل مرتجع اتوافق عليه</legend>{reasonNode}
     {setup.pending.length === 0 ? <p className="hint">مفيش مرتجعات مستنياك.</p> : <>
       <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
-        <label>كود الموافقة<input dir="ltr" value={code} onChange={(e) => setCode(e.target.value)} /></label></div>
+        <TextField label="كود الموافقة" dir="ltr" value={code} onChange={setCode} /></div>
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <div className="billing-form-footer"><button type="submit" disabled={busy || !pick || !code.trim()}>سجّل المرتجع</button><button type="button" className="secondary" disabled={busy || !pick} onClick={() => void cancel()}>إلغاء الموافقة دي</button></div></>}
   </fieldset></form>;

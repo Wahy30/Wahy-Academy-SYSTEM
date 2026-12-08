@@ -194,4 +194,22 @@ describe('conflict DOM gates, display and input handling',()=>{
     await click(open.id);expect(button('الباقات')?.disabled).toBe(true);await click('تجاهل التضارب');await click('تأكيد الحل');
     expect(write).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('اتحل');expect(button('تجاهل التضارب')).toBeUndefined();await click('رجوع للتضاربات');expect(button('الباقات')?.disabled).toBe(false);
   });
+
+  // 8 ديسمبر 2026: محرر حل التعارض خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفله والتفاصيل بتفضل.
+  it('resolution form closes on back and keeps the conflict detail',async()=>{
+    vi.spyOn(client,'listConflicts').mockResolvedValue({rows:[open],limitReached:false});
+    vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url)));
+    const realPush=globalThis.history.pushState.bind(globalThis.history),pushes:string[]=[];
+    globalThis.history.pushState=((st:unknown,t:string,u?:string|URL|null)=>{pushes.push(String(u));return realPush(st as never,t,u);}) as typeof globalThis.history.pushState;
+    try{
+      await render(<SubscriptionsShell me={actor}/>);
+      await click('تضاربات الحصص'); await click(open.id);
+      const before=pushes.length;
+      await click('تجاهل التضارب');
+      expect(pushes.length).toBe(before+1);
+      await act(async()=>{globalThis.dispatchEvent(new PopStateEvent('popstate',{state:null}));});
+      expect(pushes.length).toBe(before+1);
+      expect(button('تأكيد الحل')).toBeUndefined();
+    } finally { globalThis.history.pushState=realPush; }
+  });
 });

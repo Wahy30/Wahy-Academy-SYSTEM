@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { DateField, ErrorState, LoadingState } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
@@ -11,8 +11,10 @@ import type { ConflictAction, ConflictSubscription, LessonConflict } from './typ
 import { LabelSelect } from '../../../web/components';
 export type ResolutionKind=ConflictAction['action'];
 export const resolutionActions=[['makeup','حصة تعويض'],['regenerate','إعادة توليد الحصة'],['dismiss','تجاهل التضارب']] as const;
-export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCancel}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void}){
+export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCancel,onDirtyChange}:{me:Me;conflict:LessonConflict;kind:ResolutionKind;locked:boolean;onSubmit:(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [at,setAt]=useState(''),[teacherId,setTeacher]=useState(''),[note,setNote]=useState('');
+  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(()=>{onDirtyChange?.(at!==''||teacherId!==''||note!=='');},[at,teacherId,note,onDirtyChange]);
   const allowed=canResolveConflict(me,c),needSub=kind==='makeup'||kind==='regenerate',loadTeachers=kind==='makeup'&&canLoadConflictTeachers(me,c);
   const sub=useResource(allowed&&needSub?c.subscription_id:null,s=>conflictSubscription(me,c,s));
   const teachers=useResource(allowed&&loadTeachers?c.id:null,s=>conflictTeachers(me,c,s));

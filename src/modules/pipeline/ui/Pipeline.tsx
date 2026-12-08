@@ -12,6 +12,8 @@ import { canMoveCard, getBoard, getHistory, moveCard, type Board, type BoardCard
 import { MoveCardDialog } from './MoveCardDialog';
 import type { StageKey } from '../../../contracts/types';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { usePanelHistory } from '../../../web/use-panel-history';
+import { useConfirm } from '../../../web/dialog';
 // مقياس 7 ديسمبر: أولوية عالية أحمر · متوسطة أصفر · منخفضة محايد.
 const PRIORITY_TONES: Record<string, 'danger' | 'warning' | 'neutral'> = { hot: 'danger', warm: 'warning', cold: 'neutral' };
 
@@ -27,6 +29,12 @@ function HistoryPanel({me,card,columns,onClose}:{me:Me;card:BoardCard;columns:Co
 }
 function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpenFamily:(id:string)=>void;onRefresh:(notice?:string)=>void}){
   const [state,setState]=useState(()=>initialBoard(board)),[selected,setSelected]=useState<string|null>(null),[history,setHistory]=useState<string|null>(null),[page,setPage]=useState<{stage:StageKey;cursor:string}|null>(null);
+  // 8 ديسمبر 2026: نافذة نقل البطاقة ولوحة السجل بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على اللوحة،
+  // ولو فيه تعديل مش محفوظ في النقل بيسأل قبل ما يضيّعه.
+  const [moveDirty,setMoveDirty]=useState(false);
+  const {ask,node:dialogNode}=useConfirm();
+  const panel=usePanelHistory<string>(()=>{setSelected(null);setHistory(null);setMoveDirty(false);},{isDirty:()=>moveDirty,onBlocked:()=>{void askDiscard();}});
+  async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في نقل البطاقة هيتلغي.',confirmLabel:'سيب التعديل'}))panel.closePanel();}
   const mutation=useMutation(),phones=seePhones(me);
   const more=useResource(page?JSON.stringify(page):null,s=>getBoard(me,s,page??undefined));
   useEffect(()=>{if(more.resource.status==='ready'){const data=more.resource.data;setState(prev=>mergeBoardPage(prev,data));setPage(null);}},[more.resource]);
@@ -34,19 +42,19 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   async function submit(body:MoveBody){
     if(!card||!canMoveCard(me,card)||mutation.uncertain)return;
     const result=await mutation.run(s=>moveCard(me,card,body,s));
-    if(result.status==='success'){setState(prev=>applyMove(prev,result.data));setSelected(null);}
+    if(result.status==='success'){setState(prev=>applyMove(prev,result.data));panel.closePanel();}
     if(result.status==='error'&&result.code==='conflict')onRefresh(result.message);
   }
-  return <>
+  return <>{dialogNode}
     <div className="screen-actions"><RefreshButton onClick={()=>onRefresh()} target="اللوحة" busy={mutation.pending||mutation.uncertain} /></div>
     {mutation.message&&<ErrorState code={mutation.code}/>}
     {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيستم</button>}
-    {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>setSelected(null)} onMove={body=>void submit(body)}/>}
-    {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>setHistory(null)}/>}
+    {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>panel.closePanel()} onDirtyChange={setMoveDirty} onMove={body=>void submit(body)}/>}
+    {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>panel.closePanel()}/>}
     {more.resource.status==='error'&&<ErrorState code={more.resource.code} read network={more.resource.network} retry={more.reload}/>}
     <KanbanBoard label="لوحة مراحل المبيعات" columns={state.columns} columnKey={column=>column.stage_key} columnLabel={column=>column.label} cardsForColumn={column=>cardsForStage(state,column.stage_key)} cardKey={c=>c.id}
       renderSummary={(column,cards)=><span className="screen-badge">ظاهر {cards.length} من {column.count} بطاقة موجودة دلوقتي</span>} empty={<EmptyState message="مفيش بطاقات معروضة."/>} renderCard={c=><><button className="link sales-card-title" type="button" onClick={()=>onOpenFamily(c.id)} disabled={mutation.pending||mutation.uncertain}><NameText>{c.parent_name??'أسرة بدون اسم'}</NameText></button><div>{c.priority&&<StatusBadge tone={PRIORITY_TONES[c.priority]}>{PRIORITY_LABELS[c.priority]??'مش محدد'}</StatusBadge>} {c.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {c.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{phones&&<p>{nextStepLabel(c.next_step)}</p>}{c.next_step_at?<p className="hint">متابعة: {formatInstant(c.next_step_at)} (القاهرة)</p>:<p className="hint">مفيش متابعة</p>}<p className="hint">من: {formatInstant(c.stage_since)}</p>{c.cache_pending&&<p className="hint">في انتظار تحديث البيانات</p>}
-        <div className="screen-actions"><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>setHistory(c.id)}>السجل</button>{canMoveCard(me,c)&&<button className="primary-action" type="button" disabled={mutation.pending||mutation.uncertain||selected!==null} onClick={()=>{setHistory(null);setSelected(c.id);}}>نقل بطاقة الأسرة</button>}</div></>}
+        <div className="screen-actions"><button className="link" type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setHistory(c.id);panel.openPanel('hist:'+c.id);}}>السجل</button>{canMoveCard(me,c)&&<button className="primary-action" type="button" disabled={mutation.pending||mutation.uncertain||selected!==null} onClick={()=>{setHistory(null);setSelected(c.id);panel.openPanel('move:'+c.id);}}>نقل بطاقة الأسرة</button>}</div></>}
       renderFooter={column=>column.next_cursor&&<button type="button" className="link" disabled={page!==null||mutation.pending||mutation.uncertain} onClick={()=>{if(column.next_cursor)setPage({stage:column.stage_key,cursor:column.next_cursor});}}>عرض المزيد</button>}/>{more.resource.status==='loading'&&<LoadingState/>}
   </>;
 }

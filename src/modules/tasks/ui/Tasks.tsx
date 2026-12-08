@@ -13,6 +13,7 @@ import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../.
 import { formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
+import { usePanelHistory } from '../../../web/use-panel-history';
 import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
@@ -79,16 +80,18 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
 function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void;onOpenFamily:(id:string)=>void}){
   const {resource,reload}=useResource(canReadTasks(me)?id:null,s=>getTask(me,id,s));
   const mutation=useMutation(),[action,setAction]=useState<TaskChange['kind']|null>(null),[notice,setNotice]=useState<string|null>(null),[failed,setFailed]=useState(false),[reviewing,setReviewing]=useState(false);
+  // 8 ديسمبر 2026: محرر إجراء المهمة بيدخل الهيستوري — الرجوع بيقفله ويفضل على المهمة.
+  const actionPanel=usePanelHistory<string>(()=>setAction(null));
   const busy=mutation.pending||mutation.uncertain;
-  function refresh(){if(busy)return;setAction(null);setNotice(null);reload();}
+  function refresh(){if(busy)return;actionPanel.closePanel();setAction(null);setNotice(null);reload();}
   async function submit(change:TaskChange){
     if(resource.status!=='ready'||!canChangeTask(me,resource.data)||mutation.uncertain||action!==change.kind)return;
     const row=resource.data;setNotice(null);setFailed(false);
     const result=await mutation.run(signal=>changeTask(me,row,change,crypto.randomUUID(),signal));
-    if(result.status==='success'){setAction(null);setNotice('اتحفظت المهمة.');reload();}
+    if(result.status==='success'){actionPanel.closePanel();setAction(null);setNotice('اتحفظت المهمة.');reload();}
     if(result.status==='error'){
       setNotice(result.message);setFailed(true);
-      if(['conflict','not_found','forbidden'].includes(result.code)){setAction(null);reload();}
+      if(['conflict','not_found','forbidden'].includes(result.code)){actionPanel.closePanel();setAction(null);reload();}
     }
   }
   return <>
@@ -98,7 +101,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState code={mutation.code ?? 'result_uncertain'}/>}
-    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
+    {mutation.uncertain&&!reviewing&&<button type="button" onClick={()=>{actionPanel.closePanel();setAction(null);setReviewing(true);reload();}}>مراجعة البيانات من السيستم</button>}
     {mutation.uncertain&&reviewing&&resource.status==='ready'&&<button type="button" onClick={()=>{mutation.resetAfterReview();setReviewing(false);}}>راجعت البيانات، السماح بالتعديل</button>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={mutation.pending?undefined:reload}/>}
@@ -118,12 +121,12 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             {!!permissionScope(me,'families.write')&&!!permissionScope(me,'families.phones.read')&&<p className="hint">لتسجيل طلب عدم التواصل، استخدم الإجراء الموجود في ملف الأسرة.</p>}
           </div>}
           {writable?<div className="screen-actions">
-            <button type="button" className="primary-action" disabled={busy} onClick={()=>setAction('complete')}>إتمام المهمة</button>
-            <button type="button" disabled={busy} onClick={()=>setAction('reschedule')}>إعادة الجدولة</button>
-            <button type="button" disabled={busy} onClick={()=>setAction('assign')}>تغيير المسؤول</button>
+            <button type="button" className="primary-action" disabled={busy} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}}>إتمام المهمة</button>
+            <button type="button" disabled={busy} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}}>إعادة الجدولة</button>
+            <button type="button" disabled={busy} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}}>تغيير المسؤول</button>
           </div>:<p className="hint">{row.status==='open'?'التعديل مش متاح للمهمة دي أو لحسابك.':'المهمة مقفولة ومينفعش تتعدل.'}</p>}
         </section>
-        {writable&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>setAction(null)}/>}
+        {writable&&actionPanel.open!==null&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>{actionPanel.closePanel();setAction(null);}}/>}
         {row.type_key==='followup'&&row.scope==='family'&&<section className="card" aria-label="دورة المتابعة المرجعية">
           <h3>دورة المتابعة المرجعية</h3>
           <p className="hint">الأيام المحددة في خطة العمل، مش سجل تنفيذ الأسرة ولا مواعيد محجوزة.</p>

@@ -94,4 +94,21 @@ describe('payment form review', () => {
     expect(el.textContent).toContain('1,500.00');
     expect(el.textContent).not.toContain('السجل في حالة مينفعش معاها الإجراء ده');
   });
+
+  // 8 ديسمبر 2026: مودال تأكيد الدفعة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفله والفورم بيفضل زي ما هو.
+  it('review dialog closes on back and keeps the typed form', async () => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof window.history.pushState;
+    try {
+      const el = await render();
+      await act(async () => { fire(field(el, 'المبلغ المستلم')!, '1500'); });
+      await act(async () => { fire(field(el, 'مبلغ التخصيص')!, '1500'); });
+      await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('مراجعة الدفعة'))!.click());
+      expect(pushes).toHaveLength(1);
+      expect(el.querySelector('dialog[open]')).not.toBeNull();
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(el.querySelector('dialog[open]')).toBeNull();
+    } finally { window.history.pushState = realPush; }
+  });
 });

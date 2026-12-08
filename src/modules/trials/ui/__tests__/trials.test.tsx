@@ -124,4 +124,17 @@ describe('trial screens',()=>{
   it('ignores_out_of_order_slot_search_response',async()=>{const slow=deferred<Response>();slotOverride=(u)=>u.searchParams.get('duration_min')==='30'?slow.promise:Promise.resolve(response({teacher_id:teacher.id,duration_min:45,bookable:true,client_tz:null,slots:[windowAt('15')]}));await renderBooking();await prepareBooking();await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');await fill('مدة التجربة بالدقائق','45');await click('عرض المواعيد الفاضية');expect(host.textContent).toContain('5:00 م');await act(async()=>slow.resolve(response({teacher_id:teacher.id,duration_min:30,bookable:true,client_tz:null,slots:[window]})));expect(host.textContent).toContain('5:00 م');expect(host.textContent).not.toContain('2:00 م – 4:00 م');});
   it('ignores_slot_response_after_booking_form_unmounts',async()=>{const slow=deferred<Response>();slotOverride=()=>slow.promise;await renderBooking();await prepareBooking();await fill('مدة التجربة بالدقائق','30');await click('عرض المواعيد الفاضية');const req=fetchMock.mock.calls.find(c=>c[0].startsWith('/api/trials/slots'));expect(req).toBeDefined();await act(async()=>root.render(null));expect(req?.[1]?.signal?.aborted).toBe(true);await act(async()=>slow.resolve(response({teacher_id:teacher.id,duration_min:30,bookable:true,client_tz:null,slots:[window]})));expect(host.textContent).toBe('');});
   it('selects_explicit_utc_start_and_duration_inside_free_window',async()=>{await renderBooking();await prepareBooking();await loadSlot();await click('تأكيد الحجز');expect(formSave).toHaveBeenCalledTimes(1);expect(formSave.mock.calls[0]?.[2]).toMatchObject({starts_at:futureStart,query:{duration_min:30}});expect(window.ends_at).toBe(futureEnd);});
+
+  // 8 ديسمبر 2026: تقرير التجربة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفله والتجربة بتفضل.
+  it('report form closes on back and keeps the trial screen', async () => {
+    const realPush = globalThis.history.pushState.bind(globalThis.history), pushes: string[] = [];
+    globalThis.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof globalThis.history.pushState;
+    try {
+      current = attended; await open('owner'); await click('كتابة التقرير');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { globalThis.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(host.textContent).not.toContain('حفظ التقرير');
+    } finally { globalThis.history.pushState = realPush; }
+  });
 });

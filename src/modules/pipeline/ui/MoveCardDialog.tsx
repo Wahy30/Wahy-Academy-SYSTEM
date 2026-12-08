@@ -10,8 +10,10 @@ import { canMoveCard, moveBody, moveTargets, type BoardCard, type Column, type M
 import type { StageKey } from '../../../contracts/types';
 import { LabelSelect } from '../../../web/components';
 
-export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void}){
+export function MoveCardDialog({me,card,columns,busy,onCancel,onMove,onDirtyChange}:{me:Me;card:BoardCard;columns:Column[];busy:boolean;onCancel:()=>void;onMove:(body:MoveBody)=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [target,setTarget]=useState<StageKey|''>(''),[reason,setReason]=useState(''),[note,setNote]=useState('');
+  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
+  useEffect(()=>{onDirtyChange?.(target!==''||reason!==''||note!=='');},[target,reason,note,onDirtyChange]);
   const permitted=canMoveCard(me,card);
   // Board projection has no anonymized_at; read the scoped card before allowing a move.
   const detail=useResource(permitted?card.id:null,s=>getFamily(me,card.id,s));

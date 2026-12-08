@@ -11,6 +11,8 @@ import { conflictRequest, parseConflict } from './validation';
 import { conflictReasons, conflictResolutions, conflictStatuses } from './ConflictList';
 import { ConflictResolutionForm, resolutionActions, type ResolutionKind } from './ConflictResolutionForm';
 import { TimeSide } from './TimeSide';
+import { usePanelHistory } from '../../../web/use-panel-history';
+import { useConfirm } from '../../../web/dialog';
 import type { ConflictAction, ConflictIntent, ConflictResult, ConflictSubscription, LessonConflict } from './types';
 import { conflictTones } from './ConflictList';
 type Phase='idle'|'pending'|'uncertain'|'reviewing'|'complete';
@@ -56,16 +58,22 @@ export function useConflictMutation(me:Me){
   return {run,review,phase,message:textOf(message),error:message,locked:phase!=='idle',busy:phase==='pending'||phase==='reviewing'};
 }
 export function ConflictDetail({me,conflict:c,onBack,onSaved}:{me:Me;conflict:LessonConflict;onBack:()=>void;onSaved:(r:ConflictResult)=>void}){
+  // 8 ديسمبر 2026: محرر حل التعارض بيدخل الهيستوري — الرجوع بيقفله ويفضل على التفاصيل،
+  // ولو فيه تعديل مش محفوظ بيسأل قبل ما يضيّعه.
+  const [formDirty,setFormDirty]=useState(false);
+  const {ask,node:dialogNode}=useConfirm();
+  const kindPanel=usePanelHistory<string>(()=>{setKind(null);setFormDirty(false);},{isDirty:()=>formDirty,onBlocked:()=>{void askDiscard();}});
+  async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في حل التعارض هيتلغي.',confirmLabel:'سيب التعديل'}))kindPanel.closePanel();}
   const [kind,setKind]=useState<ResolutionKind|null>(null),mutation=useConflictMutation(me),dir=useDirectory(me,[]);
   if(!readConflicts(me))return null;
   const teacherName=dir.teacher(c.teacher_id);
   const allowed=canResolveConflict(me,c);
   async function submit(a:ConflictAction,sub?:ConflictSubscription,teachers?:readonly Teacher[]){if(!allowed||a.action!==kind)return;const result=await mutation.run(c,a,sub,teachers);if(result)onSaved(result);}
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
-  return <section className="card"><button type="button" className="link" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</button><h3>تفاصيل التضارب</h3><dl className="sub-details">
+  return <section className="card">{dialogNode}<button type="button" className="link" disabled={mutation.locked} onClick={onBack}>رجوع للتضاربات</button><h3>تفاصيل التضارب</h3><dl className="sub-details">
     <dt>الاشتراك</dt><dd data-id={c.subscription_id}>اشتراك مسجل (الرقم الداخلي مخفي)</dd><dt>المدرس</dt><dd data-id={c.teacher_id}>{teacherName?<bdi dir="auto">{teacherName}</bdi>:<span className="muted">اسم المدرس مش متاح</span>}</dd><dt>الموعد الأصلي (القاهرة)</dt><dd><TimeSide side={c.cairo}/></dd><dt>المدة بالدقائق</dt><dd>{c.duration_min}</dd><dt>السبب</dt><dd>{conflictReasons[c.reason_key]}</dd><dt>الحالة</dt><dd><StatusBadge tone={conflictTones[c.status]}>{conflictStatuses[c.status]}</StatusBadge></dd><dt>تاريخ الحل</dt><dd>{formatInstant(c.resolved_at,undefined,'لسه ما اتحلتش')}</dd><dt>طريقة الحل</dt><dd>{c.resolution_key?conflictResolutions[c.resolution_key]:'لسه ما اتحلتش'}</dd>{c.resolved_lesson_id&&<><dt>الحصة الناتجة</dt><dd data-id={c.resolved_lesson_id}>تم إنشاء حصة بديلة</dd></>}</dl>
-    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>setKind(k)}>{label}</button>)}</div>}
-    {allowed&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>setKind(null)}/>}
+    {allowed&&!kind&&<div className="screen-actions">{resolutionActions.map(([k,label])=><button type="button" key={k} disabled={mutation.locked} onClick={()=>{setKind(k);kindPanel.openPanel(k);}}>{label}</button>)}</div>}
+    {allowed&&kindPanel.open!==null&&kind&&<ConflictResolutionForm key={kind} me={me} conflict={c} kind={kind} locked={mutation.locked} onSubmit={(a,s,t)=>void submit(a,s,t)} onCancel={()=>{kindPanel.closePanel();setKind(null);}} onDirtyChange={setFormDirty}/>}
     <MutationError state={mutation.error}/> {mutation.busy&&<LoadingState/>}
     {mutation.phase==='uncertain'&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة التضارب من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
 }

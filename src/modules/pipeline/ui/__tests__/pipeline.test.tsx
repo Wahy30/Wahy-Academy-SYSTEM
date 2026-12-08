@@ -135,4 +135,17 @@ describe('pipeline sales guards',()=>{
     const q=new URL(String(calls[1][0]),'https://example.invalid').searchParams;expect(q.get('stage')).toBe('new_conversation');expect(q.get('cursor')).toBe(cursor);
     expect(host.textContent).toContain('أسرة ثانية');expect(host.textContent).toContain('أسرة تجريبية');expect(button('عرض المزيد')).toBeUndefined();
   });
+
+  // 8 ديسمبر 2026: نافذة نقل البطاقة خطوة جوه الشاشة، فبيدخل الهيستوري؛ الرجوع بيقفلها واللوحة بتفضل.
+  it('move dialog closes on back and keeps the board', async () => {
+    const realPush = window.history.pushState.bind(window.history), pushes: string[] = [];
+    window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return realPush(s as never, t, u); }) as typeof window.history.pushState;
+    try {
+      await render('sales'); await click('نقل بطاقة الأسرة');
+      expect(pushes).toHaveLength(1);
+      await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+      expect(pushes).toHaveLength(1);
+      expect(host.textContent).not.toContain('تأكيد النقل');
+    } finally { window.history.pushState = realPush; }
+  });
 });

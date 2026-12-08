@@ -35,26 +35,26 @@ it('login password field carries a labelled eye toggle that reveals and hides wh
     expect(field).toBeTruthy();
     expect(field.type).toBe('password');
     expect(field.getAttribute('dir')).toBe('ltr');
-    const reveal = host.querySelector<HTMLButtonElement>('.login-password-reveal')!;
+    const reveal = host.querySelector<HTMLButtonElement>('.wahy-password-reveal')!;
     expect(reveal.getAttribute('aria-label')).toBe('إظهار كلمة السر');
     expect(reveal.getAttribute('aria-pressed')).toBe('false');
     expect(reveal.type).toBe('button'); // مش هيبعت الفورم
-    expect(reveal.closest('.login-password')?.contains(field)).toBe(true); // جوه الحقل نفسه
+    expect(reveal.closest('.wahy-field-with-trailing')?.contains(field)).toBe(true); // جوه الحقل نفسه
     expect(reveal.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true'); // الأيقونة مش اسم الزرار
 
     await act(async () => field.focus());
     await type(field, 'Secret12345');
-    await act(async () => host.querySelector<HTMLButtonElement>('.login-password-reveal')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.wahy-password-reveal')!.click());
     const shown = host.querySelector<HTMLInputElement>('#login-password')!;
     expect(shown.type).toBe('text');
     expect(shown.value).toBe('Secret12345'); // النص اللي اتكتب هو اللي بيظهر، مش حاجة تانية
     expect(shown.getAttribute('dir')).toBe('ltr');
-    expect(host.querySelector('.login-password-reveal')!.getAttribute('aria-pressed')).toBe('true');
+    expect(host.querySelector('.wahy-password-reveal')!.getAttribute('aria-pressed')).toBe('true');
     expect(document.activeElement).toBe(shown); // الفوكس بيفضل في الحقل عشان يكمّل كتابة على الموبايل
 
-    await act(async () => host.querySelector<HTMLButtonElement>('.login-password-reveal')!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('.wahy-password-reveal')!.click());
     expect(host.querySelector<HTMLInputElement>('#login-password')!.type).toBe('password');
-    expect(host.querySelector('.login-password-reveal')!.getAttribute('aria-pressed')).toBe('false');
+    expect(host.querySelector('.wahy-password-reveal')!.getAttribute('aria-pressed')).toBe('false');
   } finally { await act(async () => root.unmount()); host.remove(); }
 });
 
@@ -65,7 +65,7 @@ it('the recovery-code field on the reset step has the same reveal, so a mistyped
     const fresh = host.querySelector<HTMLInputElement>('#login-new-password')!;
     expect(fresh.type).toBe('password');
     await type(fresh, 'NewSecret12345');
-    await act(async () => fresh.closest('.login-password')!.querySelector('button')!.click());
+    await act(async () => fresh.closest('.wahy-field-with-trailing')!.querySelector('button')!.click());
     const shown = host.querySelector<HTMLInputElement>('#login-new-password')!;
     expect(shown.type).toBe('text');
     expect(shown.value).toBe('NewSecret12345');

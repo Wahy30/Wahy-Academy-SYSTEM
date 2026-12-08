@@ -1,0 +1,38 @@
+# حراس ساكنة (٨ ديسمبر ٢٠٢٦): قواعد بتتفرض على الشجرة، من غير jsdom ومن غير npm ci كامل.
+# ليه سكربتات مش تستات: تستات الديسك عايشة في `src/web/__tests__/*.test.tsx`، ومفيش workflow بيشغّل
+# `vitest.web.config.ts`، والكونفيج الافتراضي بيشتغل في workerd و`node:fs` مش موجود فيه.
+# يعني الحراس دي كانت بتتكتب ومش بتتنفّذ. هنا بتتنفّذ.
+name: Static guards
+
+on:
+  pull_request:
+  push:
+    branches: ['instinct/**', 'pilot/**', 'chatgpt/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guards-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Record commit and tree
+        run: |
+          git rev-parse HEAD
+          git rev-parse 'HEAD^{tree}'
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No new raw <input> in module screens
+        run: node scripts/raw-input-guard.mjs
+      - name: One button component — no new direct disabled-reason imports
+        run: node scripts/reasoned-button-guard.mjs
+      - name: Row numbering lives on mobile cards only
+        run: node scripts/row-numbering-guard.mjs

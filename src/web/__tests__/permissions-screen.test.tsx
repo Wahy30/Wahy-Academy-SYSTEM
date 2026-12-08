@@ -139,8 +139,11 @@ it('مفاتيح بلا أثر فعلي: بتظهر معلَّمة «مش فعّ
   expect(host.querySelector('input[aria-label="المالك — تصدير الأرقام المجمعة"]')).toBeNull();
   expect(host.textContent).toContain('⛔ مش فعّال');
   expect(host.textContent).toContain('إقفال وفتح الشهر للمالك بس');
-  expect(host.textContent).toContain('billing.periodClose');
-  expect(host.textContent).toContain('export.aggregate');
+  expect(host.textContent).toContain('إقفال الفترات');
+  expect(host.textContent).toContain('تصدير الأرقام المجمعة');
+  // المفتاح الإنجليزي مش بيوصل للموظف: مكانه title العمود، مش نص ظاهر
+  expect(host.textContent).not.toContain('billing.periodClose');
+  expect(host.textContent).not.toContain('export.aggregate');
   expect(box('المالك — قراءة الأسر').checked).toBe(true);
 });
 
@@ -157,9 +160,9 @@ it('مفاتيح نصف-مقيدة: الخلية قابلة للتعديل بس 
   // السطر في الرأس قصير، والتفصيل الكامل (إيه اللي بيمشي وإيه اللي مقفول) محفوظ في الـtitle
   const warnLine = host.querySelector('.perm-warn')!;
   expect(warnLine.getAttribute('title')).toContain('بيمشي بالمنح');
-  expect(warnLine.getAttribute('title')).toContain('لسه مقفول بالسيرفر');
+  expect(warnLine.getAttribute('title')).toContain('مش متاح دلوقتي');
   // الإشارة في مكان القرار نفسه: ⚠️ صغيرة جوه الخلية جنب الـcheckbox لكل دور، بـaria-label واضح
-  const icons = host.querySelectorAll('td .perm-cell-warn[aria-label="جزء من الصلاحية لسه مقفول بالسيرفر"]');
+  const icons = host.querySelectorAll('td .perm-cell-warn[aria-label^="جزء من الصلاحية دي لسه مقفول"]');
   expect(icons.length).toBe(7);
   const ownerCell = box('المالك — إعدادات النظام').closest('td')!;
   expect(ownerCell.querySelector('.perm-cell-warn')).not.toBeNull();

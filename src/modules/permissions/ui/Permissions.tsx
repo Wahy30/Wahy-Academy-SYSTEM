@@ -99,7 +99,7 @@ export function Permissions({ me }: { me: Me }) {
         // {} معناها «الدور رجع للافتراضي بالكامل» — الـAPI بيستبدل خريطة الاستثناءات.
         await api('PATCH', '/permissions/roles/' + r, { grants });
       }
-      say('اتحفظ. الصلاحيات بتتطبق على الـAPI فورًا.', 'success');
+      say('اتحفظ. الصلاحيات بتتطبق على النظام فورًا.', 'success');
       load();
     } catch (e) { say(errorText(e), 'danger'); }
     finally { setBusy(false); }
@@ -126,7 +126,7 @@ export function Permissions({ me }: { me: Me }) {
       <ActionButton action={saveAction} busy={busy} tone="primary" label={'حفظ التغييرات' + (dirty.length ? ' (' + dirty.length + ')' : '')} onClick={() => void save()} />
       <ActionButton action={undoAction} busy={busy} tone="secondary" label="تراجع" onClick={() => setDraft(view ? view.grants : null)} />
     </> : <span className="billing-notice" role="note">تعديل الصلاحيات للمالك بس.</span>,
-    search: { label: 'بحث بالصلاحية', value: query, onChange: setQuery, placeholder: 'اكتب اسم الصلاحية أو مفتاحها' },
+    search: { label: 'بحث بالصلاحية', value: query, onChange: setQuery, placeholder: 'اكتب اسم الصلاحية' },
     filters: <>
       {ROLES.map(r => <button key={r} type="button" className="secondary wahy-odoo-filter-chip" aria-pressed={role === r} onClick={() => setRole(role === r ? '' : r)}>{ROLE_LABEL[r]}</button>)}
     </>,
@@ -153,7 +153,7 @@ export function Permissions({ me }: { me: Me }) {
   return <ScreenContainer as="div" className="permissions-screen" width="wide">
     <FormNotices label="تنبيهات شاشة الصلاحيات" items={[
       flash ? { key: 'flash', content: flash, tone: flashTone, role: flashTone === 'danger' ? 'alert' as const : 'status' as const } : null,
-      readOnly ? { key: 'readonly', content: 'الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).', tone: 'warning' as const, role: 'note' as const } : null,
+      readOnly ? { key: 'readonly', content: 'الشاشة دي بتعرض مصفوفة الصلاحيات الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد ما التحديث ينزل.', tone: 'warning' as const, role: 'note' as const } : null,
       dirty.length > 0 ? { key: 'dirty', content: 'فيه تعديلات مش متحفظة على: ' + dirty.map(r => ROLE_LABEL[r]).join('، ') + '.', tone: 'warning' as const, role: 'status' as const } : null,
     ]} />
     <section className="card perm-roles" aria-label="أدوار الصلاحيات">
@@ -180,8 +180,8 @@ export function Permissions({ me }: { me: Me }) {
       return <section className="card perm-area" key={area}>
         <h3>{area}</h3>
         <DataTable label={'مصفوفة الصلاحيات: ' + area}>
-          <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} title={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span><code>{p}</code>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note" id={reasonId(p)}>{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'السيرفر مش بيقرا المفتاح ده')}</span>}
-                  {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
+          <thead><tr><th className="perm-role-col">الدور</th>{perms.map(p => <th key={p} data-permission-key={p}><span className="perm-name">{PERMISSION_LABELS[p]}</span>{PERMISSION_LOCKS[p] && <span className="perm-lock" role="note" id={reasonId(p)}>{'🔒 مقفولة: ' + PERMISSION_LOCKS[p]}</span>}{dead.has(p) && <span className="perm-lock perm-warn" role="note" title={PERMISSION_NO_EFFECT_REASON[p] ?? 'الإعداد ده مش مفعّل'}>{'⛔ مش فعّال: ' + (PERMISSION_NO_EFFECT_REASON[p] ?? 'الإعداد ده مش مفعّل')}</span>}
+                  {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام.</span>}</th>)}</tr></thead>
           <tbody>{roles.map(r => {
             const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
             return <tr key={r}>
@@ -203,9 +203,9 @@ export function Permissions({ me }: { me: Me }) {
                 // من غيره الكارت بيبقى صناديق اختيار من غير ما تقول هي أنهي صلاحية.
                 return <td key={p} data-label={PERMISSION_LABELS[p]} className={changed ? 'perm-cell changed' : 'perm-cell'}>
                   <CheckField layout="inline" ariaLabel={ROLE_LABEL[r] + ' — ' + PERMISSION_LABELS[p]} checked={!!scope} disabled={!canEdit || busy || locked}
-                    reason={locked ? (PERMISSION_LOCKS[p] ?? PERMISSION_NO_EFFECT_REASON[p] ?? 'مقفولة بالسيرفر') : null}
+                    reason={locked ? (PERMISSION_LOCKS[p] ?? PERMISSION_NO_EFFECT_REASON[p] ?? 'مقفولة') : null}
                     onChange={next => setCell(r, p, next ? (def ?? 'all') : null)} />
-                  {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية لسه مقفول بالسيرفر" title="جزء من الصلاحية لسه مقفول بالسيرفر">⚠️</span>}
+                  {partial && <span className="perm-cell-warn" role="img" aria-label="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام." title="جزء من الصلاحية دي لسه مقفول — اطلبها من المالك من مكان الصلاحيات في النظام.">⚠️</span>}
                   {scope && <select aria-label={'نطاق ' + PERMISSION_LABELS[p] + ' لـ' + ROLE_LABEL[r]} value={scope} disabled={!canEdit || busy || locked} aria-describedby={PERMISSION_LOCKS[p] ? reasonId(p) : undefined} onChange={e => setCell(r, p, e.target.value as Scope)}>
                     {SCOPES.map(s => <option key={s} value={s}>{SCOPE_LABEL[s]}</option>)}
                   </select>}
@@ -217,8 +217,8 @@ export function Permissions({ me }: { me: Me }) {
         </DataTable>
       </section>;
     })}
-    {noEffect.length > 0 && <FormNotices label="مفاتيح بلا أثر" items={[{ key: 'noeffect', content: 'المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: ' + noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ') + '.', tone: 'warning' as const, role: 'note' as const }]} />}
-    <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
+    {noEffect.length > 0 && <FormNotices label="صلاحيات بلا أثر" items={[{ key: 'noeffect', content: 'الصلاحيات المعلّمة «مش فعّال» مسجّلة في النظام بس مش مفعّلة، فمش بتتقاس ولا بتتعدّل: ' + noEffect.map(p => PERMISSION_LABELS[p]).join('، ') + '.', tone: 'warning' as const, role: 'note' as const }]} />}
+    <p className="hint">الافتراضي هو الصلاحيات الأصلية للأدوار؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيتطبّق على النظام مش على الشاشة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
     {confirm.node}
   </ScreenContainer>;
 }

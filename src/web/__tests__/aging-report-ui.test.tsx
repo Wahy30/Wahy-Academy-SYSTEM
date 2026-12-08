@@ -88,12 +88,13 @@ describe('aging report screen', () => {
     const field = (label: string) => host.querySelector<HTMLButtonElement>(`[data-date-field][aria-label="${label}"]`)!;
     const pick = async (label: string, iso: string) => {
       await act(async () => { field(label).click(); });
-      for (let i = 0; i < 36 && host.querySelector<HTMLElement>('[role="grid"]')!.dataset.calMonth !== iso.slice(0, 7); i++) {
-        const grid = host.querySelector<HTMLElement>('[role="grid"]')!;
+      // البوبوفر بيترندر في body (portal) — بندوّر عليه في الـdocument مش جوه الشاشة.
+      for (let i = 0; i < 36 && document.querySelector<HTMLElement>('[role="grid"]')!.dataset.calMonth !== iso.slice(0, 7); i++) {
+        const grid = document.querySelector<HTMLElement>('[role="grid"]')!;
         const next = iso.slice(0, 7) > grid.dataset.calMonth!;
-        await act(async () => { host.querySelector<HTMLButtonElement>(next ? '[aria-label="الشهر التالي"]' : '[aria-label="الشهر السابق"]')!.click(); });
+        await act(async () => { document.querySelector<HTMLButtonElement>(next ? '[aria-label="الشهر التالي"]' : '[aria-label="الشهر السابق"]')!.click(); });
       }
-      await act(async () => { host.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)!.click(); });
+      await act(async () => { document.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`)!.click(); });
     };
     expect(field('من (اختياري)').getAttribute('aria-haspopup')).toBe('dialog');
     expect(host.querySelector('input[type=date]')).toBeNull();

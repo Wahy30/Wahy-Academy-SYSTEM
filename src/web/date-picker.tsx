@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { WEEKDAYS } from './labels';
 import { ARABIC_MONTHS } from '../shared/months';
 import './date-picker.css';
@@ -19,7 +19,7 @@ const shiftMonth = (y: number, m: number, delta: number) => { const t = y * 12 +
 const shiftDay = (v: string, delta: number) => { const p = splitIso(v)!; const t = new Date(Date.UTC(p.y, p.m - 1, p.d + delta)); return isoDay(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()); };
 const clampDay = (y: number, m: number, d: number) => isoDay(y, m, Math.min(d, monthDays(y, m)));
 
-export function DateCalendar({ value, min, max, today, label, onPick, onClose }: {
+export function DateCalendar({ value, min, max, today, label, onPick, onClose, style }: {
   /** اليوم المختار ISO (فاضي لو مفيش قيمة). */
   value: string;
   min?: string;
@@ -29,7 +29,7 @@ export function DateCalendar({ value, min, max, today, label, onPick, onClose }:
   /** يوم مختار، أو '' لمسح القيمة. */
   onPick: (isoDate: string) => void;
   /** الإغلاق — refocus بيرجّع الفوكس لزر الحقل. */
-  onClose: (refocus: boolean) => void;
+  style?: CSSProperties; onClose: (refocus: boolean) => void;
 }) {
   const start = splitIso(value) ?? splitIso(today)!;
   const [view, setView] = useState({ y: start.y, m: start.m });
@@ -68,7 +68,7 @@ export function DateCalendar({ value, min, max, today, label, onPick, onClose }:
   const rows: (string | null)[][] = [];
   for (let i = 0; i < cells.length; i += 7) rows.push(cells.slice(i, i + 7));
   const selected = (value || '').slice(0, 10);
-  return <div className="date-cal" role="dialog" aria-label={'تقويم ' + label}>
+  return <div className="date-cal" role="dialog" aria-label={'تقويم ' + label} style={style}>
     <div className="date-cal-head">
       <button type="button" className="date-cal-nav" aria-label="الشهر السابق" onClick={() => goMonth(-1)}>‹</button>
       <span className="date-cal-title" aria-live="polite">{ARABIC_MONTHS[view.m - 1]} {view.y}</span>

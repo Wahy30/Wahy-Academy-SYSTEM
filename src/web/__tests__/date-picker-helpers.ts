@@ -5,16 +5,18 @@ import { act } from 'react';
  *  (رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م — الحقل PICKER مش كتابة يدوية). */
 export async function pickDay(scope: ParentNode, trigger: HTMLElement, iso: string) {
   await act(async () => { trigger.click(); });
+  // البوبوفر بيترندر في body (portal)، فمش جوه الـscope بتاع الشاشة.
+  const root = () => document.querySelector<HTMLElement>('.date-cal') ?? (scope as unknown as HTMLElement);
   const target = iso.slice(0, 7);
   for (let i = 0; i < 1000; i++) {
-    const grid = scope.querySelector<HTMLElement>('[role="grid"]');
+    const grid = root().querySelector<HTMLElement>('[role="grid"]');
     if (!grid) throw new Error('التقويم مافتحش');
     if (grid.dataset.calMonth === target) break;
-    const nav = scope.querySelector<HTMLButtonElement>(grid.dataset.calMonth! < target ? '[aria-label="الشهر التالي"]' : '[aria-label="الشهر السابق"]');
+    const nav = root().querySelector<HTMLButtonElement>(grid.dataset.calMonth! < target ? '[aria-label="الشهر التالي"]' : '[aria-label="الشهر السابق"]');
     if (!nav) throw new Error('زر تنقل الشهر مش موجود');
     await act(async () => { nav.click(); });
   }
-  const day = scope.querySelector<HTMLButtonElement>(`[data-day="${iso}"]`);
+  const day = root().querySelector<HTMLButtonElement>(`[data-day="${iso}"]`);
   if (!day) throw new Error('اليوم ' + iso + ' مش ظاهر في التقويم');
   await act(async () => { day.click(); });
 }

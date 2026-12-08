@@ -25,25 +25,27 @@
 
 .date-field-time { flex: 0 0 auto; width: 6.2rem; }
 
+/* البوبوفر بره صندوق الحقل (portal + position:fixed) وعرضه من محتواه مش من الأب:
+   العرض ثابت بـrem والأعمدة سبع خانات ثابتة، فاسم الشهر والأرقام ما بيتكسروش مهما ضاقت الخانة. */
 .date-cal {
-  position: absolute; z-index: 60; inset-inline-start: 0; top: calc(100% + .35rem);
-  width: 20.5rem; max-width: min(20.5rem, calc(100vw - 2rem)); padding: .7rem;
+  position: fixed; z-index: 60;
+  width: 20.5rem; max-width: calc(100vw - 1rem); padding: .7rem;
   background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-lg);
   box-shadow: var(--shadow); text-align: start; font-weight: 400;
 }
 .date-cal-head { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .45rem; }
-.date-cal-title { font-weight: 700; color: var(--ink); font-size: .95rem; }
+.date-cal-title { font-weight: 700; color: var(--ink); font-size: .95rem; white-space: nowrap; }
 .date-cal-nav {
   width: 1.9rem; height: 1.9rem; display: grid; place-items: center; cursor: pointer;
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface);
   color: var(--ink-2); font: inherit; font-size: 1.05rem; line-height: 1;
 }
 .date-cal-nav:hover { background: var(--surface-2); }
-.date-cal-week, .date-cal-row { display: grid; grid-template-columns: repeat(7, 1fr); gap: .15rem; }
-.date-cal-week span { text-align: center; font-size: .66rem; font-weight: 600; color: var(--muted); padding: .2rem 0; }
+.date-cal-week, .date-cal-row { display: grid; grid-template-columns: repeat(7, 2.35rem); gap: .15rem; }
+.date-cal-week span { text-align: center; font-size: .66rem; font-weight: 600; color: var(--muted); padding: .2rem 0; white-space: nowrap; }
 .date-cal-grid { display: grid; gap: .15rem; }
 .date-cal-day {
-  padding: .4rem 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent;
+  padding: .4rem 0; white-space: nowrap; border: 1px solid transparent; border-radius: var(--radius); background: transparent;
   color: var(--ink); font: inherit; font-size: .85rem; font-variant-numeric: tabular-nums; cursor: pointer;
 }
 .date-cal-day:hover:not(:disabled) { background: var(--brand-soft); }

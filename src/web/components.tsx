@@ -5,6 +5,7 @@ import { ListLayoutCtx, usePageDescription } from './page-description';
 import type { Me } from './api';
 import { can } from './access';
 import { WEEKDAYS, type Label } from './labels';
+import { createPortal } from 'react-dom';
 import { DateCalendar } from './date-picker';
 import { cairoToday } from '../shared/time';
 import { ARABIC_MONTHS } from '../shared/months';
@@ -270,10 +271,36 @@ export function DateField({ label, value, onChange, min, max, required, disabled
   const dayValue = withTime ? (value || '').slice(0, 10) : (value || '');
   const timeValue = /T(\d{2}:\d{2})/.exec(value || '')?.[1] ?? '';
   const close = (refocus: boolean) => { setOpen(false); if (refocus) triggerRef.current?.focus(); };
-  // القائمة بتتقفل بالضغط برّه — زي أي بوبوفر في النظام.
+  // ٨ ديسمبر ٢٠٢٦ (سكرين شوت الستيدج): التقويم كان بيترسم جوه صندوق الحقل، فاتحشر في عرض الخانة (١٠٩px)
+  // لما الحقل اتحط في خلية ضيقة. البوبوفر دلوقتي بيترندر في body بـposition:fixed وبيتقاس من زر الحقل،
+  // فمفيش أي قاعدة من الأب (عرض/أقصى عرض/قصّ/تحويل) تقدر تضغطه — الحل مش عرض ثابت، ده فصل تام عن صندوق الحقل.
+  const [calPos, setCalPos] = useState<{ top: number; left: number } | null>(null);
+  const calEl = () => document.querySelector<HTMLElement>('.date-cal');
+  useEffect(() => {
+    if (!open) { setCalPos(null); return; }
+    const place = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      const w = calEl()?.offsetWidth || 328, h = calEl()?.offsetHeight || 340;
+      const vw = window.innerWidth || 1024, vh = window.innerHeight || 768, gap = 6, pad = 8;
+      const left = Math.max(pad, Math.min(rect.left, vw - w - pad));
+      const below = rect.bottom + gap;
+      const top = below + h > vh && rect.top - gap - h > pad ? rect.top - gap - h : Math.max(pad, Math.min(below, vh - h - pad));
+      setCalPos({ top, left });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open]);
+  // القائمة بتتقفل بالضغط برّه — والبوبوفر بقى بره صندوق الحقل، فبنحسبه جزء من الحقل.
   useEffect(() => {
     if (!open) return;
-    const onDown = (event: MouseEvent) => { if (!wrapRef.current?.contains(event.target as Node)) setOpen(false); };
+    const onDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (wrapRef.current?.contains(target) || calEl()?.contains(target)) return;
+      setOpen(false);
+    };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
@@ -289,9 +316,10 @@ export function DateField({ label, value, onChange, min, max, required, disabled
     {withTime ? <input className="date-field-time" type="time" step={60} aria-label={label + ' — الوقت'} value={timeValue} disabled={disabled} readOnly={readOnly} onChange={(e) => change(`${dayValue || today}T${e.target.value || '00:00'}`)} /> : null}
     {dayValue ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} disabled={disabled || readOnly} onClick={() => { report(null); onChange(''); }}>×</button> : null}
     {name ? <input type="hidden" name={name} value={value || ''} /> : null}
-    {open ? <DateCalendar value={dayValue} min={min} max={max} today={today} label={label}
+    {open ? createPortal(<DateCalendar value={dayValue} min={min} max={max} today={today} label={label}
+      style={calPos ? { top: calPos.top, left: calPos.left } : { top: 0, left: 0 }}
       onPick={(day) => { if (!day) { report(null); onChange(''); close(true); return; } change(withTime ? `${day}T${timeValue || '00:00'}` : day); close(true); }}
-      onClose={close} /> : null}
+      onClose={close} />, document.body) : null}
   </span>;
   const message = boundIssue ? <span className="field-error" id={issueId} role="alert">{boundIssue}</span> : null;
   return bare ? <>{input}{message}</> : <label>{label}{input}{message}</label>;

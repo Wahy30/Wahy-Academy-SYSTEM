@@ -301,7 +301,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('requires a fresh read and explicit review following an uncertain mutation',async()=>{
     await openDetail();writeError=500;
     await click('إتمام المهمة');await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إتمام المهمة')?.disabled).toBe(true);
     expect(button('راجعت البيانات، السماح بالتعديل')).toBeUndefined();
@@ -313,7 +313,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   it('treats a mismatched write acknowledgement as uncertain',async()=>{
     await openDetail();badAck=true;
     await click('إتمام المهمة');await click('تأكيد الإتمام');
-    expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('اتحفظت المهمة.');
     expect(writes()).toHaveLength(1);
   });

@@ -56,7 +56,7 @@ describe('teacher submit boundary',()=>{
   async function open(){rec=undefined;await rerender();await click('فتح الملف');expect(probe.profile).not.toBeNull();}
   async function verifyBlocked(action:(p:Parameters<typeof TeacherProfile>[0])=>void){
     await open();const retained=probe.profile!;await act(async()=>action(retained));
-    expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');
+    expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     await act(async()=>action(retained));expect(probe.run).toHaveBeenCalledTimes(1);expect(writes).toBe(1);
     await click('مراجعة البيانات من النظام');expect(reads).toBe(2);expect(button('راجعت البيانات، السماح بالتعديل')).toBeDefined();
     await act(async()=>action(probe.profile!));expect(probe.run).toHaveBeenCalledTimes(1);
@@ -81,6 +81,6 @@ describe('teacher submit boundary',()=>{
   });
   it('does_not_unlock_teacher_write_after_malformed_success_ack',async()=>{
     await open();writeResponse=async()=>response({teacher:profile.teacher,availability:profile.availability});const retained=probe.profile!;
-    await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(host.textContent).toContain('نتيجة العملية غير مؤكدة');await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
+    await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
   });
 });

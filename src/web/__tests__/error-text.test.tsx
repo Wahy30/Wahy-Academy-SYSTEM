@@ -149,10 +149,11 @@ describe('رسائل السيرفر الإنجليزية', () => {
     expect(errorTextDirect({ status: 400, code: 'validation', businessText: 'invalid query parameters' })).toBe(SERVER_MESSAGE_TEXT.invalid_query_parameters.text);
     expect(errorTextDirect({ status: 409, code: 'conflict', businessText: 'record changed since you loaded it; reload' })).toBe(SERVER_MESSAGE_TEXT.record_changed_reload.text);
   });
-  it('«family merged into <id>» بتتطابق بالبادئة والنص مبيبانش', () => {
-    const text = errorTextDirect({ status: 404, code: 'not_found', businessText: 'family merged into 01M979PR3BM1M5XBMJ2Z0ZCESV' });
-    expect(text).toContain('مدمجة في أسرة تانية');
-    expect(text).not.toContain('01M979');
+  it('الكارت المدموج بقى سبب منظم بدل مطابقة بادئة إنجليزية (0104)', () => {
+    // ٨ ديسمبر ٢٠٢٦: البادئة «family merged into <id>» اتشالت من طبقة السيرفر، والسبب بقى `family_merged`
+    // ونصه العربي في القاموس الواحد. أي نص إنجليزي بالبادئة دي مبقاش له ترجمة هنا.
+    expect(serverMessageText('family merged into 01M979PR3BM1M5XBMJ2Z0ZCESV')).toBeUndefined();
+    expect(REASON_TEXT.family_merged).toContain('مدمجة في أسرة تانية');
   });
   it('رسالة إنجليزية مش في الجدول بترجع نص الكود مش النص الخام', () => {
     const text = errorTextDirect({ status: 500, code: 'internal', businessText: 'boom something failed' });

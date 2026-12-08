@@ -75,3 +75,31 @@ it('الشاشات المتحوّلة مبقتش فيها .billing-notice مكت
     expect(src, `${f} لسه فيها .billing-notice`).not.toContain('billing-notice');
   }
 });
+
+// درجة `reports` (الذهبي): نفس المنهج — نقل حرفي لـ`.reports-notice` (reports.css:20 + تجاوز :99).
+// ملاحظة مقيسة: `.reports-notice` **مالهاش** حد أساسي (styles.css:326 فيها .reports-period و.reports-state
+// ومش فيها .reports-notice)، فالشريط الذهبي 3px هو الحد الوحيد. أول محاولة حطّيت `border: 1px` وده طلّع
+// PSNR 23.45 — الحد الزيادة ده هو اللي فرقه. التست بيقفل الغياب مش الوجود.
+it('form.css: درجة reports بتحمل أرقام .reports-notice الذهبي بالحرف، وبلا حد أساسي', () => {
+  const rule = css().split('\n').find(l => l.startsWith('.wahy-form-notice[data-tone=reports]'))!;
+  expect(rule, 'مفيش قاعدة reports في form.css').toBeTruthy();
+  for (const [decl, why] of [
+    ['padding: .85rem 1rem', 'حشو .reports-notice المقيس'],
+    ['margin: 0', 'الهامش صفر — الشاشة اللي بتحط المسافة'],
+    ['border: 0', 'الحد الأساسي في .wahy-form-notice لازم يتصفّر: .reports-notice مالهاش حد أساسي'],
+    ['border-inline-start: 3px solid var(--gold)', 'الشريط الذهبي هو الحد الوحيد'],
+    ['border-radius: 8px', 'نصف القطر 8px مش --radius'],
+    ['font-size: .9rem', 'خط أصغر من باقي الدرجات'],
+    ['line-height: inherit', 'مش 1.5 بتاع الدرجة الأساسية'],
+    ['color: var(--gold-dark)', 'لون النص ذهبي غامق'],
+  ] as [string, string][]) expect(rule!, `درجة reports ناقصة "${decl}" — ${why}`).toContain(decl);
+  expect(rule!, 'الحد الأساسي رجع').not.toMatch(/border:\s*1px/);
+});
+
+it('الشاشات الذهبية المتحوّلة مبقتش فيها .reports-notice مكتوب بالإيد', () => {
+  for (const f of ['modules/reports/ui/FunnelReport.tsx', 'modules/reports/ui/PeriodReports.tsx',
+                   'modules/reports/ui/SystemHealth.tsx', 'web/OwnerDashboard.tsx']) {
+    const src = readFileSync(new NodeURL(`../../${f}`, import.meta.url), 'utf8');
+    expect(src, `${f} لسه فيها .reports-notice`).not.toContain('reports-notice');
+  }
+});

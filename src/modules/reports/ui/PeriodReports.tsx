@@ -15,6 +15,7 @@ import { STAGE_KEYS } from '../../../contracts/types';
 export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
 export const SMALL_SAMPLE_TEXT='عينة صغيرة جداً';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { FormNotices } from '../../../web/form';
 function RatioMetric({label,r}:{label:string;r:Ratio}){
   const sample=r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample};
   // QA 4 Dec 2026: نسبة على عينة ١ طلعت «4,200%» — رقم مش مفهوم. العينة الصغيرة بتتكتب صريحة بدل نسبة.
@@ -27,7 +28,7 @@ export function FunnelSummary({p}:{p:PeriodFunnel}){
   // قرار 7 ديسمبر 2026: الشاشة كانت بتعرض ٣ مراحل بس، فمراحل فيها حركة (مشترك مستني الدفع، خسارة، عرض اتقدم)
   // كانت بتختفي والشهر يبان أحسن من حقيقته. كل مرحلة فيها حركة بتظهر، واللي مش في الواجهة المضغوطة تحت تفصيلة قابلة للفتح.
   const moved=STAGE_KEYS.filter(k=>(f.entered?.[k] ?? 0)>0);
-  return <>{!f.available&&<p className="reports-notice" role="status">ملخص الفترة لسه بيتحسب. الأرقام مش متاحة، مش صفر.</p>}
+  return <>{!f.available&&<FormNotices items={[{ key: 'reports-status', tone: 'reports', role: 'status', content: <>ملخص الفترة لسه بيتحسب. الأرقام مش متاحة، مش صفر.</> }]} />}
     <div className="reports-metric-grid">
       <Metric label="أسر دخلت مرحلة تجربة محجوزة" value={f.entered.trial_booked} unit="أسرة" sample={f.stageSamples.trial_booked}/>
       <Metric label="أسر حضرت التجربة" value={f.entered.trial_attended} unit="أسرة" sample={f.stageSamples.trial_attended}/>
@@ -54,7 +55,7 @@ export function MonthlyReport({me}:{me:Me}){
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period month={r.month}/>
       <section className="reports-subsection"><h3>الفانل <bdi>{monthLabel(r.month)}</bdi></h3><FunnelSummary p={r.current}/></section>
       <section className="reports-subsection"><h3>الفانل: الشهر اللي فات <bdi>{monthLabel(r.previousMonth)}</bdi></h3><FunnelSummary p={r.previous}/></section>
-      <section className="reports-subsection"><h3>الساعات</h3>{r.current.hours===null?<p className="reports-notice">بيانات الساعات أكبر من حد القراءة الآمن، فمش متاحة.</p>:
+      <section className="reports-subsection"><h3>الساعات</h3>{r.current.hours===null?<FormNotices items={[{ key: 'reports-note', tone: 'reports', role: 'note', content: <>بيانات الساعات أكبر من حد القراءة الآمن، فمش متاحة.</> }]} />:
         <div className="reports-metric-grid">
           <Metric label="الساعات المضافة" value={r.current.hours.metrics.added_hours} unit="ساعة" tone="positive"/>
           <Metric label="الساعات الواقفة" value={r.current.hours.metrics.stopped_hours} unit="ساعة" tone="warning"/>
@@ -64,7 +65,7 @@ export function MonthlyReport({me}:{me:Me}){
           <Metric label="عدد التغييرات" value={r.current.hours.changes}/>
           <Metric label="الساعات الواقفة الشهر اللي فات" value={r.previous.hours?.metrics.stopped_hours??null} unit="ساعة"/>
         </div>}</section>
-      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<p className="reports-notice">مش متاح.</p>:!r.stopReasons.reasons.length?<p>مفيش توقف مسجل في الشهرين.</p>:
+      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<FormNotices items={[{ key: 'reports-note', tone: 'reports', role: 'note', content: <>مش متاح.</> }]} />:!r.stopReasons.reasons.length?<p>مفيش توقف مسجل في الشهرين.</p>:
         <ol className="reports-reason-list">{r.stopReasons.reasons.map(a=><li key={a.key}><strong>{name(a.key)}</strong>: <NumberValue value={a.count}/> حالة · <NumberValue value={a.hours}/> ساعة (الشهر اللي فات <NumberValue value={a.previousCount}/>)</li>)}</ol>}
         {r.stopReasons&&<SampleView sample={r.stopReasons.currentSample}/>}</section></>}</ReportResult></>;
 }

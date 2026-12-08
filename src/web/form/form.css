@@ -243,6 +243,12 @@
 .wahy-form-notice[data-tone=neutral] { --tone-ink: inherit; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 12px; padding: 1rem; margin-block: 0; font-size: inherit; line-height: inherit; overflow-wrap: anywhere; background: var(--neutral-soft); border-color: var(--border); }
 .wahy-form-notices:has(> .wahy-form-notice[data-tone=neutral]) { margin-block: 1rem; }
 
+/* درجة `reports` (الذهبي): نقل حرفي لشكل `.reports-notice` القديم — الأساس في styles.css:326
+   (خلفية --surface-2 · حد --border · نصف قطر --radius) والتجاوزات في reports.css:20 و:99.
+   مقيس من المتصفح: حشو .85rem 1rem · حد 1px + شريط 3px ذهبي في البداية · نصف قطر 8px ·
+   خلفية color-mix(gold-soft 45%, surface) · لون --gold-dark · خط .9rem · هامش 0. */
+.wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: color-mix(in srgb, var(--gold-soft) 45%, var(--c-surface)); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
+
 /* ---------- الحقل اللي عليه عنصر في آخره (٨ ديسمبر ٢٠٢٦) ---------- */
 /* زرار «إظهار» حقل كلمة السر: الحقل بيحجز مساحة الزرار، والحقل نفسه LTR فآخر النص على اليمين —
    النص بيفضل متحاذي مع باقي الحقول، والزرار في المساحة الفاضية من غير ما يغطّي حاجة. */

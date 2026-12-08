@@ -6,7 +6,7 @@ import './form.css';
  * مكوّن عام لأي شاشة سجل: كل تنبيه سطر بلون حسب نوعه، وممكن يكون جنبه زرار إجراء واحد.
  * عرض بس: الشاشة هي اللي بتقرر إيه يظهر ومين مسموحله بالإجراء.
  */
-export type FormNoticeTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+export type FormNoticeTone = 'neutral' | 'reports' | 'info' | 'success' | 'warning' | 'danger';
 export type FormNotice = {
   key: string;
   content: ReactNode;

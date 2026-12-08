@@ -23,6 +23,7 @@ import { listSubscriptions, readSubscriptions } from '../modules/subscriptions/u
 import { defaultSubscriptions } from '../modules/subscriptions/ui/validation';
 import { canReadTasks, listTasks, taskLabel } from '../modules/tasks/ui/client';
 import type { StageKey } from '../contracts/types';
+import { FormNotices } from './form';
 
 type Nav = (page: Page, args?: PageArgs) => void;
 
@@ -112,7 +113,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
       </Panel>}
 
       {reports && <Panel id="dash-funnel-h" title="قمع التحويل" hint={`بأساس أول محادثة: أسر أول محادثة لها وقعت في الفترة، وكام وصلت لكل مرحلة${formatDate(range.from, '') && formatDate(range.to, '') ? ` · من ${formatDate(range.from)} لحد ${formatDate(range.to)} (مش شامل)` : ''}`} action={<button type="button" className="link" onClick={() => onNavigate('reports', { tab: 'funnel', basis: 'first_conversation' })}>التفاصيل</button>}>
-        <ResourceResult resource={funnel.resource} reload={funnel.reload}>{f => !f.available ? <p className="reports-notice" role="status">ملخص الفترة دي لسه بيتحسب. الأرقام مش متاحة، مش صفر.</p>
+        <ResourceResult resource={funnel.resource} reload={funnel.reload}>{f => !f.available ? <FormNotices items={[{ key: 'reports-status', tone: 'reports', role: 'status', content: <>ملخص الفترة دي لسه بيتحسب. الأرقام مش متاحة، مش صفر.</> }]} />
           : <FunnelChart funnel={f} stageName={k => STAGE_DEFAULT_LABELS[k]} />}</ResourceResult>
       </Panel>}
 

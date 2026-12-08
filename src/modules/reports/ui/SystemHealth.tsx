@@ -10,6 +10,7 @@ import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStat
 import { NumberValue, ReportResult } from './ReportComponents';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
+import { FormNotices } from '../../../web/form';
 // مقياس 7 ديسمبر (دفعة التوحيد ٢): نفس الوسم الموحّد ودرجاته الخمس — سليم أخضر · متأخر أصفر ·
 // فشل أحمر · مش معروف محايد (بلا درجة = رمادي الوسم). مفيش كلاس محلي بيلوّن الشارة بعد كده.
 const HEALTH_TONES: Record<HealthStatus, StatusTone | undefined> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: undefined };
@@ -34,7 +35,7 @@ function Screen({me}:{me:Me}){
         {key:'limit',label:'الحد',headerScope:'col',render:x=><NumberValue value={hours(x.c.thresholdMs)} unit="ساعة"/>}
       ]}/>
       <div className="reports-metric-grid">
-        <article className="reports-metric"><h4>الأحداث</h4><Status s={r.events.status}/><p data-events>فشلت نهائيًا: <NumberValue value={r.events.failed}/>{r.events.failed !== null && r.events.failed > 0 ? ' (خلصت، ومش هتتعاد لوحدها)' : ''} · مستنية إعادة: <NumberValue value={r.events.retryable}/></p>{r.events.failed !== null && r.events.failed > 0 && <p className="reports-notice" role="status" data-events-dead>الأحداث اللي فشلت نهائيًا استنفدت محاولاتها، والنظام مش هيعيدها لوحده — والعداد اللي جانبها («مستنية إعادة») بيعد اللي لسه في الطريق، مش دي. اتفتح تنبيه إداري بالأحداث دي: راجعه من «تنبيهات النظام المفتوحة» تحت. الشاشة دي للعرض بس، فلو الحدث لسه محتاج يتنفّذ اطلب من المسؤول التقني يعيده بالإيد.</p>}</article>
+        <article className="reports-metric"><h4>الأحداث</h4><Status s={r.events.status}/><p data-events>فشلت نهائيًا: <NumberValue value={r.events.failed}/>{r.events.failed !== null && r.events.failed > 0 ? ' (خلصت، ومش هتتعاد لوحدها)' : ''} · مستنية إعادة: <NumberValue value={r.events.retryable}/></p>{r.events.failed !== null && r.events.failed > 0 && <FormNotices items={[{ key: 'reports-status', tone: 'reports', role: 'status', data: { 'data-events-dead': '' }, content: <>الأحداث اللي فشلت نهائيًا استنفدت محاولاتها، والنظام مش هيعيدها لوحده — والعداد اللي جانبها («مستنية إعادة») بيعد اللي لسه في الطريق، مش دي. اتفتح تنبيه إداري بالأحداث دي: راجعه من «تنبيهات النظام المفتوحة» تحت. الشاشة دي للعرض بس، فلو الحدث لسه محتاج يتنفّذ اطلب من المسؤول التقني يعيده بالإيد.</> }]} />}</article>
         <article className="reports-metric"><h4>المهام المجدولة</h4><Status s={r.jobs.status}/><p>في الطابور: <NumberValue value={r.jobs.queued}/> · قيد التشغيل: <NumberValue value={r.jobs.running}/> · فشلت: <NumberValue value={r.jobs.failed}/></p></article>
         <article className="reports-metric"><h4>الأرقام اليومية</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
         <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status} label={r.alerts.status==='ok'?'سليم':'محتاج متابعة'}/><p data-alerts>{r.alerts.status==='ok'?'سليم':'يحتاج انتباه'} · مستحق النهارده: <NumberValue value={r.alerts.dueToday}/> · متأخر: <NumberValue value={r.alerts.overdue}/> · مخطط: <NumberValue value={r.alerts.planned}/></p></article>

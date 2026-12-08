@@ -51,7 +51,8 @@ function collectResultFiles(args) {
     const p = resolve(arg);
     if (!existsSync(p)) continue;
     if (statSync(p).isDirectory()) {
-      for (const name of readdirSync(p)) if (name.endsWith('.json')) out.push(join(p, name));
+      // ملفات .meta.json مش تقارير vitest (أوزان الشاردز) — مش بنعدّها نتايج
+      for (const name of readdirSync(p)) if (name.endsWith('.json') && !name.includes('.meta.')) out.push(join(p, name));
     } else if (p.endsWith('.json')) out.push(p);
   }
   return [...new Set(out)];

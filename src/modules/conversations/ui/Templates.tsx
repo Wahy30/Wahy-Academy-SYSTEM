@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { EmptyState, ErrorState, LoadingState } from '../../../web/components';
+import { TextArea, TextField } from '../../../web/form';
 import { CATEGORY_LABELS, templateLabel, useAct, type Template, items } from './shared';
 import { loadLabels, type Label } from '../../../web/labels';
 
@@ -46,17 +47,17 @@ export function Templates() {
         <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', '/conversations/templates/' + encodeURIComponent(t.id), { active: !t.active, expected_updated_at: t.updated_at }, 'اتحفظ.')}>{t.active ? 'قفل' : 'تفعيل'}</button>
         {editId === t.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, t)}>
           <label>الفئة<select value={eCategory} disabled={busy} onChange={e => setECategory(e.target.value)}>{Object.entries(CATEGORY_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-          <label>اسم القالب في respond.io<input dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={e => setEProvider(e.target.value)} /></label>
-          <label>اللغة<input dir="ltr" value={eLanguage} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={e => setELanguage(e.target.value)} /></label>
-          <label>النص (للعرض والمعاينة)<textarea rows={3} maxLength={1024} value={eBody} required disabled={busy} onChange={e => setEBody(e.target.value)} /></label>
+          <TextField label="اسم القالب في respond.io" dir="ltr" value={eProvider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setEProvider} />
+          <TextField label="اللغة" dir="ltr" value={eLanguage} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setELanguage} />
+          <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={eBody} required disabled={busy} onChange={setEBody} />
           <button type="submit" disabled={busy}>حفظ التعديل</button>
         </form>}</li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
-      <label>مفتاح الخطوة<input dir="ltr" value={step} pattern="[a-z][a-z0-9_]{0,59}" required disabled={busy} onChange={e => setStep(e.target.value)} /></label>
+      <TextField label="مفتاح الخطوة" dir="ltr" value={step} pattern="[a-z][a-z0-9_]{0,59}" required disabled={busy} onChange={setStep} />
       <label>الفئة<select value={category} disabled={busy} onChange={e => setCategory(e.target.value)}>{Object.entries(CATEGORY_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
-      <label>اسم القالب في respond.io<input dir="ltr" value={provider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={e => setProvider(e.target.value)} /></label>
-      <label>اللغة<input dir="ltr" value={language} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={e => setLanguage(e.target.value)} /></label>
-      <label>النص (للعرض والمعاينة)<textarea rows={3} maxLength={1024} value={body} required disabled={busy} onChange={e => setBody(e.target.value)} /></label>
+      <TextField label="اسم القالب في respond.io" dir="ltr" value={provider} pattern="[a-z0-9_]{1,120}" disabled={busy} onChange={setProvider} />
+      <TextField label="اللغة" dir="ltr" value={language} pattern="[a-z]{2}(_[A-Z]{2})?" required disabled={busy} onChange={setLanguage} />
+      <TextArea label="النص (للعرض والمعاينة)" rows={3} maxLength={1024} value={body} required disabled={busy} onChange={setBody} />
       <button type="submit" disabled={busy}>إضافة قالب</button>
     </form>
     <Feedback />

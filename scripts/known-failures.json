@@ -2,7 +2,7 @@
   "note": "Baseline of worker-suite failures that already exist on 24ad9c08754a (pre-merge). The gate fails on any failure not listed here, and notes any listed failure that stopped failing. Do not add a real bug here.",
   "suite": "vitest.config.ts (worker/default suite)",
   "baseline_commit": "24ad9c08754a",
-  "count": 39,
+  "count": 36,
   "entries": [
     {
       "file": "src/web/__tests__/mfa-exempt-config.test.ts",
@@ -27,18 +27,6 @@
     {
       "file": "test/accounting-review-3-settlement-privacy.test.ts",
       "name": "R3-08 paid to partial or open drift is detected and blocks service and raw period close"
-    },
-    {
-      "file": "test/auth-mfa-staging-exempt.test.ts",
-      "name": "qa_role_admin (admin) بيدخل على الستيدج من غير كود"
-    },
-    {
-      "file": "test/auth-mfa-staging-exempt.test.ts",
-      "name": "استثناء التحقق بخطوتين لحساب فحص المحاسب (ستيدج فقط) > muse_owner (مالك) على الستيدج بيدخل بجلسة كاملة من غير كود"
-    },
-    {
-      "file": "test/auth-mfa-staging-exempt.test.ts",
-      "name": "استثناء التحقق بخطوتين لحساب فحص المحاسب (ستيدج فقط) > qa_acct1 على الستيدج بيدخل على طول من غير كود"
     },
     {
       "file": "test/billing-backdate-config.test.ts",

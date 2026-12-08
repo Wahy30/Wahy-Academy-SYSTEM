@@ -53,6 +53,20 @@ describe('استثناء التحقق بخطوتين لحساب فحص المح�
     const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: STAGING });
     expect(r.json).toEqual({ next: 'enroll' });
   });
+
+  // الشرطين مع بعض: الاسم في القايمة لوحده مش كفاية. لو الإعداد اتنسخ بالغلط لبيئة الإنتاج، شرط APP_ENV بيمنع الإعفاء.
+  it('اسم في القايمة على الإنتاج لازم يظبط تحقق بخطوتين — شرط البيئة مش زينة', async () => {
+    const u = await seedAccountant('qa_acct1');
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'production', MFA_STAGING_EXEMPT: STAGING.MFA_STAGING_EXEMPT } });
+    expect(r.json).toEqual({ next: 'enroll' });
+  });
+
+  // الإعفاء إعداد مش كود: من غير المتغير خالص على الستيدج مفيش إعفاء.
+  it('من غير MFA_STAGING_EXEMPT خالص على الستيدج بيتطلب التحقق', async () => {
+    const u = await seedAccountant('qa_acct1');
+    const r = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, envOverride: { APP_ENV: 'staging' } });
+    expect(r.json).toEqual({ next: 'enroll' });
+  });
 });
 
 // أكونتات الأدوار الخمسة للفحص (طلب أحمد 7 ديسمبر 2026): كلها بتدخل على الستيدج من غير authenticator،

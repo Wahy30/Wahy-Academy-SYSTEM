@@ -25,7 +25,12 @@ const detail = (over: Over = {}) => ({
 });
 const backend = (body: unknown) => vi.fn(async () => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } }));
 const button = (t: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b => b.textContent === t);
-const textarea = (label: string) => Array.from(host.querySelectorAll('label')).find(l => l.textContent?.startsWith(label))?.querySelector('textarea') ?? null;
+// الحقول بقت TextArea المشترك: الليبل مش أبو الحقل، فبنوصل للحقل من الليبل نفسه (label.control).
+const textarea = (label: string) => {
+  const l = Array.from(host.querySelectorAll('label')).find(e => (e.textContent ?? '').replace('*', '').trim() === label);
+  const el = (l as HTMLLabelElement | undefined)?.control;
+  return el instanceof HTMLTextAreaElement ? el : null;
+};
 
 it('أرقام الشهر بتظهر للقراءة من الحصص، و«نقاط تحتاج دعم» و«خطة الشهر الجاي» إجباريين قبل الاعتماد', async () => {
   vi.stubGlobal('fetch', backend(detail()));

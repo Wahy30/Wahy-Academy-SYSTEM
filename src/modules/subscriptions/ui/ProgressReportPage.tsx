@@ -10,7 +10,7 @@ import { useAct } from '../../conversations/ui/shared';
 import { recordPanel, useToolbar } from '../../../web/shell/ControlPanel';
 import { useConfirm } from '../../../web/dialog';
 import { useRecordTitle } from '../../../web/page-title';
-import { CheckField, TextField } from '../../../web/form';
+import { CheckField, TextArea, TextField } from '../../../web/form';
 
 type Report = {
   id: string; subscription_id: string; family_id: string; child_id: string; teacher_id: string; month: string;
@@ -109,10 +109,10 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <TextField label="الحفظ من" value={from} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setFrom} />
         <TextField label="الحفظ لحد" value={to} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setTo} />
         <label>التقييم (1–5)<select value={rating} disabled={busy || locked} onChange={e => setRating(e.target.value)}>{[1, 2, 3, 4, 5].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
-        <CheckField ariaLabel="ختم سورة الشهر ده" label="ختم سورة الشهر ده" checked={surah} disabled={busy || locked} reason={fieldReason} onChange={setSurah} />
-        <label>ملاحظات المدرس<textarea rows={3} maxLength={1000} value={notes} disabled={busy || locked} onChange={e => setNotes(e.target.value)} /></label>
-        <label>نقاط تحتاج دعم (إجباري للاعتماد)<textarea rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={e => setSupport(e.target.value)} /></label>
-        <label>خطة الشهر الجاي (إجباري للاعتماد)<textarea rows={3} maxLength={1000} value={plan} disabled={busy || locked} onChange={e => setPlan(e.target.value)} /></label>
+        <CheckField ariaLabel="ختم سورة الشهر ده" label="ختم سورة الشهر ده" layout="inline" checked={surah} disabled={busy || locked} reason={fieldReason} onChange={setSurah} />
+        <TextArea label="ملاحظات المدرس" rows={3} maxLength={1000} value={notes} disabled={busy || locked} onChange={setNotes} />
+        <TextArea label="نقاط تحتاج دعم (إجباري للاعتماد)" rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={setSupport} />
+        <TextArea label="خطة الشهر الجاي (إجباري للاعتماد)" rows={3} maxLength={1000} value={plan} disabled={busy || locked} onChange={setPlan} />
         <div className="screen-actions">
           {writer && !locked && <button type="submit" disabled={busy}>حفظ المسودة</button>}
           {locked && <DisabledReason id="report-locked">التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّقة بسبب.</DisabledReason>}

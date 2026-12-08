@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { RELATIONS, RELATION_LABELS, normalizedPhone, versioned, itemPath, type Change, type Contact } from './client';
 import { ErrorState, StatusBadge } from '../../../web/components';
@@ -22,7 +23,7 @@ export function FamilyContacts({contacts,phones,writable,busy,onChange}:{contact
   return <section className="card"><h3>أرقام التواصل</h3>{confirmNode}
     {!phones?<p className="hint">الأرقام مش متاحة لحسابك.</p>:<>
       {contacts.length===0&&<p className="hint">مفيش أرقام.</p>}
-      {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'مش محدد'}</b> · {RELATION_LABELS[c.relation]??'مش محدد'} {c.is_primary&&<StatusBadge>أساسي</StatusBadge>}<div className="hint">واتساب: {c.has_whatsapp===null?'مش معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><button type="button" disabled={busy} className="link" onClick={()=>open(c.id,c)}>تعديل الرقم</button>{!c.is_primary&&<button type="button" disabled={busy} className="link" onClick={async()=>{const change=removeContactChange(c);if(change&&await ask({title:'حذف رقم التواصل؟',body:<bdi dir="ltr">{c.phone_e164??'مش محدد'}</bdi>,confirmLabel:'حذف الرقم'}))onChange(change);}}>حذف الرقم</button>}</div>}</div>)}
+      {contacts.map(c=><div className="sales-row" key={c.id}><div><b dir="ltr">{c.phone_e164??'مش محدد'}</b> · {RELATION_LABELS[c.relation]??'مش محدد'} {c.is_primary&&<StatusBadge>أساسي</StatusBadge>}<div className="hint">واتساب: {c.has_whatsapp===null?'مش معروف':c.has_whatsapp?'نعم':'لا'}</div></div>{writable&&<div className="screen-actions"><button type="button" disabled={busy} className="link" onClick={()=>open(c.id,c)}>تعديل الرقم</button>{!c.is_primary&&<ActionButton shape="legacy" reasonVisible={false} className="link" label="حذف الرقم" action={{ visible: true, allowed: !(busy) }} onClick={async()=>{const change=removeContactChange(c);if(change&&await ask({title:'حذف رقم التواصل؟',body:<bdi dir="ltr">{c.phone_e164??'مش محدد'}</bdi>,confirmLabel:'حذف الرقم'}))onChange(change);}} />}</div>}</div>)}
       {writable&&<button type="button" disabled={busy} onClick={()=>open('new')}>إضافة رقم</button>}
       {writable&&editing!==null&&<form noValidate className="sales-form" onSubmit={submit} autoComplete="off"><fieldset disabled={busy}><div className="sales-fields">
         <TextField label="رقم الهاتف" type="tel" dir="ltr" required readOnly={!!current} value={draft.phone} onChange={v=>setDraft(d=>({...d,phone:v}))} />

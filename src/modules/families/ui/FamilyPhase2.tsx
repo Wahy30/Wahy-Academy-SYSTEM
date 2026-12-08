@@ -1,4 +1,5 @@
 // على كارت الأسرة: موافقات آراء الأهالي وطلبات الترشيح (المرحلة 2).
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useState, type FormEvent } from 'react';
 import { useConfirm } from '../../../web/dialog';
 import { api, type Me } from '../../../web/api';
@@ -52,7 +53,7 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
     {resource.status === 'ready' && (items(resource.data).length === 0 ? <EmptyState message="مفيش موافقات مسجلة." /> :
       <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? 'مش معروف'}</b> · {METHOD[c.method] ?? 'مش معروف'} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge tone="danger">اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge tone="success">سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
-        {recorder && !c.withdrawn_at && <button type="button" className="link" disabled={busy} onClick={async () => { if (await ask({ title: 'تسجيل سحب الموافقة؟', confirmLabel: 'تسجيل السحب' })) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }}>سحب الموافقة</button>}</li>)}</ul>)}
+        {recorder && !c.withdrawn_at && <ActionButton shape="legacy" reasonVisible={false} className="link" label="سحب الموافقة" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await ask({ title: 'تسجيل سحب الموافقة؟', confirmLabel: 'تسجيل السحب' })) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }} />}</li>)}</ul>)}
     {recorder && <form noValidate className="convo-send" onSubmit={add}>
       <LabelSelect label="النطاق" allowEmpty={false} value={scope} disabled={busy} onChange={setScope} options={Object.entries(SCOPE).map(([k, l]) => ({key:k,label:l}))}/>
       <LabelSelect label="طريقة الموافقة" allowEmpty={false} value={method} disabled={busy} onChange={setMethod} options={Object.entries(METHOD).map(([k, l]) => ({key:k,label:l}))}/>
@@ -76,10 +77,10 @@ function ReferralAsks({ me, familyId, closed }: { me: Me; familyId: string; clos
     {resource.status === 'ready' && <>
       {items(resource.data).length === 0 ? <EmptyState message="ماطلبناش ترشيح من الأسرة دي." /> :
         <ul className="convo-list">{items(resource.data).map(a => <li key={a.id}>{formatInstant(a.asked_at)} · {TRIGGER[a.trigger] ?? 'مش معروف'} · <StatusBadge tone={OUTCOME_TONES[a.outcome]}>{OUTCOME[a.outcome]}</StatusBadge>
-          {writable && a.outcome === 'pending' && <><button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'referred', expected_updated_at: a.updated_at }, 'اتسجل.')}>رشّح</button>
-            <button type="button" className="link" disabled={busy} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'declined', expected_updated_at: a.updated_at }, 'اتسجل.')}>رفض</button></>}</li>)}</ul>}
+          {writable && a.outcome === 'pending' && <><ActionButton shape="legacy" reasonVisible={false} className="link" label="رشّح" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'referred', expected_updated_at: a.updated_at }, 'اتسجل.')} />
+            <ActionButton shape="legacy" reasonVisible={false} className="link" label="رفض" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('PATCH', base + '/' + encodeURIComponent(a.id), { outcome: 'declined', expected_updated_at: a.updated_at }, 'اتسجل.')} /></>}</li>)}</ul>}
       {writable && (resource.data.allowed_now
-        ? <button type="button" className="link" disabled={busy} onClick={() => void act('POST', base, {}, 'اتسجل طلب الترشيح.')}>سجّل إننا طلبنا ترشيح</button>
+        ? <ActionButton shape="legacy" reasonVisible={false} className="link" label="سجّل إننا طلبنا ترشيح" action={{ visible: true, allowed: !(busy) }} onClick={() => void act('POST', base, {}, 'اتسجل طلب الترشيح.')} />
         : <p className="hint">مينفعش نطلب ترشيح دلوقتي (طلبنا قريب، أو الأسرة طالبة عدم التواصل).</p>)}
     </>}
     <Feedback />

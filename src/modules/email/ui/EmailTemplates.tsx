@@ -1,4 +1,5 @@
 // المرحلة 4: نصوص الإيميلات (المالك والإدارة). الإيميل التسويقي لازم يفضل فيه {unsubscribe_link}.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -23,7 +24,7 @@ export function EmailTemplates() {
       {open === t.template_key && <div className="drive-fields">
         <TextField label="العنوان" dir="ltr" value={draft.subject} maxLength={150} onChange={(v) => setDraft({ ...draft, subject: v })} />
         <TextArea label="النص" dir="ltr" rows={8} maxLength={4000} value={draft.body} onChange={(v) => setDraft({ ...draft, body: v })} />
-        <button type="button" disabled={busy} onClick={() => void save(t.template_key)}>احفظ</button>
+        <ActionButton shape="legacy" reasonVisible={false} label="احفظ" action={{ visible: true, allowed: !(busy) }} onClick={() => void save(t.template_key)} />
         <button type="button" className="config-secondary" onClick={() => setOpen(null)}>إلغاء</button>
       </div>}
     </li>)}</ul>

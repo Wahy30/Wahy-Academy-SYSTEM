@@ -1,5 +1,6 @@
 // شاشة الإعدادات مقسومة أقسام (تابات) بدل صفحة طويلة واحدة. كل قسم بيظهر بس للدور اللي يقدر يستخدمه،
 // وكل قسم بيحفظ لوحده زي ما هو (مفيش «حفظ الكل» — كل إعداد ليه سبب وسجل في audit_log).
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -141,9 +142,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
         {key:'name',label:'الاسم المعروض',render:l=><TextField label={`الاسم المعروض لـ ${l.default_label}`} labelHidden value={draft[l.key] ?? ''} maxLength={60} disabled={!canEdit || saving !== null} reason={!canEdit ? 'التعديل للمالك بس.' : saving !== null ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={(v) => setDraft({ ...draft, [l.key]: v })} />},
         {key:'save',label:'حفظ',render:l=><>{l.customized && <span className="hint">معدَّل · الافتراضي: {l.default_label}</span>}{' '}
                 {canEdit && draft[l.key] !== undefined && draft[l.key] !== l.label && (
-                  <button type="button" disabled={saving !== null || !draft[l.key]?.trim()} onClick={() => void save(l.key)}>
-                    {saving === l.key ? 'بيتحفظ…' : 'حفظ'}
-                  </button>
+                  <ActionButton shape="legacy" reasonVisible={false} label={saving === l.key ? 'بيتحفظ…' : 'حفظ'} action={{ visible: true, allowed: !(saving !== null || !draft[l.key]?.trim()) }} onClick={() => void save(l.key)} />
                 )}</>}
       ]}/>}
     </section>

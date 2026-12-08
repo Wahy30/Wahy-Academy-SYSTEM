@@ -1,4 +1,5 @@
 // المرحلة 4: روابط الدفع على كارت الأسرة (نفس صلاحية «تسجيل دفعة»). الرابط بيتعمل بعد الطلب، فالشاشة بتتحدث لوحدها.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -29,11 +30,11 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('الرابط اتنسخ. ابعته لولي الأمر.'); };
   return <section className="card billing-panel" aria-labelledby={'paylinks-' + familyId}>
     <h3 id={'paylinks-' + familyId}>روابط الدفع</h3>
-    {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <button type="button" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))}>اعمل رابط دفع</button></li>)}</ul>}
+    {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <ActionButton shape="legacy" reasonVisible={false} label="اعمل رابط دفع" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))} /></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
       {usd(l.amount)} · {STATUS[l.status] ?? 'مش معروف'}{l.error && l.status !== 'open' ? ` (${ERR[l.error] ?? 'حصلت مشكلة في الرابط'})` : ''} · {formatInstant(l.created_at)}
-      {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ الرابط</button> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))}>إلغاء</button></>}
-      {l.status === 'cancelling' && <> <button type="button" className="billing-secondary" disabled={busy} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))}>إعادة محاولة الإلغاء</button>
+      {l.status === 'open' && l.url && <> <button type="button" className="billing-secondary" onClick={() => copy(l.url!)}>انسخ الرابط</button> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} /></>}
+      {l.status === 'cancelling' && <> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة محاولة الإلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} />
         {canForceClose && closing !== l.id && <> <button type="button" className="billing-secondary" disabled={busy} onClick={() => { setClosing(l.id); setWhy(''); }}>إنهاء يدوي</button></>}
         {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من الرابط، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن الرابط مش شغال قبل ما تكمّل.</p>

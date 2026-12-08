@@ -1,3 +1,4 @@
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { FamilyPaymentRequest } from '../../billing/ui/FamilyPaymentRequest';
 import { FamilyStatement } from '../../billing/ui/FamilyStatement';
 import { FamilyPayLinks } from '../../paylinks/ui/FamilyPayLinks';
@@ -52,7 +53,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
     {resource.status==='ready'&&(()=>{const {family:f,contacts,children,qualification_answers,objections}=resource.data,phones=seePhones(me),writable=editFamily(me,f)&&phones,busy=mutation.pending||mutation.uncertain;
       return <><section className="card"><div className="screen-heading"><div><h3><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></h3><StatusBadge tone={STAGE_TONES[f.stage_key]}>{labelFor(labels.stages,f.stage_key)}</StatusBadge> {f.anonymized_at&&<StatusBadge tone="info">مخفية الهوية</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{writable&&<button type="button" className="primary-action" disabled={busy} onClick={()=>setEditing(true)}>تعديل الأسرة</button>}</div>
       <dl className="sales-details"><div><dt>المصدر</dt><dd>{labelFor(labels.sources,f.source_key)}</dd></div>{f.priority&&PRIORITY_LABELS[f.priority]&&<div><dt>الأولوية</dt><dd>{PRIORITY_LABELS[f.priority]}</dd></div>}{f.country&&<div><dt>الدولة</dt><dd>{f.country}</dd></div>}<div><dt>المنطقة الزمنية</dt><dd>{f.timezone?zoneText(f.timezone):'مش محددة، محتاجة مراجعة'}</dd></div><div><dt>المسؤول</dt><dd>{f.assignee_id===me.user.id?'حسابي':'موظف آخر'}</dd></div>{f.next_step_at&&<div><dt>متابعة بتوقيت القاهرة</dt><dd>{formatInstant(f.next_step_at)}</dd></div>}{f.timezone&&<div><dt>متابعة بتوقيت الأسرة</dt><dd>{formatInstant(f.next_step_at,f.timezone)}</dd></div>}{phones&&<>{f.email&&<div><dt>البريد الإلكتروني</dt><dd>{f.email}</dd></div>}{f.state_city&&<div><dt>الولاية / المدينة</dt><dd>{f.state_city}</dd></div>}{f.language&&<div><dt>اللغة</dt><dd>{languageLabel(f.language)}</dd></div>}{f.next_step&&<div><dt>الخطوة التالية</dt><dd>{nextStepLabel(f.next_step)}</dd></div>}{f.notes&&<div><dt>الملاحظات</dt><dd>{f.notes}</dd></div>}</>}</dl>
-      {writable&&<button type="button" className="link" disabled={busy} onClick={()=>{
+      {writable&&<ActionButton shape="legacy" reasonVisible={false} className="link" label={f.contact_opt_out?'السماح بالتواصل':'عدم التواصل'} action={{ visible: true, allowed: !(busy) }} onClick={()=>{
         // رجوع الموافقة محتاج دليل بيتسجل في الـ audit (بند التشديد 2).
         void (async()=>{
           if(f.contact_opt_out){
@@ -63,8 +64,8 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
             await submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:true})});
           }
         })();
-      }}>{f.contact_opt_out?'السماح بالتواصل':'عدم التواصل'}</button>}
-      {writable&&<button type="button" className="link" disabled={busy} onClick={()=>{
+      }} />}
+      {writable&&<ActionButton shape="legacy" reasonVisible={false} className="link" label={f.ads_opt_out?'السماح بالإعلانات':'إيقاف الإعلانات'} action={{ visible: true, allowed: !(busy) }} onClick={()=>{
         void (async()=>{
           if(f.ads_opt_out){
             const evidence=await askReason({title:'السماح بالإعلانات',body:'الأسرة دي كانت مستبعدة من الإعلانات، والرجوع لازم يتسجل بدليل.',label:'دليل رجوع الموافقة على الإعلانات (إجباري)',confirmLabel:'رجوع الموافقة'});
@@ -74,7 +75,7 @@ export function FamilyDetail({me,id,labels,onBack,onOpenInvoice,onOpenStatement}
             await submit({method:'POST',suffix:'/opt-out',body:versioned(f.updated_at,{opt_out:true,channel:'ads'})});
           }
         })();
-      }}>{f.ads_opt_out?'السماح بالإعلانات':'إيقاف الإعلانات'}</button>}
+      }} />}
       </section>{writable&&editing&&<div ref={formRef} className="family-form-anchor"><FamilyForm me={me} labels={labels} original={f} busy={busy} onSave={body=>void submit({method:'PATCH',suffix:'',body})} onCancel={()=>setEditing(false)}/></div>}</>;
     })()}
     {/* أداء (بند 2، 5 ديسمبر): كشف الحساب بيبدأ طلبه بالتوازي مع قراءة بطاقة الأسرة — مش مستني البطاقة،

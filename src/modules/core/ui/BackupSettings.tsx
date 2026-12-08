@@ -1,4 +1,5 @@
 // Ahmed 29 Nov 2026: automatic encrypted backup copy to Google Drive, controlled from settings.
+import { ActionButton, LOCAL_ACTION } from '../../../web/actions/ActionButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -43,7 +44,7 @@ export function BackupSettings({ me }: { me: Me }) {
   return <section className="config-panel" aria-labelledby="backup-h">
     <header className="config-panel-heading"><div><h3 id="backup-h">النسخ الاحتياطي</h3>
       <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (النسخ الاحتياطي بنقطة زمنية): تقدر ترجّع القاعدة لأي لحظة في آخر 30 يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
-      {d && <button type="button" className="config-secondary" disabled={busy || !d.configured} onClick={() => void run()}>اعمل نسخة دلوقتي</button>}</header>
+      {d && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اعمل نسخة دلوقتي" action={{ visible: true, allowed: !(busy || !d.configured) }} onClick={() => void run()} />}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <dl className="backup-status">
       <dt>ربط Google Drive</dt><dd>{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</dd>
@@ -66,13 +67,13 @@ export function BackupSettings({ me }: { me: Me }) {
         <div className="drive-fields">
           <TextField label="معرّف التطبيق" dir="ltr" value={clientId} onChange={setClientId} placeholder="1234-abc.apps.googleusercontent.com" autoComplete="off" />
           <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
-          <button type="button" disabled={busy || !clientId.trim() || !secret.trim()} onClick={() => void saveClient()}>احفظ</button>
+          <ActionButton shape="legacy" reasonVisible={false} label="احفظ" action={{ visible: true, allowed: !(busy || !clientId.trim() || !secret.trim()) }} onClick={() => void saveClient()} />
           {editClient && <button type="button" className="config-secondary" onClick={() => setEditClient(false)}>إلغاء</button>}
         </div>
       </>}
       {link.client_saved && !editClient && <div className="drive-actions">
-        {!link.linked && <button type="button" disabled={busy || link.linking} onClick={() => void startLink()}>اربط Google Drive</button>}
-        {link.linked && <button type="button" className="config-secondary" disabled={busy} onClick={() => void unlink()}>فك الربط</button>}
+        {!link.linked && <ActionButton shape="legacy" reasonVisible={false} label="اربط Google Drive" action={{ visible: true, allowed: !(busy || link.linking) }} onClick={() => void startLink()} />}
+        {link.linked && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="فك الربط" action={{ visible: true, allowed: !(busy) }} onClick={() => void unlink()} />}
         <button type="button" className="config-secondary" disabled={busy} onClick={() => setEditClient(true)}>غيّر مفتاح التطبيق</button>
         {link.client_id && <small className="hint" dir="ltr">{link.client_id}</small>}
       </div>}

@@ -1,0 +1,83 @@
+{
+  "frozen_at": "b2fd1a96 + سلسلة ٨ ديسمبر",
+  "palette_source": "بالِت Sanctuary Precision (أحمد، ٧ ديسمبر) — ٤٧ لون بأسماء أدوارها. المصدر: ملف البالِت اللي بعته المنسق.",
+  "palette": {
+    "surface": "#f8f9ff",
+    "surface-dim": "#cbdbf5",
+    "surface-bright": "#f8f9ff",
+    "surface-container-lowest": "#ffffff",
+    "surface-container-low": "#eff4ff",
+    "surface-container": "#e5eeff",
+    "surface-container-high": "#dce9ff",
+    "surface-container-highest": "#d3e4fe",
+    "on-surface": "#0b1c30",
+    "on-surface-variant": "#3f4945",
+    "inverse-surface": "#213145",
+    "inverse-on-surface": "#eaf1ff",
+    "outline": "#6f7975",
+    "outline-variant": "#bfc9c4",
+    "surface-tint": "#226958",
+    "primary": "#004335",
+    "on-primary": "#ffffff",
+    "primary-container": "#0f5c4b",
+    "on-primary-container": "#8dd2bc",
+    "inverse-primary": "#8fd4be",
+    "secondary": "#7d5700",
+    "on-secondary": "#ffffff",
+    "secondary-container": "#fcc666",
+    "on-secondary-container": "#755100",
+    "tertiary": "#1f4038",
+    "on-tertiary": "#ffffff",
+    "tertiary-container": "#37574f",
+    "on-tertiary-container": "#a8cbc1",
+    "error": "#ba1a1a",
+    "on-error": "#ffffff",
+    "error-container": "#ffdad6",
+    "on-error-container": "#93000a",
+    "primary-fixed": "#abf1da",
+    "primary-fixed-dim": "#8fd4be",
+    "on-primary-fixed": "#002019",
+    "on-primary-fixed-variant": "#005141",
+    "secondary-fixed": "#ffdeaa",
+    "secondary-fixed-dim": "#f3be5f",
+    "on-secondary-fixed": "#271900",
+    "on-secondary-fixed-variant": "#5f4100",
+    "tertiary-fixed": "#c6eadf",
+    "tertiary-fixed-dim": "#abcec3",
+    "on-tertiary-fixed": "#00201a",
+    "on-tertiary-fixed-variant": "#2c4d45",
+    "background": "#f8f9ff",
+    "on-background": "#0b1c30",
+    "surface-variant": "#d3e4fe"
+  },
+  "max_token_exceptions": 0,
+  "note": "صفر استثناءات. كل لون في tokens.css لازم يكون من الـ٤٧. الاستثناء الوحيد المسموح هو بلوك الطباعة: قيمه متجمّدة بالحرف في print_pins (قرار أحمد إن ألوان الورق ثابتة ومش بتتبع بالِت الواجهة)، وأي تغيير فيها أحمر.",
+  "token_exceptions": [],
+  "print_pins": {
+    "--c-print-brand": "#004335",
+    "--c-print-ink-strong": "#172B26",
+    "--c-print-ink": "#374151",
+    "--c-print-label": "#5A6B66",
+    "--c-print-paper": "#FFFFFF",
+    "--c-print-note-bg": "#F3F4F6",
+    "--c-print-paid-bg": "#E6F3EE",
+    "--c-print-alert": "#B42318",
+    "--c-print-gold-ink": "#F1D9A0",
+    "--c-print-hairline": "#E3E8E6",
+    "--c-print-rule": "#B8892F"
+  },
+  "decisions": [
+    {
+      "token": "--c-nav",
+      "value": "#1f4038",
+      "in_palette": true,
+      "reason": "قرار المنسق ٨ ديسمبر: الناف بار هوية البراند = tertiary #1f4038 (من البالِت). مسجّل عشان لو حد غيّر القيمة لأي لون تاني الحارس ينبح."
+    }
+  ],
+  "hex_exceptions": [
+    {
+      "path": "src/modules/billing/ui/invoice/invoice-image.ts",
+      "reason": "لون واتساب الرسمي في أيقونة الفاتورة (SVG) — علامة تجارية مش لون واجهة"
+    }
+  ]
+}

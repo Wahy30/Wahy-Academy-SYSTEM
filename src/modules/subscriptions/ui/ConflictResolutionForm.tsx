@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { ErrorState, LoadingState } from '../../../web/components';
+import { DateField, ErrorState, LoadingState } from '../../../web/components';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import type { Teacher } from '../../teachers/ui/client';
@@ -23,7 +23,7 @@ export function ConflictResolutionForm({me,conflict:c,kind,locked,onSubmit,onCan
   return <form noValidate className="conflict-resolution-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||!conflictRequest(c,action,context,choices)||teacherId&&(!loadTeachers||teachers.resource.status!=='ready'))return;onSubmit(action,context,choices);setNote('');}}>
     <h4>{resolutionActions.find(([k])=>k===kind)?.[1]}</h4>
     {needSub&&(sub.resource.status==='error'?<ErrorState message={sub.resource.message} retry={sub.reload}/>:sub.resource.status!=='ready'?<LoadingState/>:context?.status!=='active'?<ErrorState message="الاشتراك مش نشط، راجع حالته."/>:<p className="hint">مدرس الاشتراك الحالي: <span dir="ltr" className="named-id" title={context.teacher_id}>{context.teacher_id}</span></p>)}
-    {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<input type="datetime-local" step={60} value={at} disabled={locked} onChange={e=>setAt(e.target.value)}/></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}
+    {kind==='makeup'&&<><label>موعد التعويض (القاهرة)<DateField bare withTime label="موعد التعويض (القاهرة)" value={at} disabled={locked} onChange={setAt} /></label>{starts&&<p className="hint">القاهرة: {formatInstant(starts)}</p>}
     {loadTeachers&&(teachers.resource.status==='error'?<ErrorState message={teachers.resource.message} retry={teachers.reload}/>:teachers.resource.status==='ready'?<label>مدرس التعويض (اختياري)<select value={teacherId} disabled={locked} onChange={e=>setTeacher(e.target.value)}><option value="">مدرس الاشتراك الحالي</option>{choices.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>:<LoadingState/>)}<p className="hint">النظام بيتحقق من أوقات التدريس المتاحة والتضارب.</p></>}
     {kind==='regenerate'&&<p className="hint">إعادة التوليد في نفس الموعد الأصلي باستخدام مدرس الاشتراك الحالي. لازم الموعد يكون في المستقبل.</p>}
     {kind==='dismiss'&&<><p className="hint">إغلاق التضارب من غير إنشاء حصة.</p><LifecycleNote value={note} disabled={locked} onChange={setNote}/></>}

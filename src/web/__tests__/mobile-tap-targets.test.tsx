@@ -39,7 +39,7 @@ it('شريط كشف حساب الأسرة بيلف على سطور مش بيمد
   expect(body).toMatch(/flex-wrap:\s*wrap/);
   expect(body).toMatch(/min-width:\s*0/);
   expect(billing).toMatch(/\.family-statement-actions label \{[^}]*min-width:\s*0/);
-  expect(billing).toMatch(/\.family-statement-actions input\[type="date"\] \{[^}]*max-width:\s*100%/);
+  expect(billing).toMatch(/\.family-statement-actions \[data-date-field\] \{[^}]*max-width:\s*100%/);
 });
 
 it('مربع التحديد في القوايم: مساحة اللمس ٤٤px بالحشو، والمربع نفسه ١٥px', () => {

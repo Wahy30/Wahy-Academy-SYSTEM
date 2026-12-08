@@ -1,7 +1,7 @@
 import { normalizedText } from '../../../shared/text';
 import { useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { LabelSelect, ErrorState, LoadingState } from '../../../web/components';
+import { DateField, LabelSelect, ErrorState, LoadingState } from '../../../web/components';
 import { cairoDateTimeInput, cairoInputToUtc, zoneText } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { phoneDefaults } from '../../../shared/phone';
@@ -88,7 +88,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel }: { m
       <LabelSelect id="family-source_key" label="المصدر" required value={draft.source_key} options={labels.sources} message={messageFor('source_key')} onChange={v=>change('source_key',v)}/>
       <LabelSelect id="family-priority" label="الأولوية" value={draft.priority} emptyLabel="بدون تحديد" options={PRIORITIES.map(p=>({key:p,label:PRIORITY_LABELS[p]}))} message={messageFor('priority')} onChange={v=>change('priority',v)}/>
       <label>الخطوة التالية<input id="family-next_step" required maxLength={300} aria-invalid={messageFor('next_step')?true:undefined} value={draft.next_step} onChange={e=>change('next_step',e.target.value)}/>{messageFor('next_step')&&<span className="field-error">{messageFor('next_step')}</span>}</label>
-      <label>موعد المتابعة (القاهرة)<input id="family-next_step_at" type="datetime-local" required aria-invalid={messageFor('next_step_at')?true:undefined} value={draft.next_step_at} onChange={e=>change('next_step_at',e.target.value)}/>{messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
+      <label>موعد المتابعة (القاهرة)<DateField bare withTime id="family-next_step_at" label="موعد المتابعة (القاهرة)" required invalid={!!messageFor('next_step_at')} value={draft.next_step_at} onChange={v=>change('next_step_at',v)} />{messageFor('next_step_at')&&<span className="field-error">{messageFor('next_step_at')}</span>}</label>
       <LabelSelect id="family-assignee_id" label="المسؤول" required allowEmpty={false} value={draft.assignee_id} options={[{key:me.user.id,label:'حسابي'},...(original&&original.assignee_id!==me.user.id&&!people.some(u=>u.id===original.assignee_id)?[{key:original.assignee_id,label:'المسؤول الحالي'}]:[]),...people.filter(u=>u.id!==me.user.id).map(u=>({key:u.id,label:u.name}))]} message={messageFor('assignee_id')} onChange={v=>change('assignee_id',v)}/>
       <LabelSelect label="المنطقة الزمنية" allowEmpty={false} value={draft.timezone_mode} options={[{key:'auto',label:'تلقائي من الرقم الأساسي'},{key:'manual',label:'تحديد يدوي'}]} onChange={v=>change('timezone_mode',v==='manual'?'manual':'auto')}/>
       {draft.timezone_mode==='auto'&&<p className="hint">{autoZone?'التوقيت المتوقع: '+zoneText(autoZone):'لو المنطقة مش معروفة من الرقم، حددها يدويًا أو راجعها في بطاقة الأسرة.'}</p>}

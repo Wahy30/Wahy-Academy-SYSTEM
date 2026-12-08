@@ -173,22 +173,17 @@ export const toIso = (text: string) => {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange, min, max, required, disabled, id, bare, invalid }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; id?: string; bare?: boolean; invalid?: boolean }) {
-  const [text, setText] = useState(dmy(value));
-  // فورم بيتبني قبل ما بيانات السجل توصل: القيمة بتيجي بعد أول رندر، والحقل لازم يتبعها
-  // (باج 8 ديسمبر 2026: مسودة مصروف مخزّنة 07/12 كانت بتتعرض 08/12 = تاريخ النهارده).
-  useEffect(() => { setText(dmy(value)); }, [value]);
-  const typed = text.trim().length > 0, bad = typed && !toIso(text);
-  const input = <input id={id} dir="ltr" inputMode="numeric" placeholder="يوم/شهر/سنة" pattern="\d{2}/\d{2}/\d{4}|\d{4}-\d{2}-\d{2}" aria-label={label} required={required} disabled={disabled} aria-invalid={invalid || bad ? true : undefined} value={text}
-    onChange={(e) => { const v = e.target.value; setText(v); const iso = toIso(v); if (iso === '') { onChange(''); return; } if (min && iso < min) return; if (max && iso > max) return; onChange(iso); }}
-    onBlur={() => { const iso = toIso(text); setText(iso === '' ? dmy(value) : dmy(iso)); }} />;
-  // QA 5 ديسمبر: الصيغة مش مفهومة أو اليوم مش موجود — الرسالة مقروءة لقارئ الشاشة كمان
-  // قرار ٧ ديسمبر ٢٠٢٦: التلميح يظهر والحقل فاضي أو الكتابة غلط، ويختفي لما التاريخ يبقى صح (الشاشات فيها ٤ تواريخ فالتلميح تحت كل واحد تقيل).
-  const hint = bad
-    ? <span className="hint" role="alert" aria-live="polite">التاريخ ده مش موجود في التقويم. اكتب تاريخ حقيقي يوم/شهر/سنة زي 05/12/2026.</span>
-    : typed ? null : <span className="hint">يوم/شهر/سنة — مثال 05/12/2026</span>;
-  // bare: الحقل جوه FormField (اللي بيعمل الـlabel والـhtmlFor)، فمبنكررش الليبل هنا.
-  return bare ? <>{input}{hint}</> : <label>{label}{input}{hint}</label>;
+export function DateField({ label, value, onChange, min, max, required, disabled, readOnly, name, id, bare, invalid, withTime }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; name?: string; id?: string; bare?: boolean; invalid?: boolean; withTime?: boolean }) {
+  // قرار ٨ ديسمبر ٢٠٢٦ (أحمد): تقويم الجهاز الأصلي بدل الكتابة اليدوية — النظام بيرسمه أحسن، وصيانته علينا للأبد لو رسمناه بإيدنا.
+  // الشكل زي TextField (.field-shell) عشان ما يبقاش شكل تالت في الشاشة، وفوقه أيقونة تقويم ومسح.
+  // data-date-field هوك ثابت للسيلكتورات والتستات: نص الواجهة والـplaceholder بيتغيّروا، الهوك بيقعد.
+  const input = <span className="field-shell date-field">
+    <input id={id} name={name} dir="ltr" type={withTime ? 'datetime-local' : 'date'} data-date-field="" min={min || undefined} max={max || undefined} aria-label={label} required={required} disabled={disabled} readOnly={readOnly} aria-invalid={invalid ? true : undefined} value={value || ''}
+      onChange={(e) => onChange(e.target.value)} />
+    <svg className="date-field-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+    {value ? <button type="button" className="date-field-clear" aria-label={'مسح ' + label} onClick={() => onChange('')}>×</button> : null}
+  </span>;
+  return bare ? <>{input}</> : <label>{label}{input}</label>;
 }
 
 /** «2026-11» ← «نوفمبر 2026». نفس قاعدة `arabicMonthText` في shared/arabic، وبتتعرّف هنا كمان عشان الشاشات

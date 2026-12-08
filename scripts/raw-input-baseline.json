@@ -1,6 +1,6 @@
 {
   "frozen_at": "48afd6ad",
-  "max": 58,
+  "max": 57,
   "note": "قايمة متجمّدة لملفات الشاشات (بما فيها مجلدات ui الفرعية) اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -121,11 +121,11 @@
     },
     {
       "path": "src/modules/families/ui/FamilyForm.tsx",
-      "inputs": 11
+      "inputs": 10
     },
     {
       "path": "src/modules/families/ui/FamilyPhase2.tsx",
-      "inputs": 3
+      "inputs": 2
     },
     {
       "path": "src/modules/families/ui/FamilyQualification.tsx",
@@ -173,10 +173,6 @@
     },
     {
       "path": "src/modules/subscriptions/ui/ConflictList.tsx",
-      "inputs": 1
-    },
-    {
-      "path": "src/modules/subscriptions/ui/ConflictResolutionForm.tsx",
       "inputs": 1
     },
     {

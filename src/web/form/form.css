@@ -246,8 +246,8 @@
 /* درجة `reports` (الذهبي): نقل حرفي لشكل `.reports-notice` القديم — الأساس في styles.css:326
    (خلفية --surface-2 · حد --border · نصف قطر --radius) والتجاوزات في reports.css:20 و:99.
    مقيس من المتصفح: حشو .85rem 1rem · حد 1px + شريط 3px ذهبي في البداية · نصف قطر 8px ·
-   خلفية color-mix(gold-soft 45%, surface) · لون --gold-dark · خط .9rem · هامش 0. */
-.wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: color-mix(in srgb, var(--gold-soft) 45%, var(--c-surface)); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
+   خلفية --c-gold-soft (لون بالِتة؛ الخلط القديم كان بيطلّع لون برّه البالِتة) · لون --gold-dark · خط .9rem · هامش 0. */
+.wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: var(--c-gold-soft); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
 
 
 /* درجة `config`: نقل حرفي لشكل `.config-notice` (styles.css:326 + config.css:14).

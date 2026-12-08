@@ -17,7 +17,7 @@
 .reports-note, .reports-period { color: var(--c-gold); font-size: .83rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
 .reports-period { padding: .55rem .8rem; background: var(--c-surface); border-radius: 8px; font-weight: 600; margin: 0; }
 .reports-period span { font-weight: 400; }
-.reports-notice { padding: .85rem 1rem; margin: 0; border-inline-start: 3px solid var(--gold); background: color-mix(in srgb, var(--gold-soft) 45%, var(--c-surface)); color: var(--gold-dark); border-radius: 8px; font-size: .9rem; }
+.reports-notice { padding: .85rem 1rem; margin: 0; border-inline-start: 3px solid var(--gold); background: var(--c-gold-soft); color: var(--gold-dark); border-radius: 8px; font-size: .9rem; }
 .reports-metric-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,13rem),1fr)); gap: .75rem; }
 .reports-metric { display: grid; gap: .5rem; align-content: start; padding: 1rem; min-width: 0; border: 1px solid var(--c-border); background: var(--c-surface); border-radius: 12px; }
 .reports-metric h4 { margin: 0; font-weight: 600; color: var(--c-gold); font-size: .87rem; overflow-wrap: anywhere; }

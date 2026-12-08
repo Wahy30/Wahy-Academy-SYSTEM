@@ -22,7 +22,7 @@
   --launcher-disc-size: 96px;
   --launcher-image-size: 64px;
   --launcher-inner-ring: color-mix(in srgb, var(--wahy-gold-light) 66%, transparent);
-  --launcher-active-ring: color-mix(in srgb, var(--wahy-gold) 30%, var(--wahy-gold-light));
+  --launcher-active-ring: var(--c-gold-line);
   box-sizing: border-box;
   display: grid;
   place-items: center;
@@ -56,7 +56,7 @@
 @media (max-width: 640px) {
   /* أحمد (5 ديسمبر): أيقونات الموبايل — الدايرة 80 والصورة 48، والليبل 13 زي الديسكتوب. */
   .launcher-page { --launcher-disc-size: 80px; --launcher-image-size: 48px; padding: 24px 18px;
-    background-image: linear-gradient(165deg, color-mix(in srgb, var(--wahy-primary) 7%, var(--c-surface)), var(--c-surface) 62%); }
+    background-image: linear-gradient(165deg, var(--c-tray), var(--c-surface) 62%); }
   .launcher-content { margin-block-start: 2vh; }
   .launcher-label { white-space: nowrap; }
   .launcher-content { gap: 28px; }
@@ -67,7 +67,7 @@
 @media (max-width: 287px) { .launcher-grid { grid-template-columns: repeat(2, minmax(72px, 1fr)); } }
 @media (hover: hover) and (pointer: fine) {
   .launcher-link:hover .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
-  .launcher-link:hover .launcher-label { color: color-mix(in srgb, var(--ink) 65%, var(--launcher-accent, var(--wahy-primary))); }
+  .launcher-link:hover .launcher-label { color: var(--launcher-accent, var(--c-primary-dark)); }
   @media (prefers-reduced-motion: no-preference) {
     .launcher-disc { transition: transform 180ms ease-out, box-shadow 180ms ease-out; }
     .launcher-label { transition: color 180ms ease-out; }

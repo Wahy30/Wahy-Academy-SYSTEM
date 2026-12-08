@@ -4,6 +4,7 @@ import { useResource } from '../../../web/useResource';
 import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
 import '../../../web/config.css';
+import { TextField } from '../../../web/form';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
 /** Display meta for known keys; unknown finance keys still show as plain integers. */
@@ -76,12 +77,12 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
   /** QA-I21: a refused save always says why, instead of doing nothing. */
   const problem = v === null ? 'القيمة مش صحيحة.' : v < item.min || v > item.max ? `القيمة لازم تكون بين ${shown(m.kind, item.min)} و${shown(m.kind, item.max)}.` : v === item.value ? 'القيمة زي الحالية، مفيش حاجة تتغير.' : reason.trim().length === 0 ? 'اكتب سبب التغيير قبل الحفظ.' : reason.length > 200 ? 'السبب أطول من 200 حرف.' : null;
   const input = m.kind === 'mode' || m.kind === 'scope' || m.kind === 'toggle'
-    ? <select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-    : <input dir="ltr" inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} aria-invalid={v === null || v < item.min || v > item.max} />;
+    ? <label>القيمة الجديدة<select value={text} onChange={(e) => setText(e.target.value)}>{choices(m.kind).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+    : <TextField label={'القيمة الجديدة' + (m.kind === 'bps' ? ' (%)' : '')} dir="ltr" inputMode="decimal" value={text} invalid={v === null || v < item.min || v > item.max} onChange={setText} />;
   return <form noValidate className="config-form config-panel" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
-      <div className="config-fields"><label>القيمة الجديدة{m.kind === 'bps' ? ' (%)' : ''}{input}</label><label>السبب<input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} /></label></div>
+      <div className="config-fields">{input}<TextField label="السبب" value={reason} maxLength={200} onChange={setReason} /></div>
       <div className="config-footer">{tried && problem && <p role="alert" className="config-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
     </fieldset>
   </form>;

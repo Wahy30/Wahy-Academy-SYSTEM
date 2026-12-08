@@ -31,19 +31,22 @@ describe('ledger treasury screen', () => {
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
     // قبل أي إدخال: الزرار مقفول وبيقول ناقص إيه بدل ما يقف ساكت
     expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
     expect(btn().disabled).toBe(true);
-    // حقل التاريخ بيقول الصيغة، وفي حالة نفس الحساب الرسالة بتبقى «اختار حسابين مختلفين» (QA 5 ديسمبر)
-    // قرار 7 ديسمبر 2026: التلميح النصي بيختفي لما التاريخ يبقى صحيح، فالصيغة بتتقرا من placeholder الحقل نفسه.
-    expect((sec.querySelectorAll('input')[1] as HTMLInputElement).placeholder).toContain('يوم/شهر/سنة');
+    // حقل التاريخ بقى تقويم الجهاز الأصلي (قرار أحمد ٨ ديسمبر ٢٠٢٦): مفيش placeholder نصي، والعرض بلغة
+    // الجهاز، والقيمة ISO. اللي بيتحرس هنا: إنه حقل تاريخ مسمّى، وإن حالة «نفس الحساب» بتقول السبب.
+    const dateInput = sec.querySelectorAll('input')[1] as HTMLInputElement;
+    expect(dateInput.type).toBe('date');
+    expect(dateInput.getAttribute('aria-label')).toBe('التاريخ');
     expect(sec.textContent).toContain('اختار حسابين مختلفين');
     await act(async () => { set(sel('2'), 'la_bank'); });
     expect(btn().disabled).toBe(false);
-    // تاريخ مستحيل: الزرار يقفل والرسالة تقول إن اليوم مش موجود (QA 5 ديسمبر)
+    // تاريخ مستحيل: التقويم الأصلي بيرفضه بنفسه، فالحقل بيفضل فاضي والزرار مقفول — مفيش نص خطأ
+    // بيتكتب في الشاشة لأن الحالة نفسها مش قابلة للكتابة.
     await act(async () => { set(sec.querySelectorAll('input')[1]!, '31/02/2026'); });
+    expect((sec.querySelectorAll('input')[1] as HTMLInputElement).value).toBe('');
     expect(btn().disabled).toBe(true);
-    expect(sec.textContent).toContain('مش موجود في التقويم');
-    await act(async () => { set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
+    await act(async () => { set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
     expect(btn().disabled).toBe(false);
     await act(async () => btn().click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!; const b = JSON.parse(String(post[1]!.body));
@@ -62,7 +65,7 @@ describe('ledger treasury screen', () => {
     const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '02/12/2026'); });
+    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); set(sec.querySelectorAll('input')[1]!, '2026-12-02'); });
     await act(async () => btn().click()); // fails (network)
     await act(async () => btn().click()); // retry: same id
     const posts = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');

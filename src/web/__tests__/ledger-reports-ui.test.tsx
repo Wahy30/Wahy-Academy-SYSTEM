@@ -83,10 +83,13 @@ describe('ledger reports screen', () => {
     });
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerReports me={me('owner')} />));
-    expect(host.querySelector('[data-account-names-error]')?.textContent).toContain('تعذّر تحميل أسماء الحسابات');
+    // التنبيه بقى `ErrorState` مشترك: السبب من السجل + تفصيل بيقول إيه اللي ناقص + زرار «تحديث البيانات».
+    // بنمسك التنبيه بنص التفصيل بتاعه بدل أتريبوت داخلي، فاللي بيتحرس هو اللي الموظف بيقراه.
+    const namesNotice = () => Array.from(host.querySelectorAll('[role="alert"]')).find((e) => (e.textContent ?? '').includes('أسماء الحسابات ما اتحمّلتش')) ?? null;
+    expect(namesNotice()?.textContent).toContain('أسماء الحسابات ما اتحمّلتش');
     fail = false;
-    await act(async () => { Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'إعادة المحاولة')!.click(); });
-    expect(host.querySelector('[data-account-names-error]')).toBeNull();
+    await act(async () => { Array.from(namesNotice()!.querySelectorAll('button')).find((b) => b.textContent === 'تحديث البيانات')!.click(); });
+    expect(namesNotice()).toBeNull();
     expect(fetch.mock.calls.filter(([u]) => String(u).includes('/billing/ledger/accounts'))).toHaveLength(2);
   });
 
@@ -96,7 +99,7 @@ describe('ledger reports screen', () => {
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerReports me={me('admin')} />));
     expect(fetch.mock.calls.filter(([u]) => String(u).includes('/billing/ledger/accounts'))).toHaveLength(0);
-    expect(host.querySelector('[data-account-names-error]')).toBeNull();
+    expect(Array.from(host.querySelectorAll('[role="alert"]')).some((e) => (e.textContent ?? '').includes('أسماء الحسابات ما اتحمّلتش'))).toBe(false);
   });
 
   it('عمود «الرقم» في ميزان المراجعة والأرباح والخسائر، والاسم بيتطبع مرة واحدة لو الفئة نفس الحساب (بنود ٤ و٥)', async () => {

@@ -25,7 +25,12 @@ describe('QA-I13 and invoice list',()=>{
     vi.stubGlobal('fetch',vi.fn(async(u:string)=>String(u).includes('/billing/invoices')?json({rows:[invoice],next_cursor:null}):json({families:[],next_cursor:null,rows:[]})));
     await act(async()=>root.render(<Billing me={owner}/>));
     expect(host.querySelector('.billing-family')?.textContent).toBe('أسرة تجريبية');
-    expect(host.textContent).toContain(moneyText(12000,'USD'));
+    // قرار أحمد ٧ ديسمبر ٢٠٢٦ (سكرين شوت: «الأربع عواميد دول شلهم»): عمود «المتبقي» اتشال من جدول
+    // الفواتير مع المسدد والرصيد المطبّق وإشعار الدائن. فالتست مابقاش يطلب المتبقي في القايمة —
+    // المتبقي بيتحسب في `billingGaps.remaining` وبيظهر على صفحة الفاتورة والتصدير، واللي في القايمة
+    // هو قيمة الفاتورة.
+    expect(host.textContent).toContain(moneyText(24000,'USD'));
+    expect(host.textContent).not.toContain(moneyText(12000,'USD'));
     expect(host.textContent).not.toContain('الرصيد غير متوفر');
   });
   it('a «possible duplicate» warning lets a person confirm a separate installment with the same key',async()=>{

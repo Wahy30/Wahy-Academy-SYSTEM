@@ -163,4 +163,21 @@ describe('pipeline sales guards',()=>{
       expect(posts()).toHaveLength(0);
     } finally { window.history.pushState = realPush; }
   });
+  // ٨ ديسمبر ٢٠٢٦: الإغلاق بالزر في الشاشة دي كان مكسور — الحوار بيتعرض من `selected`، و`closePanel()`
+  // مش بتنادي `onClose`. التستين دول كانوا حمر قبل الإصلاح وأخضر بعده.
+  it('cancel_button_closes_move_dialog', async () => {
+    await render('sales'); await click('نقل بطاقة الأسرة');
+    expect(button('تأكيد النقل')).toBeDefined();
+    await click('إلغاء النقل');
+    expect(button('تأكيد النقل')).toBeUndefined();
+    expect(posts()).toHaveLength(0);
+  });
+  it('discard_confirm_closes_move_dialog_after_back', async () => {
+    await render('sales'); await click('نقل بطاقة الأسرة'); await choose('qualified');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); });
+    expect(host.textContent).toContain('فيه تعديل مش محفوظ');
+    await click('سيب التعديل');
+    expect(button('تأكيد النقل')).toBeUndefined();
+    expect(posts()).toHaveLength(0);
+  });
 });

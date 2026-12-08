@@ -34,7 +34,11 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
   const [moveDirty,setMoveDirty]=useState(false);
   const {ask,node:dialogNode}=useConfirm();
   const panel=usePanelHistory<string>(()=>{setSelected(null);setHistory(null);setMoveDirty(false);},{isDirty:()=>moveDirty,onBlocked:()=>{void askDiscard();}});
-  async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في نقل البطاقة هيتلغي.',confirmLabel:'سيب التعديل'}))panel.closePanel();}
+  // ٨ ديسمبر ٢٠٢٦: الإغلاق بالزر (إلغاء النقل / تأكيد «سيب التعديل») كان بيقفل `panel.open` بس،
+  // والحوار في الشاشة دي بيتعرض من `selected`/`history` مش من `open` — فكان بيفضل مفتوح (مقاس).
+  // بنقفل حالة الشاشة بنفسنا قبل `closePanel()` اللي بترجع خطوة في الهيستوري.
+  function closePanels(){setSelected(null);setHistory(null);setMoveDirty(false);panel.closePanel();}
+  async function askDiscard(){if(await ask({title:'فيه تعديل مش محفوظ',body:'لو رجعت دلوقتي، اللي كتبته في نقل البطاقة هيتلغي.',confirmLabel:'سيب التعديل'}))closePanels();}
   const mutation=useMutation(),phones=seePhones(me);
   const more=useResource(page?JSON.stringify(page):null,s=>getBoard(me,s,page??undefined));
   useEffect(()=>{if(more.resource.status==='ready'){const data=more.resource.data;setState(prev=>mergeBoardPage(prev,data));setPage(null);}},[more.resource]);
@@ -53,7 +57,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
     <div className="screen-actions"><RefreshButton onClick={()=>onRefresh()} target="اللوحة" busy={mutation.pending||mutation.uncertain} /></div>
     {mutation.message&&<ErrorState code={mutation.code}/>}
     {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيستم</button>}
-    {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>panel.closePanel()} onDirtyChange={setMoveDirty} onMove={body=>void submit(body)}/>}
+    {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>closePanels()} onDirtyChange={setMoveDirty} onMove={body=>void submit(body)}/>}
     {historyCard&&<HistoryPanel key={historyCard.id} me={me} card={historyCard} columns={state.columns} onClose={()=>panel.closePanel()}/>}
     {more.resource.status==='error'&&<ErrorState code={more.resource.code} read network={more.resource.network} retry={more.reload}/>}
     <KanbanBoard label="لوحة مراحل المبيعات" columns={state.columns} columnKey={column=>column.stage_key} columnLabel={column=>column.label} cardsForColumn={column=>cardsForStage(state,column.stage_key)} cardKey={c=>c.id}

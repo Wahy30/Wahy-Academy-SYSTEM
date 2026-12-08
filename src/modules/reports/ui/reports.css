@@ -32,7 +32,6 @@
 .reports-number small { color: var(--c-gold); font-size: .76rem; font-weight: 400; }
 .reports-unavailable { color: var(--c-gold); font-size: .84rem; font-weight: 500; }
 .reports-sample { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem; color: var(--c-gold); font-size: .76rem; }
-.reports-small .screen-badge { white-space: normal; }
 .reports-subsection { display: grid; gap: .8rem; padding-block-start: .5rem; }
 .reports-bars { display: grid; gap: .85rem; padding: 1rem; background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 12px; }
 .reports-bar-row { display: grid; gap: .35rem; }
@@ -102,7 +101,6 @@
 .reports-tabs button { color:var(--c-ghost); }
 .reports-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
 .reports-screen input { border-color:var(--border); color:var(--ink); }
-.reports-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
 /* التلوين المحلي اتشال — الدرجة بتتحدد من الشارة نفسها مش من الشاشة. */
 .reports-bar-track>span { background:var(--gold); }
 .reports-bar-track>span.positive { background:var(--primary); }

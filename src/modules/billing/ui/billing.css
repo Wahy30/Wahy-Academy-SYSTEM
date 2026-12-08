@@ -92,7 +92,6 @@
   .billing-row-card dt { color: var(--c-gold); font-size: .83rem; }
   .billing-row-card dd { margin: 0; text-align: end; font-size: .9rem; }
   .billing-row-card dd .billing-money { white-space: normal; overflow-wrap: anywhere; }
-  .billing-row-card dd .screen-badge { white-space: normal; }
   .billing-card-actions { border-block-start: 1px solid var(--c-border); margin-block-start: .85rem; padding-block-start: .75rem; }
   .billing-card-actions > button { width: 100%; }
   .billing-card-actions .billing-row-actions > button { flex: 1 1 auto; }
@@ -113,7 +112,6 @@
 .billing-tabs button[aria-pressed=true] { color:var(--primary); background:var(--success-soft); border-color:var(--c-paid-border); box-shadow:none; }
 .billing-secondary { color:var(--primary); border-color:var(--border); background:var(--surface); }
 .billing-screen input,.billing-screen select,.billing-form input,.billing-form select,.billing-dialog select,.billing-dialog textarea { border-color:var(--border); color:var(--ink); }
-.billing-screen .screen-badge { white-space:normal; overflow-wrap:anywhere; }
 .billing-scroll { max-height:65vh; overflow:auto; border-color:var(--border);  scrollbar-gutter: stable; }
 .billing-scroll .screen-table-scroll { overflow:visible; }
 .billing-scroll table { border-collapse:separate; border-spacing:0; overflow:visible; }

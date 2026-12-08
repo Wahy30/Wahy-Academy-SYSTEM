@@ -124,7 +124,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             {!!permissionScope(me,'families.write')&&!!permissionScope(me,'families.phones.read')&&<p className="hint">لتسجيل طلب عدم التواصل، استخدم الإجراء الموجود في ملف الأسرة.</p>}
           </div>}
           {writable?<div className="screen-actions">
-            <button type="button" className="primary-action" disabled={busy} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}}>إتمام المهمة</button>
+            <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>إتمام المهمة</>} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}} />
             <button type="button" disabled={busy} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}}>إعادة الجدولة</button>
             <button type="button" disabled={busy} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}}>تغيير المسؤول</button>
           </div>:<p className="hint">{row.status==='open'?'التعديل مش متاح للمهمة دي أو لحسابك.':'المهمة مقفولة ومينفعش تتعدل.'}</p>}

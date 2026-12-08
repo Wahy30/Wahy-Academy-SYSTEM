@@ -107,7 +107,7 @@ const lifecycleOptions=[['pause','إيقاف مؤقت'],['resume','رجوع من
 export function SubscriptionActions({me,subscription,onChange,onLifecycle}:{me:Me;subscription:Subscription;onChange:()=>void;onLifecycle?:(kind:LifecycleKind)=>void}){
   const change=canChangeSubscription(me,subscription),choices=lifecycleOptions.filter(([kind])=>canLifecycle(me,subscription,kind));
   if(!change&&!choices.length)return null;
-  return <section className="card"><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<button type="button" className="primary-action" onClick={onChange}>تغيير الاشتراك</button>}{onLifecycle&&choices.map(([kind,label])=><button type="button" key={kind} onClick={()=>onLifecycle(kind)}>{label}</button>)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</section>;
+  return <section className="card"><h3>إجراءات الاشتراك</h3><div className="screen-actions">{change&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>تغيير الاشتراك</>} onClick={onChange} />}{onLifecycle&&choices.map(([kind,label])=><button type="button" key={kind} onClick={()=>onLifecycle(kind)}>{label}</button>)}</div>{change&&<p className="hint">التغيير بيقفل الاشتراك القديم وينشئ اشتراك جديد، من غير تعديل الحصص الماضية.</p>}</section>;
 }
 export function LifecycleEditor({me,subscription,kind,labels,onCancel,onSaved}:{me:Me;subscription:Subscription;kind:LifecycleKind;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(r:LifecycleResult)=>void}){
   const mutation=useLifecycleMutation(me);

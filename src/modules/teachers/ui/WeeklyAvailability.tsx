@@ -6,7 +6,7 @@ import { orderedSlots, slotChange, slotDraft, WEEKDAYS, type Profile, type Slot,
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { useConfirm } from '../../../web/dialog';
-import { LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/actions';
 export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{profile:Profile;writable:boolean;busy:boolean;onSave:(draft:SlotDraft,slot?:Slot)=>void;onDelete:(slot:Slot)=>void}){
   const [editor,setEditor]=useState<{slot?:Slot;draft:SlotDraft}|null>(null),[remove,setRemove]=useState<Slot|null>(null),[invalid,setInvalid]=useState(false);
   const slots=orderedSlots(profile.availability);
@@ -31,7 +31,7 @@ export function WeeklyAvailability({profile,writable,busy,onSave,onDelete}:{prof
     <LinkButton type="button" disabled={busy||!!editor||!!remove} onClick={()=>open(slot)}>تعديل الفترة</LinkButton>
     <LinkButton type="button" disabled={busy||!!editor||!!remove} onClick={()=>setRemove(slot)}>حذف الفترة</LinkButton>
   </> });
-  return <section className="card">{confirmNode}<div className="screen-heading"><div><h3>أوقات التدريس الأسبوعية</h3><p className="hint">بداية العرض بالأحد. التوقيت: {slots[0]?.tz??'غير محدد'}</p></div>{writable&&<button className="primary-action" type="button" disabled={busy||!!editor||!!remove} onClick={()=>open()}>إضافة فترة</button>}</div>
+  return <section className="card">{confirmNode}<div className="screen-heading"><div><h3>أوقات التدريس الأسبوعية</h3><p className="hint">بداية العرض بالأحد. التوقيت: {slots[0]?.tz??'غير محدد'}</p></div>{writable&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy||!!editor||!!remove) }} label={<>إضافة فترة</>} onClick={()=>open()} />}</div>
     <ListView label="فترات أوقات التدريس الأسبوعية" rows={slots} rowKey={slot=>slot.id} tableLayout="responsive" empty={<EmptyState message="مفيش فترات إتاحة مسجلة."/>} columns={columns}/>
     {writable&&editor&&edit.open&&<form noValidate className="coordination-form" onSubmit={submit}><h4>{editor.slot?'تعديل فترة':'إضافة فترة'}</h4>{invalid&&<ErrorState message="راجع اليوم والأوقات والمنطقة الزمنية. مينفعش تتداخل الفترات أو تتجاوز الحد المسموح."/>}<fieldset disabled={busy}>
       <WeekdaySelect label="اليوم" required value={editor.draft.weekday} onChange={v=>update('weekday',v)}/>

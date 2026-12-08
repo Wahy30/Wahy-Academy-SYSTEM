@@ -14,7 +14,7 @@ import type { StageKey } from '../../../contracts/types';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { useConfirm } from '../../../web/dialog';
-import { LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/actions';
 // مقياس 7 ديسمبر: أولوية عالية أحمر · متوسطة أصفر · منخفضة محايد.
 const PRIORITY_TONES: Record<string, 'danger' | 'warning' | 'neutral'> = { hot: 'danger', warm: 'warning', cold: 'neutral' };
 
@@ -63,7 +63,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
     {more.resource.status==='error'&&<ErrorState code={more.resource.code} read network={more.resource.network} retry={more.reload}/>}
     <KanbanBoard label="لوحة مراحل المبيعات" columns={state.columns} columnKey={column=>column.stage_key} columnLabel={column=>column.label} cardsForColumn={column=>cardsForStage(state,column.stage_key)} cardKey={c=>c.id}
       renderSummary={(column,cards)=><span className="screen-badge">ظاهر {cards.length} من {column.count} بطاقة موجودة دلوقتي</span>} empty={<EmptyState message="مفيش بطاقات معروضة."/>} renderCard={c=><><LinkButton className="sales-card-title" type="button" onClick={()=>onOpenFamily(c.id)} disabled={mutation.pending||mutation.uncertain}><NameText>{c.parent_name??'أسرة بدون اسم'}</NameText></LinkButton><div>{c.priority&&<StatusBadge tone={PRIORITY_TONES[c.priority]}>{PRIORITY_LABELS[c.priority]??'مش محدد'}</StatusBadge>} {c.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>} {c.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>}</div>{phones&&<p>{nextStepLabel(c.next_step)}</p>}{c.next_step_at?<p className="hint">متابعة: {formatInstant(c.next_step_at)} (القاهرة)</p>:<EmptyState message={`مفيش متابعة`} />}<p className="hint">من: {formatInstant(c.stage_since)}</p>{c.cache_pending&&<p className="hint">في انتظار تحديث البيانات</p>}
-        <div className="screen-actions"><LinkButton type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setHistory(c.id);panel.openPanel('hist:'+c.id);}}>السجل</LinkButton>{canMoveCard(me,c)&&<button className="primary-action" type="button" disabled={mutation.pending||mutation.uncertain||selected!==null} onClick={()=>{setHistory(null);setSelected(c.id);panel.openPanel('move:'+c.id);}}>نقل بطاقة الأسرة</button>}</div></>}
+        <div className="screen-actions"><LinkButton type="button" disabled={mutation.pending||mutation.uncertain} onClick={()=>{setHistory(c.id);panel.openPanel('hist:'+c.id);}}>السجل</LinkButton>{canMoveCard(me,c)&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(mutation.pending||mutation.uncertain||selected!==null) }} label={<>نقل بطاقة الأسرة</>} onClick={()=>{setHistory(null);setSelected(c.id);panel.openPanel('move:'+c.id);}} />}</div></>}
       renderFooter={column=>column.next_cursor&&<LinkButton type="button" disabled={page!==null||mutation.pending||mutation.uncertain} onClick={()=>{if(column.next_cursor)setPage({stage:column.stage_key,cursor:column.next_cursor});}}>عرض المزيد</LinkButton>}/>{more.resource.status==='loading'&&<LoadingState/>}
   </>;
 }

@@ -41,7 +41,7 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     {d.status === 'draft' && <>
       {!settle && <><button type="button" className="primary-action" disabled {...reasonAttrs(SETTLE_OWNER_ONLY, 'staff-payroll-settle-reason')}>اعتماد الاستحقاق</button><DisabledReason id="staff-payroll-settle-reason">{SETTLE_OWNER_ONLY}</DisabledReason></>}
-      {settle && review !== 'confirm' && <button type="button" className="primary-action" disabled={busy} onClick={() => setReview('confirm')}>مراجعة الاعتماد</button>}
+      {settle && review !== 'confirm' && <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>مراجعة الاعتماد</>} onClick={() => setReview('confirm')} />}
       {settle && review === 'confirm' && <div className="payroll-review"><h4>تأكيد اعتماد استحقاق العامل</h4>
         <p className="hint">الاعتماد بيرحّل قيد استحقاق في دفتر الحسابات على تاريخ نهاية الفترة. مينفعش يتراجع بعد كده غير بعكس.</p>
         <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="اعتماد الاستحقاق" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => confirmStaffPayroll(me, d, signal()), 'اتعمد الاستحقاق واترحّل القيد.')} /><button type="button" className="billing-secondary" disabled={busy} onClick={() => setReview(null)}>رجوع</button></div></div>}

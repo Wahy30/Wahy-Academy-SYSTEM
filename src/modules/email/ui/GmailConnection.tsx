@@ -7,6 +7,7 @@ import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
 import { TextField } from '../../../web/form/TextField';
 import { TextArea } from '../../../web/form/TextArea';
+import { ActionButton } from '../../../web/actions';
 
 const TEST: Record<string, string> = { testing: 'جارٍ الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال بجيميل فشل. راجع بيانات الربط وجرّب تاني.' };
 type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number>; allowlist_extra?: string[] };
@@ -65,7 +66,7 @@ export function GmailConnection() {
       <legend>قايمة السماح (ستيدج)</legend>
       <p className="hint">على الستيدج السيستم بيبعت إيميل حقيقي للعناوين دي بس (والتلاتة الأساسية دايمًا مسموحة). أي عنوان تاني بيتمنع. عنوان في كل سطر.</p>
       <TextArea ariaLabel="عناوين مسموحة على الستيدج" dir="ltr" rows={6} value={allowValue} onChange={setAllow} />
-      <button type="button" className="primary-action" onClick={saveAllow} disabled={busy}>احفظ القايمة</button>
+      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>احفظ القايمة</>} onClick={saveAllow} />
     </fieldset>}
     {d && (!d.client_saved || edit) && <div className="drive-link">
       <ol className="drive-steps">

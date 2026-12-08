@@ -1,4 +1,5 @@
 import './StatePanel.css';
+import { ActionButton } from '../web/actions';
 
 /** إجراء واحد جوه حالة الفراغ: نص الزرار + اللي بيعمله. */
 export type StateAction = { label: string; onClick: () => void };
@@ -40,7 +41,7 @@ export function StatePanel(props: StatePanelProps) {
     <section className="wahy-state" data-state="empty" role="status">
       <p className="wahy-state-title">{props.title}</p>
       <p className="wahy-state-description">{props.description}</p>
-      {props.action && <button type="button" className="primary-action" onClick={props.action.onClick}>{props.action.label}</button>}
+      {props.action && <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>{props.action.label}</>} onClick={props.action.onClick} />}
     </section>
   );
 }

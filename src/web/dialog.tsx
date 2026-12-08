@@ -2,7 +2,7 @@
 // عشان التأكيد يبقى جزء من الشاشة: اسم اللي بيتأثر، سبب مكتوب لما العملية محتاجة توثيق، وإرجاع الفوكس لمكانه.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { TextField } from './form/TextField';
-import { LinkButton } from '../web/actions';
+import { ActionButton, LinkButton } from '../web/actions';
 
 export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string; ariaLabel?: string };
 
@@ -57,12 +57,12 @@ export function useConfirm() {
 
   const node = request?.kind === 'confirm'
     ? <Dialog title={request.options.title} onClose={() => answer(false)} actions={<>
-      <button type="button" className="primary-action" onClick={() => answer(true)}>{request.options.confirmLabel ?? 'تأكيد'}</button>
+      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>{request.options.confirmLabel ?? 'تأكيد'}</>} onClick={() => answer(true)} />
       <LinkButton type="button" onClick={() => answer(false)}>رجوع</LinkButton>
     </>}>{request.options.body}</Dialog>
     : request?.kind === 'reason'
       ? <Dialog title={request.options.title} onClose={() => answer(null)} actions={<>
-        <button type="button" className="primary-action" disabled={!text.trim()} onClick={() => answer(text.trim())}>{request.options.confirmLabel ?? 'تأكيد'}</button>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!text.trim()) }} label={<>{request.options.confirmLabel ?? 'تأكيد'}</>} onClick={() => answer(text.trim())} />
         <LinkButton type="button" onClick={() => answer(null)}>رجوع</LinkButton>
       </>}>
         {request.options.body}
@@ -81,7 +81,7 @@ export type ConfirmDialogProps = { title: string; children?: ReactNode; busy?: b
 /** نفس عقد ConfirmDialog القديم بالحرف (نفس الـ DOM ونفس قفل الأزرار) — الشاشات اللي بتستعمله متغيّرتش. */
 export function ConfirmDialog({ title, children, busy = false, confirmDisabled = false, onCancel, onConfirm, confirmLabel = 'تأكيد' }: ConfirmDialogProps) {
   return <Dialog title={title} busy={busy} onClose={onCancel} actions={<>
-    <button type="button" disabled={busy || confirmDisabled} className="primary-action" onClick={onConfirm}>{confirmLabel}</button>
+    <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy || confirmDisabled) }} label={<>{confirmLabel}</>} onClick={onConfirm} />
     <LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton>
   </>}>{children}</Dialog>;
 }

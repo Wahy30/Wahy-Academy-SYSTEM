@@ -26,15 +26,17 @@ export type LinkButtonProps = {
   'data-id'?: string | number;
   target?: string;
   rel?: string;
+  /** خصائص `data-*` إضافية على العنصر (زي `data-chart-toggle`) — بتتمرّر زي ما هي. */
+  data?: Record<string, string | number | boolean | undefined>;
 };
 
-export function LinkButton({ children, href, className, type = 'button', disabled, title, onClick, target, rel, ...aria }: LinkButtonProps) {
+export function LinkButton({ children, href, className, type = 'button', disabled, title, onClick, target, rel, data, ...aria }: LinkButtonProps) {
   const cls = 'link' + (className ? ' ' + className : '');
   if (href !== undefined)
     return <a className={cls} href={href} title={title} onClick={onClick} target={target} rel={rel}
       aria-label={aria['aria-label']} aria-expanded={aria['aria-expanded']} aria-pressed={aria['aria-pressed']}
-      aria-controls={aria['aria-controls']} data-id={aria['data-id']}>{children}</a>;
+      aria-controls={aria['aria-controls']} data-id={aria['data-id']} {...data}>{children}</a>;
   return <button className={cls} type={type} disabled={disabled} title={title} onClick={onClick}
     aria-label={aria['aria-label']} aria-expanded={aria['aria-expanded']} aria-pressed={aria['aria-pressed']}
-    aria-controls={aria['aria-controls']} data-id={aria['data-id']}>{children}</button>;
+    aria-controls={aria['aria-controls']} data-id={aria['data-id']} {...data}>{children}</button>;
 }

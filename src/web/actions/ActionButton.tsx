@@ -23,7 +23,8 @@ export const ACTION_UNAVAILABLE = 'الإجراء ده مش متاح لحساب�
 const TONE_ORDER: Record<ActionTone, number> = { primary: 0, secondary: 1, danger: 2, utility: 3 };
 
 export type ActionButtonProps = {
-  action: ActionView | null | undefined;
+  /** اختياري (قرار المالك ٨ ديسمبر ٢٠٢٦): إجراء محلي مش جاي من السيرفر = ظاهر ومسموح. */
+  action?: ActionView | null;
   label: ReactNode;
   onClick: () => void;
   tone?: ActionTone;
@@ -53,7 +54,10 @@ export type ActionButtonProps = {
   ariaPressed?: boolean;
 };
 
-export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed }: ActionButtonProps) {
+/** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */
+export const LOCAL_ACTION: ActionView = { visible: true, allowed: true };
+
+export function ActionButton({ action = LOCAL_ACTION, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape, title, ariaPressed }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   // `legacy` = شكل الشاشة الحالي (مفيش كلاسات .wahy-action*): الكومبوننت بيملك السلوك والشكل لسه للشاشة.
@@ -65,8 +69,6 @@ export function ActionButton({ action, label, onClick, tone = 'secondary', busy 
     disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
 }
 
-/** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */
-export const LOCAL_ACTION: ActionView = { visible: true, allowed: true };
 
 type ActionChild = ReactElement<ActionButtonProps>;
 const isAction = (c: ReactNode): c is ActionChild => isValidElement(c) && c.type === ActionButton;

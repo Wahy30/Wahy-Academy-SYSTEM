@@ -13,6 +13,7 @@ import { RefreshButton } from '../../../web/actions/RefreshButton';
 import { ResumeAfterReview } from '../../../web/actions/ResumeAfterReview';
 import { TextField } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
+import { ActionButton } from '../../../web/actions';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -39,9 +40,9 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
   const filtersUi = <div className="inline-form" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }}>
       <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
       <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
-      <button type="button" className="primary-action" onClick={run} disabled={!connected || busy || invalid || !from || !to}>
+      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!connected || busy || invalid || !from || !to) }} label={<>
         {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
-      </button>
+      </>} onClick={run} />
     </div>;
   const inPanel = useToolbar({ filters: filtersUi }, JSON.stringify([from, to, connected, busy, invalid]));
 
@@ -95,10 +96,9 @@ export function MetaSpend() {
     {data && <>
       {!enabled && <p>السحب مش متاح حاليًا. راجع حالة ربط Meta في الإعدادات.</p>}
       <div className="screen-actions">
-        <button type="button" className="primary-action" disabled={!enabled || snapshot.resource.status === 'loading'}
-          onClick={() => setRequest(value => value + 1)}>
+        <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!enabled || snapshot.resource.status === 'loading') }} label={<>
           {snapshot.resource.status === 'loading' ? 'جارٍ السحب…' : 'اسحب الآن'}
-        </button>
+        </>} onClick={() => setRequest(value => value + 1)} />
         <RefreshButton onClick={sync.reload} target="السجل اليومي" variant="secondary" />
       </div>
       <p className="hint">صرف اليوم الجاري تقديري حسب أحدث أرقام متاحة من Meta وقد يتأخر تحديثه. يظهر هنا لحين إغلاق اليوم.</p>

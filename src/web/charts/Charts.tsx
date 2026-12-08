@@ -7,7 +7,7 @@ import { LinkButton } from '../../web/actions';
 export function ChartFrame({ id, table, children }: { id: string; table: ReactNode; children: ReactNode }) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   return <div className="chart-frame" data-chart-frame={id} data-chart-view={view}>
-    <div className="chart-frame-head"><LinkButton type="button" data-chart-toggle aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'عرض البيانات' : 'عرض الرسم'}</LinkButton></div>
+    <div className="chart-frame-head"><LinkButton type="button" data={{ 'data-chart-toggle': true }} aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'عرض البيانات' : 'عرض الرسم'}</LinkButton></div>
     {view === 'chart' ? children : <div className="screen-table-scroll">{table}</div>}
   </div>;
 }

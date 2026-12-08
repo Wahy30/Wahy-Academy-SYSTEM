@@ -12,7 +12,7 @@ import { Pager, Result, Table, requestTone, statusLabels } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { ListView } from '../../../web/list/ListView';
-import { LinkButton } from '../../../web/actions';
+import { ActionButton, LinkButton } from '../../../web/actions';
 
 export function FamilyPaymentRequest({ me, family }: { me: Me; family: Family }) {
   if (me.user.role !== 'sales' || !canRequest(me) || !inFamilyScope(me, family) || family.anonymized_at || family.merged_into_id || family.deleted_at) return null;
@@ -52,7 +52,7 @@ function SalesRequest({ me, family }: { me: Me; family: Family }) {
       <p className="hint">سجل مبلغ وصل من الأسرة للمراجعة. مفيش وصول للفواتير أو الإيرادات من حساب المبيعات.</p>
       {open
         ? <PaymentForm me={me} mode="request" fixedFamily={family} onClose={() => setOpen(false)} onSaved={list.reload} />
-        : <button type="button" className="primary-action" onClick={() => setOpen(true)}>طلب تسجيل دفعة</button>}
+        : <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={<>طلب تسجيل دفعة</>} onClick={() => setOpen(true)} />}
       <LinkButton type="button" aria-expanded={history} onClick={() => setHistory((v) => !v)}>طلباتي لهذه الأسرة</LinkButton>
       {history && <Result resource={list.resource} reload={list.reload}>{rows}</Result>}
     </section>

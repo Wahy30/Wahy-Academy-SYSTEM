@@ -59,6 +59,8 @@
 
 .assistant-error { margin: 0; padding: 8px 16px; font-size: 13px; color: var(--c-critical-text); background: var(--c-critical-bg); border-top: 1px solid var(--c-critical-border); }
 .assistant-input { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px; background: var(--c-surface); border-top: 1px solid var(--border); }
+/* 8 ديسمبر 2026: الحقل بقى `TextArea` المشترك، فالعنصر المرن في الصف هو غلاف الحقل مش الـ`textarea`. */
+.assistant-input .assistant-composer { flex: 1; min-width: 0; }
 .assistant-input textarea { flex: 1; resize: none; min-height: 42px; max-height: 120px; padding: 10px 14px; border-radius: 22px; border: 1px solid var(--border-strong); background: var(--c-canvas); font: inherit; font-size: 14px; line-height: 1.5; outline: none; transition: border-color .15s, box-shadow .15s; }
 .assistant-input textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-ring); background: var(--c-surface); }
 .assistant-send { width: 42px; height: 42px; border-radius: 50%; border: none; flex: none; display: grid; place-items: center; color: var(--c-surface); background: var(--brand); cursor: pointer; transition: background .15s, transform .15s; }

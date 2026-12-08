@@ -1,4 +1,5 @@
 // المحادثات: «مستني رد» + المحادثة + الإرسال الفردي (بنفس حارس السيرفر) + مسودات المساعد واقتراح الأولوية.
+import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
@@ -98,7 +99,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
       <form noValidate className="convo-send" onSubmit={send}>
         <label>قالب<select value={tpl} disabled={busy} onChange={e => setTpl(e.target.value)}><option value="">رسالة حرة</option>{tplList.map(x => <option key={x.id} value={x.id} disabled={!x.provider_name}>{templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)}{!x.provider_name ? ' (مش مربوط)' : ''}</option>)}</select></label>
-        {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <label>الرسالة<textarea value={text} maxLength={4000} rows={3} disabled={busy} onChange={e => setText(e.target.value)} /></label>}
+        {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <TextArea label="الرسالة" value={text} maxLength={4000} rows={3} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} onChange={setText} />}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}
         <button type="submit" disabled={busy || !t.sending_enabled || (tpl ? usBlocked || t.family.contact_opt_out : !canSendText)}>إرسال</button>

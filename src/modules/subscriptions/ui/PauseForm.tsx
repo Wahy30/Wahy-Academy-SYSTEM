@@ -1,3 +1,4 @@
+import { TextArea } from '../../../web/form';
 import { useState } from 'react';
 import { CAIRO_TZ, addDays, localDate } from '../../../shared/time';
 import { NOTE_MAX } from '../keys';
@@ -5,7 +6,7 @@ import { DateField } from '../../../web/components';
 import { validHoldUntil, validNote, validReturnDate } from './validation';
 import type { LifecycleAction } from './types';
 export function LifecycleNote({value,disabled,onChange}:{value:string;disabled:boolean;onChange:(v:string)=>void}){
-  return <label>ملاحظة (اختياري)<textarea value={value} maxLength={NOTE_MAX} disabled={disabled} onChange={e=>onChange(e.target.value)}/><span className="hint">ممنوع كتابة أسماء أو أرقام تليفونات</span><span className="hint">{value.length} / {NOTE_MAX}</span></label>;
+  return <TextArea label="ملاحظة (اختياري)" value={value} maxLength={NOTE_MAX} disabled={disabled} reason={disabled ? 'الحقل متوقف لحد ما العملية تخلص.' : null} onChange={onChange} help={<>ممنوع كتابة أسماء أو أرقام تليفونات · {value.length} / {NOTE_MAX}</>}/>;
 }
 export function PauseForm({locked,onSubmit,onCancel}:{locked:boolean;onSubmit:(a:LifecycleAction)=>void;onCancel:()=>void}){
   const [date,setDate]=useState(''),[hold,setHold]=useState(''),[note,setNote]=useState('');

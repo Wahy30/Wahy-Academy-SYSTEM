@@ -1,15 +1,9 @@
 {
   "frozen_at": "local",
-  "max": 42,
+  "max": 34,
   "version": 2,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب عناصر خام: <input> · <textarea> · <select>. بتنزل بس. الأرقام جنب كل ملف هي عدد كل نوع فيه، وبيتأكد منها السكربت.",
   "files": [
-    {
-      "path": "src/modules/assistant/ui/AssistantChat.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
     {
       "path": "src/modules/billing/ui/AdSpend.tsx",
       "inputs": 0,
@@ -41,18 +35,6 @@
       "selects": 1
     },
     {
-      "path": "src/modules/billing/ui/LedgerTreasury.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
-    {
-      "path": "src/modules/billing/ui/PaymentRequests.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
-    {
       "path": "src/modules/billing/ui/Staff.tsx",
       "inputs": 0,
       "textareas": 0,
@@ -71,12 +53,6 @@
       "selects": 1
     },
     {
-      "path": "src/modules/chatter/ui/Chatter.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
-    {
       "path": "src/modules/conversations/ui/Broadcasts.tsx",
       "inputs": 0,
       "textareas": 0,
@@ -85,7 +61,7 @@
     {
       "path": "src/modules/conversations/ui/Conversations.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 1
     },
     {
@@ -121,14 +97,8 @@
     {
       "path": "src/modules/families/ui/FamilyPhase2.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 2
-    },
-    {
-      "path": "src/modules/families/ui/FamilyQualification.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
     },
     {
       "path": "src/modules/imports/ui/MappingEditor.tsx",
@@ -139,7 +109,7 @@
     {
       "path": "src/modules/imports/ui/OldChats.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 2
     },
     {
@@ -157,13 +127,13 @@
     {
       "path": "src/modules/pipeline/ui/MoveCardDialog.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 2
     },
     {
       "path": "src/modules/subscriptions/ui/AttendanceForm.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 1
     },
     {
@@ -197,12 +167,6 @@
       "selects": 1
     },
     {
-      "path": "src/modules/subscriptions/ui/PauseForm.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
-    {
       "path": "src/modules/subscriptions/ui/ProgressReportPage.tsx",
       "inputs": 0,
       "textareas": 0,
@@ -223,7 +187,7 @@
     {
       "path": "src/modules/subscriptions/ui/SubscriptionForm.tsx",
       "inputs": 0,
-      "textareas": 1,
+      "textareas": 0,
       "selects": 2
     },
     {
@@ -239,22 +203,10 @@
       "selects": 1
     },
     {
-      "path": "src/modules/teachers/ui/SuspendTeacherDialog.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
-    },
-    {
       "path": "src/modules/trials/ui/FamilyChildPicker.tsx",
       "inputs": 0,
       "textareas": 0,
       "selects": 2
-    },
-    {
-      "path": "src/modules/trials/ui/TrialReportForm.tsx",
-      "inputs": 0,
-      "textareas": 1,
-      "selects": 0
     }
   ]
 }

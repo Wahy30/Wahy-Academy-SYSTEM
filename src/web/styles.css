@@ -653,6 +653,8 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .chatter-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
 .chatter-tabs button { min-height: 32px; padding: .3rem .7rem; font-size: .82rem; }
 .chatter-field { display: grid; gap: 4px; font-size: .82rem; line-height: 20px; color: var(--ink-2); }
+/* 8 ديسمبر 2026: الحقل بقى `TextArea` المشترك — الكومبوزر ليفل فوق الصندوق، مش عمودين. */
+.chatter-field { grid-template-columns: minmax(0, 1fr); }
 .chatter-field textarea { min-height: 76px; resize: vertical; }
 .chatter-actions { display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
 /* قرار أحمد 7 ديسمبر 2026: القايمة نفسها مالهاش سكرول — اللي بيسكرول هو عمود الشاتر (.wahy-form-aside).

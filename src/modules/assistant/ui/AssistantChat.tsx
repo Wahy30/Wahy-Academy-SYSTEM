@@ -1,5 +1,6 @@
 // المساعد: أيقونة داخل الشريط، ونافذة مستقلة عن طبقات الشريط.
 // الرد بيتكتب في الخلفية (job) والواجهة بتتابعه؛ مفيش اتصال بالموديل جوه الطلب.
+import { TextArea } from '../../../web/form';
 import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
@@ -106,8 +107,8 @@ export function AssistantChat({ page }: { page: string }) {
       </div>
       {error && <p role="alert" className="assistant-error">{error}</p>}
       <form noValidate className="assistant-input" onSubmit={send}>
-        <textarea ref={input} rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} onChange={e => setText(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} aria-label="رسالتك للمساعد" />
+        <TextArea inputRef={input} className="assistant-composer" rows={1} maxLength={1000} value={text} placeholder={pending ? 'استنى الرد…' : 'اكتب رسالتك…'} disabled={busy} reason={busy ? 'المساعد بيجهّز الرد — استنى لحد ما يخلص.' : null} onChange={setText}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void ask(text); } }} ariaLabel="رسالتك للمساعد" />
         <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>
       </form>
     </section>, document.body)}

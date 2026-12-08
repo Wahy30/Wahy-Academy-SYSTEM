@@ -1,4 +1,4 @@
-import { useId, type ReactNode, type Ref } from 'react';
+import { useId, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type Ref } from 'react';
 import { FormField } from './FormField';
 import './form.css';
 
@@ -28,6 +28,8 @@ type TextAreaBase = {
   /** معرّف نص موجود بره الحقل بيتوصل بالحقل بـ`aria-describedby` — نفس `describedBy` في `LabelSelect`. */
   describedBy?: string;
   onBlur?: () => void;
+  /** لوحة المفاتيح على الحقل نفسه — كومبوزر بيبعت بـEnter و`Shift+Enter` سطر جديد. */
+  onKeyDown?: (e: ReactKeyboardEvent<HTMLTextAreaElement>) => void;
   /** مرجع مباشر على `<textarea>` نفسه — للفوكس على الحقل الغلط عند الخطأ. */
   inputRef?: Ref<HTMLTextAreaElement>;
 };
@@ -44,7 +46,7 @@ export type TextAreaProps = ReadOnlyTextAreaProps | EditableTextAreaProps;
  * حقل نص طويل مشترك (Layer 2) — نفس شكل `TextField` بالظبط: ليبل/`ariaLabel`، تلميح، خطأ، سبب تعطيل موصول،
  * ونفس حالة `readOnly`. الحاجة الوحيدة المختلفة إنه `<textarea>` بـ`rows`.
  */
-export function TextArea({ label, ariaLabel, value, onChange, id, name, rows = 4, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, autoComplete, help, error, reason, describedBy: externalDescribedBy, className, onBlur, inputRef }: TextAreaProps) {
+export function TextArea({ label, ariaLabel, value, onChange, id, name, rows = 4, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, autoComplete, help, error, reason, describedBy: externalDescribedBy, className, onBlur, onKeyDown, inputRef }: TextAreaProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
@@ -54,7 +56,7 @@ export function TextArea({ label, ariaLabel, value, onChange, id, name, rows = 4
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} minLength={minLength}
       autoComplete={autoComplete} aria-label={ariaLabel} ref={inputRef}
       aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}
-      onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} />
+      onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} onKeyDown={onKeyDown} />
     {reason && <span className="hint" id={reasonId}>{reason}</span>}
   </FormField>;
 }

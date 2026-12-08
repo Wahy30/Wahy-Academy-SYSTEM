@@ -1,6 +1,7 @@
 // الشاتر الموحد (طلب أحمد 3 ديسمبر 2026، تصميم أودو): عمود واحد فيه سجل التغييرات + الملاحظات،
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
+import { TextArea } from '../../../web/form';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
@@ -120,10 +121,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
         <button type="button" aria-pressed={kind === 'message'} className={kind === 'message' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('message')}>تعليق عام</button>
         <button type="button" aria-pressed={kind === 'note'} className={kind === 'note' ? 'primary-action' : 'billing-secondary'} disabled={busy} onClick={() => setKind('note')}>ملاحظة داخلية</button>
       </div>
-      <label className="chatter-field">
-        {kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'}
-        <textarea value={text} maxLength={4000} disabled={busy} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={e => setText(e.target.value)} />
-      </label>
+      <TextArea className="chatter-field" label={kind === 'note' ? 'ملاحظة داخلية' : 'تعليق عام'} value={text} maxLength={4000} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} placeholder={kind === 'note' ? 'ملاحظة للفريق، مش بتظهر للأسرة.' : 'تعليق مسجل على المستند.'} onChange={setText} />
       <div className="chatter-actions">
         <button type="button" className="primary-action" disabled={busy || olderBusy || loading || !text.trim()} onClick={() => void send()}>{kind === 'note' ? 'إضافة الملاحظة' : 'إرسال التعليق'}</button>
         {text && !busy && <button type="button" className="link" onClick={() => { setText(''); setFlash(null); }}>مسح</button>}

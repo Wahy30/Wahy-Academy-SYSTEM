@@ -1,3 +1,4 @@
+import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState } from 'react';
 import { ErrorState, LoadingState } from '../../../web/components';
 import { useResource } from '../../../web/useResource';
@@ -29,7 +30,7 @@ export function MoveCardDialog({me,card,columns,busy,onCancel,onMove}:{me:Me;car
       <label>المرحلة الجديدة<select ref={ref} required value={target} onChange={e=>{const next=moveTargets(card.stage_key).find(k=>k===e.target.value);setTarget(next??'');setReason('');}}><option value="">اختار المرحلة</option>{moveTargets(card.stage_key).map(k=><option key={k} value={k}>{columns.find(c=>c.stage_key===k)?.label??'مش معروفة'}</option>)}</select></label>
       {target==='qualified'&&<p className="hint sales-wide">الأسرة المؤهلة: داخل السوق المستهدف، جاوب على أسئلة السن والمستوى والهدف والمنطقة الزمنية والأوقات المناسبة والإيميل، ومهتم بخدمة بنقدمها.</p>}
       {catalog&&<label>السبب<select required value={reason} onChange={e=>setReason(e.target.value)} disabled={reasons.resource.status!=='ready'}><option value="">اختار السبب</option>{options.map(l=><option key={l.key} value={l.key}>{l.label}</option>)}</select></label>}
-      <label className="sales-wide">ملاحظة (اختياري)<textarea value={note} maxLength={1000} onChange={e=>setNote(e.target.value)}/><span className="hint">متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا.</span></label>
+      <TextArea className="sales-wide" label="ملاحظة (اختياري)" value={note} maxLength={1000} onChange={setNote} help="متكتبش اسم أو رقم تليفون أو أي بيانات شخصية هنا."/>
     </div></fieldset>{reasons.resource.status==='loading'&&<LoadingState/>}{reasons.resource.status==='error'&&<ErrorState code={reasons.resource.code} read network={reasons.resource.network} retry={reasons.reload}/>}
     <div className="screen-actions"><button type="submit" className="primary-action" disabled={busy||!valid}>تأكيد النقل</button><button type="button" className="link" disabled={busy} onClick={onCancel}>إلغاء النقل</button></div></form>
   </section>;

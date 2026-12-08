@@ -13,6 +13,7 @@ import { isUlid } from '../../../shared/ulid';
 import { reasonText } from '../../../web/error-text';
 import { StatusBadge } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { TextArea } from '../../../web/form';
 
 
 
@@ -180,7 +181,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           <button type="button" className="link" onClick={() => void navigator.clipboard?.writeText('kind,date,reference,usd_account,egp_account,usd_amount,egp_amount,payment_id,fee_amount')}>نسخ السطر</button>
         </p>
         <p className="hint">المعاينة مبتكتبش حاجة، والتسجيل بيتم صف صف ولو الملف اتعاد مبيتسجلش مرتين.</p>
-        <label>محتوى الملف<textarea dir="ltr" rows={6} value={csv} onChange={(e) => { setCsv(e.target.value); setCsvPre(null); }} /></label>
+        <TextArea label="محتوى الملف" dir="ltr" rows={6} value={csv} onChange={(v) => { setCsv(v); setCsvPre(null); }} />
         <MissingLine busy={busy} items={[csv.trim() === '' && 'محتوى الملف']} />
         <button type="button" disabled={!owner || busy || csv.trim() === ''} onClick={() => void run(async () => { setCsvPre(await api('POST', '/billing/ledger/csv-import/preview', { csv })); }, 'المعاينة جاهزة.')}>معاينة</button>
         {csvPre && <>

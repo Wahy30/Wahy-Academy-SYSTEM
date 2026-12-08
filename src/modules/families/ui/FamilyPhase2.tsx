@@ -9,6 +9,7 @@ import { cairoInputToUtc, formatInstant } from '../../../web/format';
 import { useAct, items } from '../../conversations/ui/shared';
 import { ThreadView } from '../../conversations/ui/Conversations';
 import { CheckField, TextField } from '../../../web/form';
+import { TextArea } from '../../../web/form';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };
@@ -56,7 +57,7 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <label>طريقة الموافقة<select value={method} disabled={busy} onChange={e => setMethod(e.target.value)}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label>تاريخ الموافقة (القاهرة)<DateField bare withTime label="تاريخ الموافقة (القاهرة)" value={given} required disabled={busy} onChange={setGiven} /></label>
       <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} />
-      <label>الرأي نفسه (نص أو رابط)<textarea rows={2} maxLength={2000} value={content} disabled={busy} onChange={e => setContent(e.target.value)} /></label>
+      <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} />
       <CheckField ariaLabel="ولي الأمر وافق صراحةً على صور/صوت الطفل" label="ولي الأمر وافق صراحةً على صور/صوت الطفل" checked={media} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setMedia} />
       <button type="submit" disabled={busy}>تسجيل موافقة</button>
     </form>}

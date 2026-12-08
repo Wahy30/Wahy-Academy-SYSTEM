@@ -1,3 +1,4 @@
+import { TextArea } from '../../../web/form';
 import { useState } from 'react';
 import { ConfirmDialog, LabelSelect, ErrorState } from '../../../web/components';
 import type { Teacher, TeacherLabels } from './client';
@@ -6,7 +7,7 @@ export function SuspendTeacherDialog({teacher,labels,busy,onCancel,onSuspend}:{t
   const [reason,setReason]=useState(''),[note,setNote]=useState(''),[invalid,setInvalid]=useState(false);
   return <ConfirmDialog title="تعليق طوارئ للمدرس" busy={busy} confirmLabel="تأكيد تعليق الطوارئ" onCancel={onCancel} onConfirm={()=>{if(busy)return;if(!suspendBody(reason,note,teacher)){setInvalid(true);return;}onSuspend(reason,note);}}>
     <p>الإجراء بيوقف دخول المدرس والحجز الجديد فورًا. الحجوزات الحالية بتفضل موجودة لإعادة توزيعها. الجلسات القديمة مش بترجع بعد التفعيل.</p>
-    <fieldset disabled={busy}><LabelSelect label="سبب التعليق" value={reason} options={labels.teacher_suspend_reasons} onChange={setReason} required/><label>ملاحظة السبب<textarea required minLength={5} maxLength={300} value={note} onChange={e=>setNote(e.target.value)}/></label><p className="hint">اكتب سبب الإجراء بس، من غير بيانات شخصية أو أرقام تليفونات.</p></fieldset>
+    <fieldset disabled={busy}><LabelSelect label="سبب التعليق" value={reason} options={labels.teacher_suspend_reasons} onChange={setReason} required/><TextArea label="ملاحظة السبب" required minLength={5} maxLength={300} value={note} onChange={setNote}/><p className="hint">اكتب سبب الإجراء بس، من غير بيانات شخصية أو أرقام تليفونات.</p></fieldset>
     {invalid&&<ErrorState message="اختار السبب واكتب ملاحظة من 5 إلى 300 حرف."/>}
   </ConfirmDialog>;
 }

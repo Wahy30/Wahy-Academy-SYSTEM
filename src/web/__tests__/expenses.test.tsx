@@ -124,6 +124,19 @@ describe('expense screen, proposed endpoints only',()=>{
   // مفيش رقم واحد بيجمع الاثنين: 1,671,250 + 333,418 قرش مينفعش يبقوا مبلغ واحد.
   expect(totals.textContent).not.toContain('20,046');
  });
+  // ٨ ديسمبر ٢٠٢٦: السطر كان «14 EGP · 24 USD» — أعداد صفوف بصيغة مبالغ، وجمهور مختلف عن الجدول (٣٨ مقابل ٤٨).
+  it('row counts read as rows and the excluded documents are named, so the number and the table agree',async()=>{
+   const AL='0123456789ABCDEFGHJKMNPQRSTVWXYZ',mk=(i:number,currency:'EGP'|'USD',status:'draft'|'cancelled'|'voided')=>({expense_id:'01ARZ3NDEKTSV4RRFFQ69G5F'+AL[i>>5]+AL[i&31],version:1,category_code:'software',category_label:'تصنيف تجريبي',currency,amount:1000+i,expense_date:day,payee_label:'software_provider',description:'software_subscription',status,posting_date:status==='voided'?day:null});
+   const rows=[...Array.from({length:38},(_,i)=>mk(i,i%2?'USD':'EGP','draft')),...Array.from({length:6},(_,i)=>mk(38+i,'EGP','cancelled')),...Array.from({length:4},(_,i)=>mk(44+i,'USD','voided'))];
+   vi.stubGlobal('fetch',vi.fn(async(url:string)=>url.includes('/expense-documents?')?response({rows,total:48,offset:0,limit:80,totals:[{currency:'EGP',amount:1671250,count:14},{currency:'USD',amount:333418,count:24}]}):failure(404,'not_found')));
+   await act(async()=>root.render(<PanelHost page="expenses" args={{}} onNavigate={()=>{}} me={actor('accountant')}><Expenses me={actor('accountant')}/></PanelHost>));
+   await vi.waitFor(()=>expect(host.querySelector('[data-expense-totals]')).not.toBeNull());
+   const totals=host.querySelector('[data-expense-totals]')!;
+   expect(totals.querySelector('[data-expense-totals-rows]')?.textContent).toBe('على 38 صف من 48 · 10 مستندات مش داخلين في الإجمالي (مسودة ملغاة أو مصروف معكوس)');
+   expect(totals.querySelector('[data-expense-total="EGP"]')?.textContent).toContain('14 صف');
+   expect(totals.querySelector('[data-expense-total="USD"]')?.textContent).toContain('24 صف');
+   expect(totals.textContent).not.toContain('+');
+  });
  it('strict document decoder refuses inconsistent count, duplicate IDs, mismatched filters and private extra fields',async()=>{
   const {receipt_ref,...rest}=facts;const row={...rest,expense_id:id,version:1,status:'draft',category_label:'تصنيف تجريبي',posting_date:null};
   const me=actor('accountant');

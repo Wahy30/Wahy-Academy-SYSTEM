@@ -33,6 +33,8 @@ import { confirmPreview, RunGate, runImport } from './import-runner';
 import './import.css';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { TextField } from '../../../web/form';
+import { usePanelHistory } from '../../../web/use-panel-history';
+import { useConfirm } from '../../../web/dialog';
 
 
 export default function Wizard({userId}:{userId:string}){
@@ -41,7 +43,15 @@ export default function Wizard({userId}:{userId:string}){
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[session,setSession]=useState(''),[report,setReport]=useState<Report|null>(null),[lookup,setLookup]=useState(''),[lookupError,setLookupError]=useState('');
   const [locked,setLocked]=useState(false),[uncertainCreate,setUncertainCreate]=useState(false);
   const revision=useRef(0),confirmedRevision=useRef(-1),controller=useRef<AbortController|null>(null),gate=useRef(new RunGate());
-  const invalidate=()=>{revision.current++;confirmedRevision.current=-1;setPreview(null);setConfirmed(false);setAllowRejected(false);};
+  // 8 ديسمبر 2026: المعاينة خطوة بتحل محل فورم الربط — بقت مدخل هيستوري، والرجوع بيقفلها ويرجّع للربط.
+  // وحارس: لو المستخدم أكّد المعاينة ولسه ما نفّذش، الرجوع بيسأل قبل ما التأكيد يضيع.
+  const {ask,node:confirmNode}=useConfirm();
+  const previewStep=usePanelHistory<string>(()=>{setPreview(null);setConfirmed(false);setAllowRejected(false);},{
+    isDirty:()=>!!preview&&confirmed,
+    onBlocked:()=>{void askDiscard();},
+  });
+  async function askDiscard(){if(await ask({title:'المعاينة متأكدة ومش منفذة',body:'لو رجعت دلوقتي، تأكيد المعاينة هيتلغي وترجع لفورم الربط.',confirmLabel:'سيب المعاينة'}))invalidate();}
+  const invalidate=()=>{revision.current++;confirmedRevision.current=-1;previewStep.closePanel();setPreview(null);setConfirmed(false);setAllowRejected(false);};
   const clearInput=()=>{invalidate();setSheets([]);setSelections({});};
   // B8-12: سبب واحد وخطوة واحدة لزرار فتح التقرير.
   const reportReason = session ? null
@@ -82,7 +92,7 @@ export default function Wizard({userId}:{userId:string}){
       throw e;
     }
   });
-  return <ScreenContainer as="div" className="import-screen" width="wide">
+  return <ScreenContainer as="div" className="import-screen" width="wide">{confirmNode}
     <p className="hint">الملف بيتقري على جهازك بس. السيستم بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
     <section className="card"><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
     <FileField label="ملف Excel" accept=".xlsx" disabled={busy||locked} onFile={file=>{clearInput();setReport(null);void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
@@ -91,8 +101,8 @@ export default function Wizard({userId}:{userId:string}){
     {busy&&<p role="status">جارٍ التنفيذ… السيستم بيعالج الصفوف على دفعات كل خمس دقايق تقريبًا، والتقرير بيتحدث أول بأول. الزرار مقفول لحد ما الجلسة تخلص. لو قفلت الصفحة، السيستم بيكمّل الجلسة لوحده بعد ما كل الصفوف تتعالج.</p>}
     {error&&<p className="error" role="alert" dir="ltr">{safeError(new Error(error))}</p>}
     {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة مش مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة. مفيش إعادة تلقائية.</p>}</section>
-    {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><button type="button" onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));}}>معاينة</button></>}
-    {preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
+    {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><button type="button" onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));previewStep.openPanel('preview');}}>معاينة</button></>}
+    {previewStep.open&&preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
     <ActionButton shape="legacy" reasonVisible={false} label={session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'} action={{ visible: true, allowed: !(busy||!confirmed||uncertainCreate) }} onClick={start} /></>}
     <section className="card"><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
     {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}

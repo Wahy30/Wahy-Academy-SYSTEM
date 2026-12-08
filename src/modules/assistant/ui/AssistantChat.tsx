@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { api, errorText } from '../../../web/api';
 import { useConfirm } from '../../../web/dialog';
 import './assistantChat.css';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 interface Msg { id: string; question: string; answer: string | null; status: 'pending' | 'ready' | 'failed'; created_at: string; updated_at?: string }
 const ERR: Record<string, string> = { assistant_disabled: 'المساعد مقفول. المالك أو الإدارة يفعّلوه من الإعدادات.', assistant_daily_limit: 'الحد اليومي للمساعد خلص. يرجع بكرة.', assistant_busy: 'استنى الرد اللي قبله يخلص.' };
@@ -45,7 +46,9 @@ const CloseIcon = () => <svg viewBox="0 0 24 24" width="18" height="18" aria-hid
 
 export function AssistantChat({ page }: { page: string }) {
   const { ask: confirmAsk, node: confirmNode } = useConfirm();
-  const [open, setOpen] = useState(false), [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
+  // 8 ديسمبر 2026: درج المساعد بيغطي الشاشة — بيدخل الهيستوري، والرجوع بيقفله.
+  const panel = usePanelHistory<string>(), open = panel.open !== null;
+  const [items, setItems] = useState<Msg[]>([]), [text, setText] = useState(''), [busy, setBusy] = useState(false), [error, setError] = useState<string | null>(null);
   const panelId = useId(), trigger = useRef<HTMLButtonElement>(null), wasOpen = useRef(false);
   const list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), polls = useRef(0);
   const load = async () => { try { const r = await api<{ items: Msg[] }>('GET', '/assistant/chat'); setItems(r.items ?? []); } catch (e) { setError(errorText(e)); } };
@@ -83,7 +86,7 @@ export function AssistantChat({ page }: { page: string }) {
         <span className="assistant-avatar"><Sparkle /></span>
         <div className="assistant-title"><strong>مساعد وحي</strong><span><i className="assistant-dot" />{pending ? 'بيكتب…' : 'بيقرا من بيانات السيستم حسب صلاحيتك'}</span></div>
         <ActionButton shape="legacy" reasonVisible={false} className="assistant-icon" ariaLabel="حذف المحادثة" title="حذف المحادثة" label={<TrashIcon />} action={{ visible: true, allowed: items.length !== 0 }} onClick={() => void clear()} />
-        <button type="button" className="assistant-icon" aria-label="قفل" title="قفل" onClick={() => setOpen(false)}><CloseIcon /></button>
+        <button type="button" className="assistant-icon" aria-label="قفل" title="قفل" onClick={() => panel.closePanel()}><CloseIcon /></button>
       </header>
       <div className="assistant-list" ref={list} aria-live="polite">
         {items.length === 0 && <div className="assistant-welcome">
@@ -113,6 +116,6 @@ export function AssistantChat({ page }: { page: string }) {
         <button type="submit" className="assistant-send" aria-label="إرسال" disabled={busy || pending || !text.trim()}><SendIcon /></button>
       </form>
     </section>, document.body)}
-    <button ref={trigger} type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => setOpen(o => !o)}>{open ? <CloseIcon /> : <Sparkle />}</button>
+    <button ref={trigger} type="button" className="assistant-fab" aria-label={open ? 'قفل مساعد وحي' : 'مساعد وحي'} aria-controls={open ? panelId : undefined} aria-expanded={open} onClick={() => (open ? panel.closePanel() : panel.openPanel('assistant'))}>{open ? <CloseIcon /> : <Sparkle />}</button>
   </div>;
 }

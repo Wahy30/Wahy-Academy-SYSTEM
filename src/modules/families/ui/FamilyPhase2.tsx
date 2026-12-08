@@ -12,6 +12,7 @@ import { ThreadView } from '../../conversations/ui/Conversations';
 import { CheckField, TextField } from '../../../web/form';
 import { TextArea } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
+import { usePanelHistory } from '../../../web/use-panel-history';
 
 // مقياس 7 ديسمبر: مستني أصفر · رشّح حد أخضر · رفض أحمر.
 const OUTCOME_TONES: Record<string, 'warning' | 'success' | 'danger'> = { pending: 'warning', referred: 'success', declined: 'danger' };
@@ -28,10 +29,11 @@ export function FamilyPhase2({ me, familyId, closed }: { me: Me; familyId: strin
 }
 
 function FamilyConversation({ me, familyId }: { me: Me; familyId: string }) {
-  const [open, setOpen] = useState(false);
+  // 8 ديسمبر 2026: المحادثة بتحل محل الكارت — بقت مدخل هيستوري، والرجوع بيرجّع للكارت.
+  const thread = usePanelHistory<string>();
   return <section className="card"><h3>المحادثة والمساعد الذكي</h3>
-    {open ? <ThreadView me={me} familyId={familyId} onClose={() => setOpen(false)} />
-      : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><button type="button" className="link" onClick={() => setOpen(true)}>فتح المحادثة</button></>}
+    {thread.open ? <ThreadView me={me} familyId={familyId} onClose={() => thread.closePanel()} />
+      : <><p className="hint">الرسايل، والإرسال، ومسودات المساعد واقتراح الأولوية.</p><button type="button" className="link" onClick={() => thread.openPanel('thread')}>فتح المحادثة</button></>}
   </section>;
 }
 

@@ -5,6 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
 import { can } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
+import { usePanelHistory } from '../../../web/use-panel-history';
 import { EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge } from '../../../web/components';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
@@ -28,7 +29,9 @@ interface AssistantStatus { enabled: boolean; available: boolean; neurons_today:
 const PRIORITY: Record<string, string> = { hot: 'ساخن', warm: 'متوسط', cold: 'بارد' };
 
 export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id: string) => void }) {
-  const [view, setView] = useState<'awaiting' | 'all'>('awaiting'), [open, setOpen] = useState<string | null>(null);
+  const [view, setView] = useState<'awaiting' | 'all'>('awaiting');
+  // 8 ديسمبر 2026: بانل المحادثة بيغطي الشاشة — بيدخل الهيستوري، والرجوع بيقفله ويرجّع للقايمة.
+  const thread = usePanelHistory<string>(() => { reload(); });
   const { resource, reload } = useResource<Inbox>('inbox:' + view, s => api('GET', '/conversations?view=' + view, undefined, s));
   return <section className="conversations" dir="rtl">
     <PageHeader><p className="hint">الرسايل الجاية من respond.io. «مستني رد» محسوب بساعات الشغل بتوقيت القاهرة.</p></PageHeader>
@@ -45,9 +48,9 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
         {key:'last',label:'آخر رسالة',render:i=><bdi dir="auto">{i.last_body ?? 'رسالة ميديا'}</bdi>},
         {key:'waiting',label:'مستني من',render:i=><>{i.waiting_work_minutes == null ? 'مش متاح' : `${i.waiting_work_minutes} دقيقة شغل`}{isLate(i,resource.data.sla_minutes) && <> <StatusBadge tone="warning">متأخر</StatusBadge></>}</>},
         {key:'window',label:'نافذة الرد',render:i=>i.window_24h_until ? formatInstant(i.window_24h_until) : 'مقفول'},
-        {key:'action',label:'',mobileLabel:null,render:i=><button type="button" className="link" onClick={()=>setOpen(i.family_id)}>فتح</button>}
+        {key:'action',label:'',mobileLabel:null,render:i=><button type="button" className="link" onClick={()=>thread.openPanel(i.family_id)}>فتح</button>}
       ]}/>)}
-    {open && <ThreadView key={open} me={me} familyId={open} onClose={() => { setOpen(null); reload(); }} onOpenFamily={onOpenFamily} />}
+    {thread.open && <ThreadView key={thread.open} me={me} familyId={thread.open} onClose={() => thread.closePanel()} onOpenFamily={onOpenFamily} />}
   </section>;
 }
 

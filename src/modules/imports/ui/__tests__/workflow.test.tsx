@@ -120,3 +120,41 @@ test('G30: report pagination rejects duplicate and mismatched cursor',async()=>{
 test('G31: raw server error and unknown report reason never reach rendered text',async()=>{const secret='Example Person +12125550100';const transport=vi.fn(async()=>new Response(JSON.stringify({error:{code:'validation',message:secret}}),{status:400}));await expect(makeClient(new AbortController().signal,transport as typeof fetch).create()).rejects.toThrow('validation');expect(safeError(new Error(secret))).toBe('internal');const m=mockImport();m.add('teachers',2,'failed',secret);await act(async()=>root.render(<ImportReport report={m.report()} busy={false} onNext={()=>{}} onRefresh={()=>{}}/>));expect(host.textContent).not.toContain(secret);expect(host.textContent).not.toContain('unknown_reason');expect(host.textContent).toContain('سبب مش معروف');});
 test('G32: unmount aborts parser and aborted client cannot send requests',async()=>{let worker:FakeWorker|undefined;class FakeWorker{onmessage:((e:unknown)=>void)|null=null;onerror:null=null;postMessage=vi.fn();terminate=vi.fn();constructor(){worker=this;}}vi.stubGlobal('Worker',FakeWorker);const transport=vi.fn();vi.stubGlobal('fetch',transport);await act(async()=>root.render(<Wizard userId="fake-user"/>));const input=host.querySelector('input[type=file]')!;Object.defineProperty(input,'files',{configurable:true,value:[new File(['fake'],'example.xlsx')]});await act(async()=>input.dispatchEvent(new Event('change',{bubbles:true})));expect(worker?.postMessage).toHaveBeenCalledTimes(1);await act(async()=>root.render(null));expect(worker?.terminate).toHaveBeenCalledTimes(1);worker?.onmessage?.({data:{ok:true,sheets:[{sheet:'Example',data:[['Example Person']]}]}});expect(host.textContent).toBe('');const c=new AbortController();c.abort();await expect(makeClient(c.signal,transport as typeof fetch).create()).rejects.toThrow('cancelled');expect(transport).not.toHaveBeenCalled();await mount(me('owner',['imports.manage']));await click('الاستيراد');let finishLogout!:()=>void;vi.mocked(api).mockImplementationOnce(()=>new Promise<void>(r=>{finishLogout=r;}) as ReturnType<typeof api>);await click('تسجيل الخروج');expect(button('الاستيراد')).toBeUndefined();await act(async()=>finishLogout());});
 test('QA-I16: a running import explains the wait instead of showing a silently disabled button',async()=>{const p=preview(row('teachers',2));const actual=mockImport();let releaseCreate!:()=>void;const gate=new Promise<void>(r=>{releaseCreate=r;});const transport=vi.fn(async(path:string,init?:RequestInit)=>{const method=init?.method??'GET',body=init?.body?JSON.parse(String(init.body)):undefined;let response:unknown;if(path==='/api/imports'&&method==='POST'){await gate;response=await actual.client.create();}else if(path==='/api/imports/fake-session/teachers'){const b=body as Payload;actual.add('teachers',b.row_number,'succeeded');response=actual.ack(b.row_number);}else if(path.endsWith('/report'))response=actual.report();else if(path.endsWith('/seal')){await actual.seal();response={status:'sealed'};}else if(path.endsWith('/complete')){await actual.complete();response={status:'completed'};}else throw new Error('unexpected path');return new Response(JSON.stringify(response),{status:200});});vi.stubGlobal('fetch',transport);await prepareWizard();await approveWizard();await act(async()=>{button('تنفيذ الاستيراد')!.click();});const statuses=Array.from(host.querySelectorAll('[role=status]')).map(e=>e.textContent).join(' | ');expect(statuses).toContain('جارٍ التنفيذ');expect(statuses).toContain('السيستم بيكمّل الجلسة لوحده');expect(button('تنفيذ الاستيراد')?.disabled).toBe(true);await act(async()=>releaseCreate());expect(host.textContent).toContain('التقرير الدائم، مكتمل');});
+
+// 8 ديسمبر 2026 — المعاينة خطوة بتحل محل فورم الربط: الرجوع بيقفلها ويرجّع للربط،
+// ولو المستخدم أكّد المعاينة ولسه ما نفّذش، الرجوع بيسأل قبل ما التأكيد يضيع.
+test('G-back: الرجوع يقفل المعاينة، والتأكيد غير المنفذ بيسأل', async () => {
+  const pushes: string[] = [];
+  const real = window.history.pushState.bind(window.history);
+  const showDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'showModal');
+  const closeDescriptor = Object.getOwnPropertyDescriptor(HTMLDialogElement.prototype, 'close');
+  window.history.pushState = ((s: unknown, t: string, u?: string | URL | null) => { pushes.push(String(u)); return real(s as never, t, u); }) as typeof window.history.pushState;
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.setAttribute('open', ''); } });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, writable: true, value: function (this: HTMLDialogElement) { this.removeAttribute('open'); } });
+  const back = async () => { await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: null })); }); };
+  try {
+    await prepareWizard();
+    expect(pushes).toHaveLength(1);
+    expect(button('تنفيذ الاستيراد')).toBeTruthy();
+    // من غير تأكيد: الرجوع يقفل المعاينة على طول.
+    await back();
+    expect(button('تنفيذ الاستيراد')).toBeUndefined();
+    expect(button('معاينة')).toBeTruthy();
+    // مع تأكيد: الرجوع بيسأل، والمعاينة تفضل مفتوحة.
+    await click('معاينة');
+    await approveWizard();
+    const before = pushes.length;
+    await back();
+    expect(host.querySelector('dialog')).not.toBeNull();
+    expect(button('تنفيذ الاستيراد')).toBeTruthy();
+    expect(pushes.length).toBe(before + 1);
+    const discard = Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find(b => b.textContent === 'سيب المعاينة')!;
+    await act(async () => discard.click());
+    expect(button('تنفيذ الاستيراد')).toBeUndefined();
+    expect(button('معاينة')).toBeTruthy();
+  } finally {
+    window.history.pushState = real;
+    if (showDescriptor) Object.defineProperty(HTMLDialogElement.prototype, 'showModal', showDescriptor); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'showModal');
+    if (closeDescriptor) Object.defineProperty(HTMLDialogElement.prototype, 'close', closeDescriptor); else Reflect.deleteProperty(HTMLDialogElement.prototype, 'close');
+  }
+});

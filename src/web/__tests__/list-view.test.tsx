@@ -123,6 +123,18 @@ it.each(['responsive','plain'] as const)('matches the original DataTable DOM in 
   expect(host.querySelectorAll('table')).toHaveLength(1);
 });
 
+it('caption renders as a real <caption> and becomes the table name instead of aria-label', async () => {
+  await act(async()=>root.render(<DataTable label="حسب التصنيف" caption="حسب التصنيف"><thead><tr><th>التصنيف</th></tr></thead><tbody><tr><td>تدريس</td></tr></tbody></DataTable>));
+  const withCaption=host.querySelector('table')!;
+  expect(withCaption.querySelector(':scope > caption')?.textContent).toBe('حسب التصنيف');
+  // الاسم الميسور مصدره واحد: الكابشن بدل aria-label، مش الاتنين مع بعض
+  expect(withCaption.getAttribute('aria-label')).toBeNull();
+  await act(async()=>root.render(<DataTable label="سجلات"><thead><tr><th>الاسم</th></tr></thead><tbody/></DataTable>));
+  const plain=host.querySelector('table')!;
+  expect(plain.querySelector(':scope > caption')).toBeNull();
+  expect(plain.getAttribute('aria-label')).toBe('سجلات');
+});
+
 it('legacy presentation adapter preserves the single accessible table and its cell values', async () => {
   const Adapter = ({label,mobileCards,children}: {label:string;mobileCards:boolean;children:React.ReactNode}) => <div className="billing-scroll" role="region" aria-label={label} tabIndex={0}><DataTable label={label} mobileCards={mobileCards}>{children}</DataTable></div>;
   await act(async()=>root.render(<Adapter label="كشف" mobileCards><thead><tr><th>الأسرة</th><th className="lv-end">المبلغ</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td data-label="الأسرة">{r.name}</td><td className="lv-end" data-label="المبلغ">{r.amount}</td></tr>)}</tbody></Adapter>));

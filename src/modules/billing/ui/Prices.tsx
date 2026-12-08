@@ -4,7 +4,7 @@ import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState, LabelSelect, StatusBadge } from '../../../web/components';
+import { PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable } from '../../../web/components';
 import { Result } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { parseMinor } from './money';
@@ -41,7 +41,7 @@ export function Prices({ me }: { me: Me }) {
   </section>;
 }
 
-function PriceTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="price-table" aria-label={label}>{children}</table></div>;}
+function PriceTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="price-table">{children}</DataTable>;}
 
 function PackageGroup({ me, minutes, packages, rows, busy, onToggle, onConfirm, onWithdraw }: { me: Me; minutes: number; packages: PackageView[]; rows: PriceView[]; busy: boolean; onToggle: (p: PackageView, active: boolean) => void; onConfirm: (r: PriceView) => void; onWithdraw: (r: PriceView) => void }) {
   // نفس عيب 8 ديسمبر: قايمة «⋯» بتدخل الهيستوري، والرجوع بيقفلها والموظف بيفضل في الشاشة.

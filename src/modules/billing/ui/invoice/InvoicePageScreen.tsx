@@ -2,9 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { api, errorText, type Me } from '../../../../web/api';
 import { cairoDay, formatDate, formatInstant, formatBusinessDate } from '../../../../web/format';
-import { EmptyState, ErrorState, ltrIsolate } from '../../../../web/components';
+import { EmptyState, ErrorState, DataTable, ltrIsolate } from '../../../../web/components';
 import type { UiErrorCode } from '../../../../shared/error-text';
-import { TableScroll } from '../../../../web/list/TableScroll';
 import { ListView } from '../../../../web/list/ListView';
 import { RECORD_PAYMENT_NOTE, UnavailableInline, noInvoiceReference } from '../parts';
 import { Money } from '../../../../shared/ui/MoneyView';
@@ -38,7 +37,7 @@ import { usePanelHistory } from '../../../../web/use-panel-history';
  * الشارات: المستند «مسودة/صادرة/ملغاة/رجعت لمسودة»، والسداد «غير مسددة/مسددة جزئيًا/مسددة» (قاموس واحد).
  */
 /** غلاف جدول بنود الفاتورة: نفس الـCSS القديم (invoice-lines-wrap/invoice-lines) والصفوف من الليست الموحّد. */
-function InvoiceLinesTable({label,children}:{label:string;children:ReactNode}){return <TableScroll label={label} className="table-scroll invoice-lines-wrap"><table className="invoice-lines">{children}</table></TableScroll>;}
+function InvoiceLinesTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="invoice-lines" scrollClassName="table-scroll invoice-lines-wrap">{children}</DataTable>;}
 type Action = ActionView;
 type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };

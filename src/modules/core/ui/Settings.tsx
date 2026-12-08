@@ -5,7 +5,7 @@ import { clearLabelCache } from '../../../web/labels';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs } from '../../../web/components';
+import { PageHeader, EmptyState, ErrorState, LoadingState, SectionTabs, DataTable } from '../../../web/components';
 import { ScreenContainer } from '../../../web/ViewContainer';
 import { ListView } from '../../../web/list/ListView';
 import { TextField } from '../../../web/form';
@@ -105,7 +105,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
 }
 
 /** Legacy settings table shell: keep mobile card CSS and the same accessible markup. ListView owns all rows/cells. */
-function StageLabelsTable({label,children}:{label:string;children:ReactNode}){return <div className="screen-table-scroll"><table className="settings-labels-table" aria-label={label}>{children}</table></div>;}
+function StageLabelsTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="settings-labels-table">{children}</DataTable>;}
 
 /** الأسماء المعروضة للمراحل. المفتاح ثابت (بيظهر للعلم بس) — اللي بيتغير الاسم بس. */
 function StageLabels({ canEdit }: { canEdit: boolean }) {

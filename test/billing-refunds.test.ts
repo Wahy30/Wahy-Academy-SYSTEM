@@ -34,13 +34,21 @@ async function cleanup(){
 }
 beforeEach(async()=>{await cleanup();await env.DB.batch(['payment_allocations','invoice_lines','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();});
 afterEach(cleanup);
+// ٨ ديسمبر ٢٠٢٦: قرار ٧ ديسمبر — المنفّذ ≠ مسجّل السداد («اللي مسك الفلوس مبيخرّجهاش»).
+// الفيكستشر بقى بيسجّل الدفعة بحساب أدمن تالت مختلف عن المطلوب والموافق، والحارس نفسه ليه تستين لوحدهم.
+async function recorder():Promise<Principal>{
+  const userId=ulid();
+  await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES(?1,'Fake Recorder',?1,'x','admin',1,?2,?2)",userId,at);
+  return {kind:'user',userId,role:'admin'};
+}
 async function fixture(phone='+12125550180'){
   const f=(await createCard(phone)).family.id,ids=[ulid(),ulid()];
   for(const [i,total] of [600,400].entries())await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',?3,0,?3,'open',?4,?4)",ids[i],f,total,at);
-  const payment=await record(ctx(),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
+  const rec=await recorder();
+  const payment=await record(ctx(rec),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
   const allocations=(await env.DB.prepare('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC').bind(payment.payment_id).all<{id:string;amount:number}>()).results;
   const body={payment_id:payment.payment_id,amount:500,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_admin',idempotency_key:key(),allocations:[{allocation_id:allocations[0]!.id,amount:300},{allocation_id:allocations[1]!.id,amount:200}]};
-  return {f,body,allocations};
+  return {f,body,allocations,rec};
 }
 const approve=(body:unknown,p:Principal=owner)=>createRefundApproval(ctx(p),body);
 const execute=(approval_id:string,n=1,p:Principal=admin)=>recordRefund(ctx(p),{approval_id,idempotency_key:key(n)});
@@ -184,6 +192,17 @@ describe('refund service: disabled by default, explicit approval and immutable f
     expect((await req('POST','/families/'+f+'/anonymize','admin',{reason:'erasure_request',expected_updated_at:card!.updated_at})).status).toBe(200);
     expect(await ledger()).toEqual(before);expect(await rows('refunds')).toEqual(refunds);expect(await rows('refund_approvals')).toEqual(approvals);
     await unchanged(()=>approve({...body,idempotency_key:key(2)}),'conflict');await unchanged(()=>execute(a.approval_id),'conflict');
+  });
+  // ٨ ديسمبر ٢٠٢٦: قرار ٧ ديسمبر — اللي مسك الفلوس مبيخرّجهاش. الحارس ده بيتأكد لوحده إن نفس الفاعل مرفوض،
+  // والفيكستشر (اللي بيسجّل بحساب تالت) بيثبت إن فاعل مختلف بيعدّي.
+  it('refuses a refund executor who is also the payment recorder (maker-checker)',async()=>{
+    const {body,rec}=await fixture();await gate();
+    if(rec.kind!=='user')throw new Error('expected human fixture');
+    const a=await approve({...body,requester_user_id:rec.userId});
+    const err=await execute(a.approval_id,1,rec).then(()=>null,e=>e as {code:string;message:string});
+    expect(err).not.toBeNull();expect(err!.code).toBe('conflict');
+    expect(String(err!.message)).toContain('refund executor cannot be the payment recorder');
+    expect(await count('refunds')).toBe(0);
   });
 });
 

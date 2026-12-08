@@ -12,7 +12,7 @@ import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
-import { TextField } from '../../../web/form';
+import { TextArea, TextField } from '../../../web/form';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -84,7 +84,7 @@ export function Broadcasts({ me }: { me: Me }) {
       <div className="convo-send">
         <label>الشريحة<select id="broadcast-segment" value={segment} disabled={busy} onChange={e => { setSegment(e.target.value); setPreview(null); }}><option value="">اختار</option>{segs.resource.status === 'ready' && items(segs.resource.data).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
         <label>قالب<select id="broadcast-template" value={tpl} disabled={busy} onChange={e => { setTpl(e.target.value); setPreview(null); }}><option value="">رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)</option>{tplList.map(t => <option key={t.id} value={t.id}>{templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}</option>)}</select></label>
-        {!tpl && <label>الرسالة<textarea id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={e => { setText(e.target.value); setPreview(null); }} /></label>}
+        {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); setPreview(null); }} />}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}
         <div className="screen-actions"><button type="button" id="broadcast-preview" disabled={busy} onClick={() => { if (!segment || !msgReady) { focusSend(); return; } void doPreview(); }} {...reasonAttrs(sendReason, 'send-reason')}>معاينة</button>

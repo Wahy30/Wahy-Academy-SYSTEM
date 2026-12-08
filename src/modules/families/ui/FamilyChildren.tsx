@@ -4,7 +4,7 @@ import { formatInstant } from '../../../web/format';
 import { GENDER_LABELS, TEACHER_GENDER_PREFS, itemPath, versioned, type Child, type Change, type FamilyLabels } from './client';
 import { labelFor } from '../../../web/labels';
 import { useConfirm } from '../../../web/dialog';
-import { TextField } from '../../../web/form';
+import { TextArea, TextField } from '../../../web/form';
 /** عيب QA 5 ديسمبر: طفل عنده سنة ميلاد كان بيتعرض «السن مش محدد». الجدول فيه سنة الميلاد بس (مفيش تاريخ ميلاد كامل)،
  *  فالسن بيتحسب من سنة الميلاد كل مرة من غير ما يتخزن — يعني بيتحدث لوحده مع الوقت، ومكتوب إنه تقريبي (± سنة). */
 export function childAgeText(c: { birth_year: number | null; age_at: number | null; age_recorded_at: string | null }, year = new Date().getFullYear()): string {
@@ -47,7 +47,7 @@ export function FamilyChildren({children,labels,privateFields,writable,busy,onCh
       <LabelSelect label="المستوى" value={draft.level_key} options={labels.child_levels} onChange={v=>change('level_key',v)}/>
       <LabelSelect label="الهدف" value={draft.goal_key} options={labels.child_goals} onChange={v=>change('goal_key',v)}/>
       <label>تفضيل المدرس<select value={draft.teacher_gender_pref} onChange={e=>change('teacher_gender_pref',e.target.value)}><option value="">بدون تحديد</option>{TEACHER_GENDER_PREFS.map(g=><option key={g} value={g}>{GENDER_LABELS[g]}</option>)}</select></label>
-      <label className="sales-wide">ملاحظات الطفل<textarea maxLength={1000} value={draft.notes} onChange={e=>change('notes',e.target.value)}/></label>
+      <TextArea className="sales-wide" label="ملاحظات الطفل" maxLength={1000} value={draft.notes} onChange={v=>change('notes',v)}/>
     </div></fieldset>{invalid&&<ErrorState message="راجع اسم الطفل والسن وسنة الميلاد."/>}<div className="screen-actions"><button className="primary-action" type="submit" disabled={busy}>حفظ الطفل</button><button className="link" type="button" disabled={busy} onClick={()=>setEditing(null)}>إلغاء</button></div></form>}
     {dialogNode}
   </section>;

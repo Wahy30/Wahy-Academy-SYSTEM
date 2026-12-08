@@ -27,7 +27,11 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   const writes=()=>transport.mock.calls.filter(([,init])=>init?.method==='POST'||init?.method==='PATCH');
   const body=(call:(typeof transport.mock.calls)[number])=>JSON.parse(String(call[1]?.body));
   async function change(label:string,value:string){
-    const l=Array.from(host.querySelectorAll('label')).find(e=>e.firstChild?.textContent===label),el=l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
+    // الحقول بقت على TextField/DateField: الليبل مبقاش أب الحقل، فبنوصل للحقل من الليبل نفسه (label.control)
+    // والنص بيتقارن من غير نجمة الإلزام.
+    const norm=(t:string|null|undefined)=>(t??'').replace('*','').trim();
+    const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===label) ?? Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith(label));
+    const el=(l as HTMLLabelElement|undefined)?.control ?? l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
     await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event('input',{bubbles:true}));el!.dispatchEvent(new Event('change',{bubbles:true}));});
   }
   async function fill(){await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await change('المبلغ','4500.01');await change('العملة','EGP');}

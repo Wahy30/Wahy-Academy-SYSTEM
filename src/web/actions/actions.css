@@ -7,3 +7,9 @@
 
 /* نص للقارئ الصوتي بس: السبب اللي بيتخفي بصريًا (reasonVisible=false) بيفضل موصول بالزرار بـaria-describedby. */
 .reasoned-button .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* TEMP — data-shape="legacy" (قرار المالك ٨ ديسمبر ٢٠٢٦): الزرار بيفضل بشكل الشاشة الحالي بالحرف
+   (كلاس الشاشة + قاعدة button الأساسية)، والكومبوننت بيملك السلوك بس: التعطيل، السبب، الإخفاء.
+   شرط الشيل: قرار توحيد شكل الزراير — ساعتها الفرع بيتشال من ActionButton والزراير تاخد .wahy-action.
+   مقيس بالبكسل: PSNR = inf قبل/بعد في الأربع حالات (بدون كلاس · primary-action · link · billing-secondary). */
+.wahy-action-legacy { /* فاضي بقصد: الشكل جاي من كلاس الشاشة */ }

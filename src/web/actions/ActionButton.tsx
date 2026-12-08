@@ -40,13 +40,23 @@ export type ActionButtonProps = {
   className?: string;
   /** نص لقارئ الشاشة لما يكون نص الزرار الظاهر مش كفاية (مثال: «تحديث» لوحدها في شريط فيه أزرار كتير). */
   ariaLabel?: string;
+  /**
+   * مؤقت (قرار المالك ٨ ديسمبر ٢٠٢٦): `legacy` = الزرار يفضل **بشكل الشاشة الحالي بالحرف** —
+   * الكومبوننت بيملك السلوك بس (التعطيل · السبب · الإخفاء)، والشكل لسه من كلاس الشاشة.
+   * شرط الشيل: قرار توحيد شكل الزراير. ساعتها الفرع ده بيتشال وكل الزراير تاخد `.wahy-action`.
+   * مقيس: PSNR = inf قبل/بعد في الأربع حالات (بدون كلاس · primary-action · link · billing-secondary).
+   */
+  shape?: 'legacy';
 };
 
-export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true }: ActionButtonProps) {
+export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel, reasonVisible = true, shape }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   const reason = action.allowed ? null : action.reason ?? ACTION_UNAVAILABLE;
-  return <ReasonedButton type="button" data-tone={shown} className={'wahy-action wahy-action-' + shown + (className ? ' ' + className : '')}
+  // `legacy` = شكل الشاشة الحالي (مفيش كلاسات .wahy-action*): الكومبوننت بيملك السلوك والشكل لسه للشاشة.
+  const legacy = shape === 'legacy';
+  return <ReasonedButton type="button" data-tone={shown} data-shape={legacy ? 'legacy' : undefined}
+    className={(legacy ? 'wahy-action-legacy' : 'wahy-action wahy-action-' + shown) + (className ? ' ' + className : '')}
     disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} reasonLine={reasonVisible} onClick={onClick}>{label}</ReasonedButton>;
 }
 

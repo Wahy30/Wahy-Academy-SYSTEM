@@ -65,8 +65,12 @@ describe('revenue series chart', () => {
   it('شهر غير متاح بيخلي المجموع غير متاح بدل رقم ناقص', async () => {
     const missing = { ...twoMonths, months: [{ month: '2026-11', recorded: false, currencies: null }, ...twoMonths.months.slice(1)] } as RevenueSeries;
     await render(<RevenueSeriesChart series={missing} />);
-    expect(host.querySelector('[data-total=USD]')!.getAttribute('data-value')).toBe('');
-    expect(host.querySelector('[data-total=USD]')!.textContent).toContain('مش متاح');
+    // ٧٤ (قرار أحمد 8 ديسمبر): لما مفيش رقم لأي عملة، السطر المشترك بيظهر مرة واحدة بدل سطر لكل عملة.
+    const totals = host.querySelectorAll('.chart-total');
+    expect(totals).toHaveLength(1);
+    expect(totals[0]!.textContent).toContain('إجمالي آخر 12 شهر: مش متاح');
+    expect(host.querySelectorAll('[data-total]')).toHaveLength(0);
+    expect(host.querySelectorAll('.chart-currency')).toHaveLength(2);
   });
   it('one line chart per currency, table matches, unrecorded months غير متاح', async () => {
     await render(<RevenueSeriesChart series={series} />);

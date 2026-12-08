@@ -46,7 +46,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     finally { setBusy(false); reload(); }
   }
   return <ScreenContainer className="billing-screen">
-    <PageHeader title="أسعار الصرف"><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
+    <PageHeader><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
       <Result resource={resource} reload={reload}>{(r) => r.rates.length === 0 ? <p className="billing-notice" role="status">مفيش أسعار مسجلة للزوج ده.</p> : (() => { const aligned = alignRates(r.rates); const rows = r.rates.map((rate,i)=>({rate,aligned:aligned[i]})); return <ListView label="أسعار الصرف" rows={rows} rowKey={x=>x.rate.id} tableLayout="plain" tableAdapter={Table} columns={[

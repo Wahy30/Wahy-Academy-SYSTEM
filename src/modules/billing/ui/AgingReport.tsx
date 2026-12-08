@@ -35,7 +35,7 @@ export function AgingReport({ me }: { me: Me }) {
     </>,
   }, JSON.stringify([currency, asOf, start, end, valid]));
   return <section className="billing-screen">
-    <PageHeader title="أعمار الديون">
+    <PageHeader>
       <p className="billing-intro">باقي كل فاتورة غير مسددة مقسوم على شرائح حسب عدد الأيام من تاريخ الاستحقاق. الدولار والجنيه منفصلين ومبيجمعوش مع بعض. الفاتورة اللي ميعادها لسه مجاش بتظهر في شريحة «غير مستحقة» لوحدها، مش مع المتأخر.</p>
     </PageHeader>
     <section className="billing-panel" aria-label="أعمار الديون">

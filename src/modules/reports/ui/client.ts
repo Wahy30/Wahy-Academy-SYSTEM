@@ -157,6 +157,7 @@ export async function loadRevenueSeries(me:Me,signal:AbortSignal):Promise<Revenu
 /** One conversion definition for the owner screens: paid ÷ new families, both from the same cohort funnel response (families whose first conversation is in the period). */
 export function paidOverNew(f:Pick<Funnel,'available'|'entered'|'basis'>):{percent:number|null;paid:Measure;newFamilies:Measure}{
   const paid=f.entered.paid,newFamilies=f.entered.new_conversation;
-  if(f.basis!=='first_conversation'||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
+  // عيب 8 ديسمبر: قِمع available=false معناه مفيش داتا أساسًا — نسبة محسوبة عليه رقم مخترع.
+  if(f.available===false||f.basis!=='first_conversation'||paid===null||newFamilies===null||newFamilies===0)return {percent:null,paid,newFamilies};
   return {percent:Math.round((paid*10000)/newFamilies)/100,paid,newFamilies};
 }

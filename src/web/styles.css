@@ -25,9 +25,7 @@
   --ink: var(--c-text-strong);
   --ink-2: var(--c-text);
   --muted: var(--c-muted);
-  /* أحمد 8 ديسمبر 2026: لون سطر التلميح — كان --muted (slate-500) وبيقع 4.34:1 على البانل الرمادي،
-     والحد 4.5. الدرجة دي 6.6:1 على نفس البانل و7:1 على الأبيض، ومن غير ما تغيّر --muted نفسه (مستخدم في مكان تاني). */
-  --hint: #475569;
+  --hint: var(--c-hint);
   --danger: var(--c-critical-text);
   --danger-soft: var(--wahy-error-notice);
   --warning: var(--c-pending-text);

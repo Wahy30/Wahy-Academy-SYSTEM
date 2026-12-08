@@ -29,9 +29,13 @@ const post=(body:unknown,db=env.DB)=>call(frt,'POST',path,{role:'admin',body,env
 const get=(query='',resource='payments')=>call(frt,'GET','/api/billing/'+resource+query,{role:'owner'});
 const rows=async(table:string)=>(await env.DB.prepare('SELECT * FROM '+table+' ORDER BY id').all()).results;
 const snapshot=async()=>({payments:await rows('payments'),allocations:await rows('payment_allocations'),invoices:await rows('invoices'),lines:await rows('invoice_lines'),audit:await count('SELECT COUNT(*) AS n FROM audit_log'),events:await rows('events')});
-const amountError='amount must be a positive integer in minor units',invoiceError='invoice cannot accept allocation';
+const amountError='amount must be a positive integer in minor units';
+// ٨ ديسمبر ٢٠٢٦: جسم الخطأ بقى عربي دائمًا (src/worker/app.ts:39)، والأخطاء اللي مالهاش `reason` بترجع
+// النص العام للكود. النصوص دي مثبّتة هنا بالحرف عشان التست يمسك أي تغيير في اللي المستخدم بيقراه.
+const bodyValidation='فيه بيانات ناقصة أو مش صح. راجع الخانات المعلّمة.';
+const bodyUtf8='البيانات الجاية مش مقروءة، فالعملية ماتنفذتش. حمّل الصفحة تاني وأعد المحاولة.';
 const bad=(run:()=>Promise<Response>,message:string)=>reject(run,400,'validation',message);
-const clash=(run:()=>Promise<Response>,message:string)=>reject(run,409,'conflict',message);
+const clash=(run:()=>Promise<Response>,reason:string)=>rejectReason(run,409,'conflict',reason);
 // قرار أحمد 4 Dec 2026: `message` في الجسم = نص السبب العربي من المصدر الواحد، والتفصيل التقني بيتسجل في السجل بس.
 async function reject(run:()=>Promise<Response>,status:number,code:string,message:string){
   const before=await snapshot(),r=await run();expect(r.status).toBe(status);
@@ -40,6 +44,15 @@ async function reject(run:()=>Promise<Response>,status:number,code:string,messag
   if(j.error.reason!==undefined)expect(j.error.message).toBe(REASON_TEXT[j.error.reason as keyof typeof REASON_TEXT]);
   else expect(j.error.message).toBe(message);
   if(j.error.reason!==undefined)expect(j.error.message).not.toBe(message);
+  expect(await snapshot()).toEqual(before);
+}
+// قرار ٨ ديسمبر ٢٠٢٦: المقارنة بكود السبب (`error.reason`) مش بنص الرسالة — السيرفر بقى يبعت رسالة
+// خاصة بالحالة مع نفس الكود، والكود هو العقد. الستاتس والكود وصفر كتابة زي ما هم.
+async function rejectReason(run:()=>Promise<Response>,status:number,code:string,reason:string){
+  const before=await snapshot(),r=await run();expect(r.status).toBe(status);
+  const j=await r.json<{error:{code:string;message:string;reason?:string}}>();
+  expect(j).toMatchObject({error:{code,reason}});
+  expect(j.error.message.trim().length).toBeGreaterThan(0);
   expect(await snapshot()).toEqual(before);
 }
 async function family(n=1){return (await createCard('+121255501'+String(70+n).padStart(2,'0'))).family.id;}
@@ -77,24 +90,24 @@ describe('billing service defense in depth',()=>{
   it('never replays a soft-deleted payment',async()=>{
     const {body}=await fixture();expect((await post(body)).status).toBe(200);
     await env.DB.prepare('UPDATE payments SET deleted_at=?1').bind(at).run();
-    await clash(()=>post(body),'idempotency key already used for a different payment');
+    await clash(()=>post(body),'record_changed');
   });
   it('unavailable family is rejected before checking invoice data',async()=>{
     const {f,i,body}=await fixture();
-    await clash(()=>post({...body,family_id:ulid()}),'family unavailable');
+    await clash(()=>post({...body,family_id:ulid()}),'invalid_state');
     await env.DB.prepare('UPDATE families SET deleted_at=?2 WHERE id=?1').bind(f,at).run();
-    await clash(()=>post(pay(f,[allocation(i)])),'family unavailable');
+    await clash(()=>post(pay(f,[allocation(i)])),'invalid_state');
   });
 });
 
 describe('billing invoice preflight and concurrent balance',()=>{
   it('uniform precise preflight errors for missing, foreign-family, foreign-currency and void invoices',async()=>{
     const {f,i}=await fixture(),g=await family(2),other=await invoice(g),egp=await invoice(f,1000,'EGP'),voided=await invoice(f,1000,'USD','void');
-    for(const id of [ulid(),other,egp,voided])await clash(()=>post(pay(f,[allocation(i,1),allocation(id,1)])),invoiceError);
+    for(const [id,reason] of [[ulid(),'invoice_not_allocatable'],[other,'invoice_not_allocatable'],[egp,'currency_mismatch'],[voided,'invoice_void']] as const)await clash(()=>post(pay(f,[allocation(i,1),allocation(id,1)])),reason);
   });
   it('rejects a second partial payment exceeding the remaining balance by one',async()=>{
     const {f,i}=await fixture();expect((await post(pay(f,[allocation(i,600)]))).status).toBe(200);
-    await clash(()=>post(pay(f,[allocation(i,401)],2)),invoiceError);
+    await clash(()=>post(pay(f,[allocation(i,401)],2)),'amount_exceeds_due');
     expect((await post(pay(f,[allocation(i,400)],2))).status).toBe(200);
   });
   // عُدِّل ٨ ديسمبر ٢٠٢٦: العقد اللي التست ده كان بيثبته (الحالة المخزّنة هي الحارس) اتشال عن قصد
@@ -141,7 +154,7 @@ describe('billing invoice preflight and concurrent balance',()=>{
     };return proxy;
   }
   it.each([{total:1000.5},{total:2**53},{allocated:0.5,status:'partial'},{allocated:2**53,status:'partial'},{allocated:-1,status:'partial'}])('rejects malformed invoice read %j',async patch=>{
-    const {body}=await fixture();await clash(()=>post(body,malformedRead(patch)),invoiceError);
+    const {body}=await fixture();await clash(()=>post(body,malformedRead(patch)),'invoice_totals_invalid');
   });
   it('rejects stale allocation snapshot even when both competing payments fit and remain partial',async()=>{
     const {f,i}=await fixture();expect((await post(pay(f,[allocation(i,100)]))).status).toBe(200);
@@ -170,10 +183,10 @@ describe('billing invoice preflight and concurrent balance',()=>{
 
 describe('billing list boundaries',()=>{
   it.each([
-    ['?limit=1&limit=2','invalid query parameters'],['?family_id=bad','invalid family or cursor'],['?cursor=bad','invalid family or cursor'],
-    ['?limit=0','invalid page size'],['?limit=01','invalid page size'],['?limit=abc','invalid page size'],
-  ])('rejects %s on both lists',async(query,message)=>{
-    for(const resource of ['payments','invoices'])await bad(()=>get(query,resource),message);
+    ['?limit=1&limit=2','invalid query parameters',undefined],['?family_id=bad','', 'field_invalid_format'],['?cursor=bad','','field_invalid_format'],
+    ['?limit=0','','filter_unsupported'],['?limit=01','','filter_unsupported'],['?limit=abc','','filter_unsupported'],
+  ] as const)('rejects %s on both lists',async(query,message,reason)=>{
+    for(const resource of ['payments','invoices'])await (reason?rejectReason(()=>get(query,resource),400,'validation',reason):bad(()=>get(query,resource),message));
   });
   it('filters by exact family and terminates a full final page',async()=>{
     const {f,i}=await fixture(),g=await family(2),j=await invoice(g);
@@ -209,7 +222,7 @@ describe('billing validation and opaque keys',()=>{
     expect(r.status).toBe(200);const first=await r.json(),before=await snapshot(),again=await post({...input,idempotency_key:input.idempotency_key.toUpperCase(),txn_ref:input.txn_ref.toUpperCase()});
     expect(again.status).toBe(200);expect(await again.json()).toEqual(first);
     const after=await snapshot();expect({...after,audit:before.audit}).toEqual(before);
-    await clash(()=>post({...input,idempotency_key:key(2),txn_ref:input.txn_ref.toUpperCase()}),'payment conflicts with existing records');
+    await clash(()=>post({...input,idempotency_key:key(2),txn_ref:input.txn_ref.toUpperCase()}),'duplicate_record');
   });
   // قرار أحمد 5 ديسمبر: بنقبل التاريخ لوحده وأي وقت كامل بمنطقة زمنية (بيتطبّع على ISO UTC).
   it.each(['2026-01-15','2026-01-15T12:00:00Z','2026-01-15T12:00:00.000+00:00','2026-01-15T14:00:00.000+02:00'])('accepts paid_at %s',async paid_at=>{
@@ -242,8 +255,8 @@ describe('billing bounded JSON body',()=>{
     const {body}=await fixture(),text=JSON.stringify(body),padded=text+' '.repeat(MAX_BODY_BYTES-text.length);
     expect(new TextEncoder().encode(padded).byteLength).toBe(MAX_BODY_BYTES);
     const stream=new ReadableStream<Uint8Array>({start(c){c.enqueue(new TextEncoder().encode(padded));c.enqueue(new Uint8Array([32]));c.close();}});
-    await bad(()=>raw(stream),'body too large');
-    await bad(()=>raw(padded+' '),'body too large');
+    await bad(()=>raw(stream),bodyValidation);
+    await bad(()=>raw(padded+' '),bodyValidation);
     const r=await raw(padded,String(MAX_BODY_BYTES));expect(r.status).toBe(200);expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(1);
   });
   it('pins the literal 16384-byte limit for declared length and chunked bodies independently of MAX_BODY_BYTES',async()=>{
@@ -256,21 +269,21 @@ describe('billing bounded JSON body',()=>{
     }});
     // Valid JSON, deliberately missing required fields: at the boundary validation must run.
     await bad(()=>raw(exact,'16384'),'family_id must be a ULID');
-    await bad(()=>raw(over,'16385'),'body too large or invalid Content-Length');
+    await bad(()=>raw(over,'16385'),bodyValidation);
     await bad(()=>raw(stream(exact)),'family_id must be a ULID');
-    await bad(()=>raw(stream(over)),'body too large');
+    await bad(()=>raw(stream(over)),bodyValidation);
   });
   it.each(['abc','-1','1.5',String(MAX_BODY_BYTES+1)])('rejects invalid Content-Length %s before reading valid JSON',async length=>{
-    const {body}=await fixture();await bad(()=>raw(JSON.stringify(body),length),'body too large or invalid Content-Length');
+    const {body}=await fixture();await bad(()=>raw(JSON.stringify(body),length),bodyValidation);
   });
   it('rejects no body and wrong media type',async()=>{
-    const {body}=await fixture();await bad(()=>raw(null),'empty body');await bad(()=>raw(JSON.stringify(body),undefined,'text/plain'),'expected application/json');
+    const {body}=await fixture();await bad(()=>raw(null),bodyValidation);await bad(()=>raw(JSON.stringify(body),undefined,'text/plain'),bodyValidation);
   });
   it('rejects invalid UTF-8 before field validation',async()=>{
     const {body}=await fixture(),text=JSON.stringify(body),bytes=new TextEncoder().encode(text);
     bytes[text.indexOf(body.idempotency_key)]=0xff;
     const buffer=new ArrayBuffer(bytes.byteLength);new Uint8Array(buffer).set(bytes);
-    await bad(()=>raw(buffer),'invalid JSON or UTF-8');
+    await bad(()=>raw(buffer),bodyUtf8);
   });
 });
 

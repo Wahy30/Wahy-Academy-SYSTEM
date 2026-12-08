@@ -71,7 +71,7 @@ it('core backup settings imports the canonical configuration component rather th
 
 it('core settings and backup use neutral presentation classes, with no billing stylesheet import',()=>{
   for(const name of ['ConfigGroup','Settings','BackupSettings','AcademySettings']){const source=readFileSync(new NodeURL('../../modules/core/ui/'+name+'.tsx',import.meta.url),'utf8');expect(source).not.toMatch(/import[^\n]*billing\.css/);expect(source).not.toMatch(/className="[^"]*billing-(?:form|panel|notice|secondary|fields)/);}
-  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
+  const css=readFileSync(new NodeURL('../../shared/ui/config.css',import.meta.url),'utf8');expect(css).toContain('.config-fields');expect(css).not.toContain('@import');
 });
 
 it('G: every settings panel (core and the integration panels shown inside Settings) uses config classes only, never billing or invoice classes',()=>{
@@ -80,7 +80,7 @@ it('G: every settings panel (core and the integration panels shown inside Settin
     expect(source,name).not.toMatch(/import[^\n]*billing\.css/);
     expect(source,name).not.toMatch(/className=(?:"[^"]*|\{[^}]*['"`][^'"`]*)\b(?:billing|invoice)-[a-z]/);}
   // The replacements carry the exact declarations the borrowed classes resolved to.
-  const css=readFileSync(new NodeURL('../config.css',import.meta.url),'utf8');
+  const css=readFileSync(new NodeURL('../../shared/ui/config.css',import.meta.url),'utf8');
   expect(css).toContain('.config-note{font-size:13px;color:var(--muted);margin:.3rem 0;}');
   // billing-panel / billing-notice as they resolved in the build (billing.css loads after styles.css): 16px + card shadow, 12px + neutral-soft.
   expect(css).toContain('.config-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:clamp(.85rem,2.3vw,1.6rem);box-shadow:0 5px 22px color-mix(in srgb, var(--c-gold-ink) 4%, transparent);min-width:0;}');

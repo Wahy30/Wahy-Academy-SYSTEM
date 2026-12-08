@@ -3,7 +3,7 @@ import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
-import '../../../web/config.css';
+import '../../../shared/ui/config.css';
 import { TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 

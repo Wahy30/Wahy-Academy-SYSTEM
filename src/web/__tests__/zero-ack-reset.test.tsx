@@ -73,18 +73,30 @@ describe('تأكيد الصفر: بيتصفّر مع تغيّر الهدف بس'
   expect(confirmButton().disabled,'مقفول تاني بعد تغيير المبلغ').toBe(true);
  });
 
- it('تغيير حاجة ما بتخصش الهدف (الحساب) بيسيب الموافقة زي ما هي',async()=>{
+ it('الحساب الإعلاني جزء من الهدف: تأكيد على حساب مايصحّش لحساب تاني',async()=>{
   await render();
   await click('الصرف الإعلاني');
   await fillAd(acc1,'0');
   await click('مراجعة الصرف');
   await ack();
-  expect(confirmButton().disabled).toBe(false);
+  expect(confirmButton().disabled,'مفتوح على الحساب الأول').toBe(false);
   await click('رجوع');
   await value('الحساب الإعلاني',acc2);
   await click('مراجعة الصرف');
   expect(host.querySelector('[data-zero-spend]'),'لسه صفر').not.toBeNull();
-  expect(ackBox().checked,'الموافقة فضلت زي ما هي').toBe(true);
+  expect(ackBox().checked,'الموافقة اتصفّرت مع تغيير الحساب').toBe(false);
+  expect(confirmButton().disabled,'مقفول على الحساب التاني').toBe(true);
+ });
+
+ it('نفس الهدف من غير أي تغيير: الموافقة تفضل زي ما هي (مش بتتصفّر على كل render)',async()=>{
+  await render();
+  await click('الصرف الإعلاني');
+  await fillAd(acc1,'0');
+  await click('مراجعة الصرف');
+  await ack();
+  await click('رجوع');
+  await click('مراجعة الصرف');
+  expect(ackBox().checked,'الموافقة فضلت').toBe(true);
   expect(confirmButton().disabled).toBe(false);
  });
 });

@@ -66,8 +66,9 @@ function Screen({me,initialView,routeRecord,onCreate,onOpen,onBack}:{me:Me;initi
  const [listState,setListState]=useState(initialExpenseList),[pendingList,setPendingList]=useState(false),[voidReason,setVoidReason]=useState('');
  // ٨ ديسمبر ٢٠٢٦ — استثناء مقصود عن `8501c1f8`: النسخة الأصلية ما كانتش بتصفّر التأكيد خالص، فالبوابة بتفضل
  // مقفولة بعد أول استخدام (أو بتفضل مفتوحة على هدف تاني). بنصفّره لما **الهدف** يتغيّر — المبلغ، أو اليوم،
- // أو نوع السجل — مش عند كل render: التصفير على كل render بيعلّم الموظف يكبس كل مرة، والتصفير على كل حاجة بيكسر التدفق العادي.
- const zeroTarget=review?.kind==='ad'?`${review.spend.kind}|${review.spend.amount}|${review.spend.day}`:null;
+ // أو نوع السجل، أو الحساب الإعلاني (الحساب جزء من هوية السجل: تأكيد على حساب مش تأكيد على حساب تاني) —
+ // مش عند كل render: التصفير على كل render بيعلّم الموظف يكبس كل مرة، والتصفير على كل حاجة بيكسر التدفق العادي.
+ const zeroTarget=review?.kind==='ad'?`${review.spend.account_id}|${review.spend.kind}|${review.spend.amount}|${review.spend.day}`:null;
  const zeroTargetRef=useRef<string|null>(null);
  useEffect(()=>{
   if(zeroTarget===null)return; // مفيش هدف معروض (رجع للفورم) — التأكيد بيفضل، ومش بنصفّره على كل render

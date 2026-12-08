@@ -89,7 +89,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
         {step === 'password' && (
           <>
             <TextField label="اسم المستخدم" autoComplete="username" value={username} onChange={setUsername} required dir="ltr" />
-            <PasswordField layout="inline" label="كلمة السر" id="login-password" autoComplete="current-password" value={password} onChange={setPassword} required />
+            <PasswordField layout="inline" label="كلمة السر" id="login-password" autoComplete="current-password" value={password} onChange={setPassword} required dir="ltr" />
           </>
         )}
         {step === 'enroll' && (
@@ -116,7 +116,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
             <p className="note">{forgotSent ? (forgotSendIssue ? 'سجلنا طلبك، بس إرسال الإيميل فيه مشكلة عندنا دلوقتي. لو الكود ماوصلكش، كلم الإدارة.' : 'سجلنا طلبك. كود الاستعادة صالح 30 دقيقة من وقت إرساله. لو ماوصلكش على إيميلك خلال دقايق، جرّب تاني أو كلم الإدارة.') : 'كود الاستعادة بيتبعت على إيميلك وصالح 30 دقيقة. لو اللينك جابك هنا، اسم المستخدم والكود متعبّيين لوحدهم.'}</p>
             <TextField label="اسم المستخدم" autoComplete="username" value={username} onChange={setUsername} required dir="ltr" />
             <TextField label="كود الاستعادة" autoComplete="off" value={resetCode} onChange={(v) => setResetCode(v.trim().toUpperCase())} required dir="ltr" />
-            <PasswordField layout="inline" label="كلمة السر الجديدة (10 حروف على الأقل)" id="login-new-password" autoComplete="new-password" minLength={10} value={newPassword} onChange={setNewPassword} required />
+            <PasswordField layout="inline" label="كلمة السر الجديدة (10 حروف على الأقل)" id="login-new-password" autoComplete="new-password" minLength={10} value={newPassword} onChange={setNewPassword} required dir="ltr" />
             <TextField label="كود التحقق بخطوتين (لو مفعّل على حسابك)" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} dir="ltr" />
           </>
         )}

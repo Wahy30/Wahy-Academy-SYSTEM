@@ -10,7 +10,7 @@ const tokens = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8
 
 it('tokens.css is the single source of the Sanctuary Precision palette', () => {
   for (const [k, v] of [
-    ['c-primary', '#0f5c4b'], ['c-primary-dark', '#004335'], ['c-nav', '#0d2f28'],
+    ['c-primary', '#0f5c4b'], ['c-primary-dark', '#004335'], ['c-nav', '#1f4038'],
     ['c-canvas', '#f8f9ff'], ['c-surface', '#ffffff'], ['c-tray', '#eff4ff'],
     ['c-border', '#e5eeff'], ['c-text-strong', '#0b1c30'], ['c-muted', '#6f7975'],
     ['c-gold', '#7d5700'], ['c-gold-container', '#fcc666'], ['c-gold-on-container', '#755100'],

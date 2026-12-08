@@ -18,7 +18,7 @@ export const TOKENS = {
   primaryHover: '#0b4639', // --c-primary-hover
   primaryActive: '#08362c', // --c-primary-active
   onPrimary: '#ffffff', // --c-on-primary
-  nav: '#0d2f28', // --c-nav
+  nav: '#1f4038', // --c-nav
   gold: '#7d5700', // --c-gold
   goldContainer: '#fcc666', // --c-gold-container
   goldOnContainer: '#755100', // --c-gold-on-container

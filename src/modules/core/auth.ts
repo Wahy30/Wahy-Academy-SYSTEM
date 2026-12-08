@@ -34,7 +34,7 @@ export const MFA_STAGING_EXEMPT_USERNAMES: readonly string[] = [
 ];
 // 7 ديسمبر 2026 (طلب أحمد): اتضاف muse_owner — أكونت مالك لميوس على الستيدج بس، عشان يدخل من غير authenticator.
 // نفس القيد بالحرف: الاستثناء شغال لما APP_ENV === 'staging' فقط، والاتنين لازم يتشالوا قبل أي نشر للإنتاج.
-const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined) =>
+export const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined) =>
   appEnv === 'staging' && !!username && MFA_STAGING_EXEMPT_USERNAMES.includes(username);
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 /** جلسة نص الطريق (مستني كود 2FA أو تفعيله). */
@@ -365,7 +365,11 @@ export function revokeAllSessions(tx: Pick<Tx, 'run'>, userId: string, now: Date
   );
 }
 
-const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined) =>
+/**
+ * هل الحساب ده لازم يعدّي تحقق بخطوتين؟ التصدير مقصود: الحارس السلوكي (`mfa-exempt.test.ts`) بيتحقق إن
+ * كل اسم في قائمة استثناء الستيدج بيتطلب عليه 2FA على البرودكشن — قبل وبعد أي إعادة كتابة للشرط.
+ */
+export const needsMfa = (u: Pick<UserRow, 'role' | 'totp_secret_enc' | 'username'>, appEnv: string | undefined) =>
   !mfaStagingExempt(u.username, appEnv) && (MFA_REQUIRED_ROLES.includes(u.role) || u.totp_secret_enc !== null);
 
 export type LoginResult = { token: string; ttl: number; stage: SessionStage };

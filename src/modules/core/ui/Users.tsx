@@ -21,6 +21,7 @@ interface User {
   active: boolean;
   totp_enabled: boolean;
   mfa_required: boolean;
+  mfa_exempt?: boolean;
   last_login_at: string | null;
   updated_at: string;
 }
@@ -208,7 +209,7 @@ export function Users({ meId }: { meId: string }) {
                   </>
                 )}
               </>},
-        {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
+        {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_exempt ? 'معفى على الستيدج' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>},
         {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
                 <RowMenu open={rowMenu.open === u.id} onOpenChange={(next) => (next ? rowMenu.openPanel(u.id) : rowMenu.closePanel())} label={`إجراءات ${userLabel(u)}`} rowKey={u.id}>

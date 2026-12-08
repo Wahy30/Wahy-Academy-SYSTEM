@@ -10,7 +10,7 @@ import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
-import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, recordFailure, RESET_REQUEST_RATE_LIMIT, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
+import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, mfaStagingExempt, recordFailure, RESET_REQUEST_RATE_LIMIT, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
 import { GmailError } from '../../integrations/gmail';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { gmailSender, siteOrigin } from '../email/connection';
@@ -28,6 +28,8 @@ export interface UserView {
   active: boolean;
   totp_enabled: boolean;
   mfa_required: boolean;
+  /** معفى من التحقق بخطوتين على الستيدج بس (`MFA_STAGING_EXEMPT_USERNAMES`) — الشاشة لازم تقول الحقيقة. */
+  mfa_exempt?: boolean;
   last_login_at: string | null;
   updated_at: string;
 }
@@ -74,11 +76,12 @@ export async function getUserView(db: D1Database, id: string): Promise<UserView 
   return r ? toView(r) : null;
 }
 
-export async function listUsers(db: D1Database, rawLimit?: string): Promise<UserView[]> {
+export async function listUsers(db: D1Database, rawLimit?: string, appEnv?: string): Promise<UserView[]> {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const limit = parseLimit(rawLimit, 100, 200);
   const { results } = await db.prepare(`SELECT ${VIEW_COLS} FROM users WHERE deleted_at IS NULL ORDER BY active DESC, name LIMIT ?1`).bind(limit).all<ViewRow>();
-  return results.map(toView);
+  // الاستثناء بيتحسب بالسيرفر من نفس الدالة اللي بتفرض القاعدة — مفيش نسخة تانية من الشرط في الواجهة.
+  return results.map(r => ({ ...toView(r), mfa_exempt: mfaStagingExempt(r.username, appEnv) }));
 }
 
 /** العمود القديم بيقبل ست أدوار بس؛ المحاسب بيتسجل فيه 'coordinator' والدور الفعلي في role_key. */

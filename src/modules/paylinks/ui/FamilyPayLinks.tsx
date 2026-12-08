@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 
 type Link = { id: string; invoice_id: string; amount: number; currency: string; status: string; url: string | null; error: string | null; expires_at: string; paid_at: string | null; created_at: string };
 type View = { enabled: boolean; links: Link[]; invoices: { id: string; due_date: string | null; period_start: string | null; balance: number }[] };
@@ -41,6 +41,6 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
           <button type="submit" disabled={busy || why.trim().length < 3}>اقفل الرابط</button> <button type="button" className="billing-secondary" onClick={() => setClosing(null)}>رجوع</button>
         </form>}</>}
     </li>)}</ul>}
-    {notice && <p role="status" className="billing-notice">{notice}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: 'status', content: notice }]} />}
   </section>;
 }

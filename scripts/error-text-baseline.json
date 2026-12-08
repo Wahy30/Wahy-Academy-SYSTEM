@@ -123,12 +123,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/chatter/ui/Chatter.tsx",
-      "legacy": 0,
-      "alerts": 2,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/conversations/ui/Broadcasts.tsx",
       "legacy": 1,
       "alerts": 0,

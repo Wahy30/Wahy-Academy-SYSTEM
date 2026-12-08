@@ -38,8 +38,16 @@ it('form.css: درجة neutral بتحمل أرقام .billing-notice المقي�
 });
 
 it('الشاشات المتحوّلة مبقتش فيها .billing-notice مكتوب بالإيد', () => {
-  for (const f of ['LedgerReports', 'AgingReport', 'LedgerAudit', 'FxRateSettings', 'FinanceSettings', 'Prices', 'AdSpend', 'PaymentRequests']) {
-    const src = readFileSync(new NodeURL(`../../modules/billing/ui/${f}.tsx`, import.meta.url), 'utf8');
+  // InvoiceList مستثنى بقصد: سياقه شريط إجراءات أفقي (.wahy-odoo-actions)، والكومبوننت بيكسر الصف
+  // (PSNR 24.3 بدل inf). مستني قرار المالك، مش نسيان.
+  const screens = [
+    'modules/billing/ui/LedgerReports.tsx', 'modules/billing/ui/AgingReport.tsx', 'modules/billing/ui/LedgerAudit.tsx',
+    'modules/billing/ui/FxRateSettings.tsx', 'modules/billing/ui/FinanceSettings.tsx', 'modules/billing/ui/Prices.tsx',
+    'modules/billing/ui/AdSpend.tsx', 'modules/billing/ui/PaymentRequests.tsx', 'modules/billing/ui/invoice/InvoicePageScreen.tsx',
+    'modules/chatter/ui/Chatter.tsx', 'modules/paylinks/ui/FamilyPayLinks.tsx',
+  ];
+  for (const f of screens) {
+    const src = readFileSync(new NodeURL(`../../${f}`, import.meta.url), 'utf8');
     expect(src, `${f} لسه فيها .billing-notice`).not.toContain('billing-notice');
   }
 });

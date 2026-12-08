@@ -1,7 +1,7 @@
 // الشاتر الموحد (طلب أحمد 3 ديسمبر 2026، تصميم أودو): عمود واحد فيه سجل التغييرات + الملاحظات،
 // ومعه composer بيتكلم في نفس المسار (/api/chatter/:entityType/:entityId). التعليق العام (message)
 // والملاحظة الداخلية (note) نفس الجدول وفرقهم `kind` زي mail.mt_comment / mail.mt_note في أودو.
-import { TextArea } from '../../../web/form';
+import { FormNotices, TextArea } from '../../../web/form';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
@@ -129,7 +129,7 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
       {flash && <p role="status" className="hint">{flash}</p>}
     </div>}
     {loading ? <p className="hint" role="status">جارٍ تحميل السجل…</p>
-      : error ? <p role="alert" className="billing-notice">{error}</p>
+      : error ? <FormNotices items={[{ key: 'error', tone: 'neutral', role: 'alert', content: error }]} />
         : timeline.length === 0 ? <p className="hint">{emptyHint}</p> : null}
     {rows !== null && timeline.length > 0 && <ol ref={listRef} className="chatter-list" hidden={loading || !!error} style={loading || error ? { display: 'none' } : undefined}
       onScroll={e => { if (visible && !loading && !error) scrollTop.current = e.currentTarget.scrollTop; }}>
@@ -144,6 +144,6 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
               {item.canDelete && item.id && <button type="button" className="link chatter-delete" disabled={busy || olderBusy || loading} onClick={() => void del(item.id!)}>حذف</button>}
             </li>)}</ol>}
     {!loading && !error && next && <button type="button" className="link" disabled={!visible || busy || olderBusy} onClick={() => void loadOlder()}>{olderBusy ? 'جارٍ تحميل الأقدم…' : 'عرض الرسائل الأقدم'}</button>}
-    {!loading && !error && olderError && <p role="alert" className="billing-notice">{olderError}</p>}
+    {!loading && !error && olderError && <FormNotices items={[{ key: 'older-error', tone: 'neutral', role: 'alert', content: olderError }]} />}
   </section>;
 }

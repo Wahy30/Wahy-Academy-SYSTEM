@@ -12,7 +12,8 @@ import { formatBusinessDate } from '../../../web/format';
 import { ActionButton, LOCAL_ACTION } from '../../../web/actions';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { billingGaps, canRecord, payments, type Payment } from './client';
-import { AllocationList, Money, RecordPaymentNote, Unavailable, UnavailableInline } from './parts';
+import { AllocationList, RecordPaymentNote, Unavailable, UnavailableInline } from './parts';
+import { Money } from '../../../shared/ui/Money';
 
 /**
  * تاب «سجل المدفوعات» على الليست الموحّد (قرار 7 ديسمبر 2026).

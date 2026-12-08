@@ -1,7 +1,7 @@
 import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { DataTable, EmptyState } from '../../../web/components';
+import { Money } from '../../../shared/ui/Money';
 import type { RequestTone } from '../../../web/status/StatusPill';
-import { moneyText } from './money';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { TableScroll } from '../../../web/list/TableScroll';
 /** رِلي المنسق 7:36 م: فاتورة مرحّلة مرجعها null = خطأ داتا يتسجّل في السيرفر، ومكان الرقم شرطة طويلة منفردة (مش رقم مخترع). الاستثناء الوحيد المسموح به لقاعدة م216. */
@@ -28,7 +28,6 @@ export function RequestsReviewNote(){return <p className="billing-notice" role="
 export function RecordPaymentNote({where}:{where?:string}){
   return <p className="billing-notice" role="note">{RECORD_PAYMENT_NOTE(where)}</p>;
 }
-export function Money({amount,currency}:{amount:unknown;currency:unknown}){return <bdi className="billing-money" dir="ltr">{moneyText(amount,currency)}</bdi>;}
 /** اسم العملة بالعربي — مصدر واحد لكشف الأسرة وملخص المصروفات، عشان العملة تتسمّى بنفس الاسم في كل شاشة. */
 export const CURRENCY_NAMES:Record<string,string>={USD:'الدولار الأمريكي',EGP:'الجنيه المصري'};
 export const currencyName=(code:string)=>CURRENCY_NAMES[code]??code;
@@ -61,5 +60,3 @@ export function ReturnedVoidNote({ row }: { row: { status: string; was_returned?
   return <span className="billing-note"> · اترجعت لمسودة{row.replacement_reference ? <> ، بديلتها رقم <bdi dir="ltr">{row.replacement_reference}</bdi></> : null}</span>;
 }
 
-// Compatibility exports: the date widget and parser now live in the global UI layer.
-export { DateField, dmy, realDate, toIso } from '../../../web/components';

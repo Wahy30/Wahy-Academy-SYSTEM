@@ -9,7 +9,8 @@ import { formatInstant, formatBusinessDate } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { DUPLICATE_WARNING, isDuplicateMessage, canDecide, canReasons, decide, reasons, requests, type PaymentRequest, type RequestStatus } from './client';
-import { AllocationList, Money, Pager, Result, ResponsiveRows, UnavailableInline, statusLabels, requestTone } from './parts';
+import { AllocationList, Pager, Result, ResponsiveRows, UnavailableInline, statusLabels, requestTone } from './parts';
+import { Money } from '../../../shared/ui/Money';
 import { StatusPill } from '../../../web/status/StatusPill';
 import { RefreshButton } from '../../../web/actions/RefreshButton';
 export function PaymentRequests({me,familyName,onChanged,status,onStatus}:{me:Me;familyName:(id:string,fromRow?:string|null,state?:string|null)=>string;onChanged:()=>void;status:RequestStatus|'';onStatus:(next:RequestStatus|'')=>void}){

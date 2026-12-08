@@ -12,7 +12,8 @@ import { useDirectory } from '../../../web/directory';
 import { cairoDay, formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
 import { REFUND_CREDIT_BLOCK, REVERSAL_CREDIT_BLOCK } from '../credit-block';
-import { Money, Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
+import { Result, Table, UnavailableInline, noInvoiceReference, statusLabels } from './parts';
+import { Money } from '../../../shared/ui/Money';
 import { canRecord, validId, validInvoiceReference, validPaymentReference } from './client';
 import { loadOverdue, overdueSummary } from './overdue-client';
 

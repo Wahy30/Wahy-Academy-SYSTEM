@@ -14,7 +14,8 @@ import { useMutation } from '../../../web/useMutation';
 import { cairoToday } from '../../../shared/time';
 import { CURRENCIES } from '../../../contracts/types';
 import { listTeachers,type Teacher } from '../../teachers/ui/client';
-import { Money,Pager } from './parts';
+import { Pager } from './parts';
+import { Money } from '../../../shared/ui/Money';
 import { ListView } from '../../../web/list/ListView';
 /** ملخص التصنيفات: نفس جدول billing-table بعنوانه (caption)، والصفوف من الليست الموحد. */
 function CategoryTable({label,children}:{label:string;children:ReactNode}){return <table className="billing-table"><caption>{label}</caption>{children}</table>;}

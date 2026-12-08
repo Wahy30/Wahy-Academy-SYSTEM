@@ -144,10 +144,11 @@ async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoi
     review: hidden, // المراجعة على الفاتورة الصادرة بس، مش على المسودة
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(d.origin_invoice_id ?? id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
-  const activity = g.ledger && d.origin_invoice_id ? (await readInvoiceActivity(ctx, d.origin_invoice_id, 30)).events : null;
+  const activityPage = g.ledger && d.origin_invoice_id ? await readInvoiceActivity(ctx, d.origin_invoice_id) : null;
+  const activity = activityPage?.events ?? null;
   return {
     draft: { ...d, status, family_name: human ? fam?.name ?? null : null, family_name_state: human ? fam?.state ?? 'unknown' : 'restricted', lines, returned: status === 'returned', origin_invoice_id: d.origin_invoice_id },
-    actions, managed: false, pending_request: false, payments: null, credit_notes: null, balances: null, notes, activity, chatter: chatterOf(activity, notes),
+    actions, managed: false, pending_request: false, payments: null, credit_notes: null, balances: null, notes, activity, activity_total: activityPage?.total ?? null, activity_next_cursor: activityPage?.next_cursor ?? null, chatter: chatterOf(activity, notes),
   };
 }
 
@@ -222,12 +223,13 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   };
   const notes = g.notes ? (await ctx.db.prepare(INVOICE_NOTES_SQL).bind(id).all<{ id: string; body: string; created_by: string; created_by_name: string | null; created_at: string }>()).results : null;
   // الشاتر: أحداث المستند من audit_log (بفلتر الكيان) + الملاحظات الداخلية، لمن عنده قراءة القيد.
-  const activity = g.ledger ? (await readInvoiceActivity(ctx, id, 30)).events : null;
+  const activityPage = g.ledger ? await readInvoiceActivity(ctx, id) : null;
+  const activity = activityPage?.events ?? null;
   // الشاتر الموحّد: أحداث المستند + الملاحظات في تيار واحد مرتب بالأحدث. المحجوب كليًا لا يُعدّ ولا يظهر،
   // والحد الأقصى 50 عنصر، والملاحظة تظهر بنصها لمن عنده billing.notes بس.
   // QA 5 ديسمبر 2026: تاريخ الفاتورة وتاريخ الترحيل لازم يبانوا في القراءة، مش في التأكيد بس.
   const dates = await ctx.db.prepare("SELECT i.invoice_date,(SELECT j.posting_date FROM journal_entries j WHERE j.source_type='invoice' AND j.source_id=i.id AND j.posting_kind='issue' AND j.status='posted') AS posting_date FROM invoices i WHERE i.id=?1").bind(id).first<{ invoice_date: string | null; posting_date: string | null }>();
-  return { ...doc, invoice: { ...inv, invoice_date: dates?.invoice_date ?? null, posting_date: dates?.posting_date ?? null, document: settleState?.document ?? (status === 'void' ? 'void' : 'issued'), settlement: settleState?.settlement ?? null, credited_amount: settleState?.creditedAmount ?? null, remaining: settleState?.remaining ?? (typeof remaining === 'number' ? remaining : null) }, posting_date: dates?.posting_date ?? null, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, chatter: chatterOf(activity, notes), review };
+  return { ...doc, invoice: { ...inv, invoice_date: dates?.invoice_date ?? null, posting_date: dates?.posting_date ?? null, document: settleState?.document ?? (status === 'void' ? 'void' : 'issued'), settlement: settleState?.settlement ?? null, credited_amount: settleState?.creditedAmount ?? null, remaining: settleState?.remaining ?? (typeof remaining === 'number' ? remaining : null) }, posting_date: dates?.posting_date ?? null, actions, managed, pending_request: pendingRequest, replacement_draft_id: replacement, returned: replacement !== null && status === 'void', payments, credit_notes: creditNotes, balances, notes, activity, activity_total: activityPage?.total ?? null, activity_next_cursor: activityPage?.next_cursor ?? null, chatter: chatterOf(activity, notes), review };
 }
 
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */

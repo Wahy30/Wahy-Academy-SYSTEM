@@ -28,31 +28,44 @@ export async function readLedgerAudit(ctx:Ctx,input:unknown){
   }
   return auditPage(ctx,limit,after,filter,false);
 }
-/** أحداث فاتورة واحدة لشاتر صفحة الفاتورة: صلاحية قراءة القيد المستقلة (billing.readLedger) — المالك أو أدمن مستوفي بوابة الحسابات. */
-export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit=30){
+/** حد صفحة سجل الفاتورة: رقم واحد للصفحة، مش رقم ثابت في الكود بيتقفل عليه الموظف (قرار المالك ٨ ديسمبر ٢٠٢٦). */
+export const INVOICE_ACTIVITY_LIMIT=50;
+/** شروط سجل الفاتورة في مكان واحد: استعلام الصفوف واستعلام العد بيستخدموا **نفس النص بالحرف**
+ *  (قاعدة المالك ٨ ديسمبر ٢٠٢٦: لو الشرطين اختلفوا ولو بحرف، الرقم يبقى كداب). ?1 = الفاتورة، ?2 = معرّفات الدفعات. */
+const INVOICE_ACTIVITY_WHERE=`(
+     (a.entity='invoices' AND a.entity_id=?1 AND a.action NOT IN ('update','merge'))
+     OR (a.entity='payment_allocations' AND json_extract(a.after_json,'$.invoice_id')=?1)
+     OR (a.entity='payments' AND a.entity_id IN (SELECT value FROM json_each(?2)))
+     OR (a.entity='credit_applications' AND json_extract(a.after_json,'$.invoice_id')=?1)
+     OR (a.entity='credit_notes' AND json_extract(a.after_json,'$.invoice_id')=?1 AND a.action<>'update')
+     OR (a.entity='credit_note_history' AND a.action<>'draft' AND a.entity_id IN (SELECT h.id FROM credit_note_history h JOIN credit_notes n ON n.id=h.note_id WHERE n.invoice_id=?1))
+   )`;
+/** أحداث فاتورة واحدة لشاتر صفحة الفاتورة: صلاحية قراءة القيد المستقلة (billing.readLedger) — المالك أو أدمن مستوفي بوابة الحسابات.
+ *  الصفحة بمؤشر (at,id) بنفس ترتيب السجل: after=<at>|<id>، والرد بيرجّع الإجمالي ومؤشر الصفحة اللي بعدها. */
+export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit:number=INVOICE_ACTIVITY_LIMIT,after:string|null=null){
   const p=ctx.auth.principal;
   // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية مش على اسم الدور — المحاسب عنده billing.readLedger بس كان بياخد 403 على سجل الفاتورة.
   if(p.kind!=='user'||effectiveScope(p,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
-  return invoiceActivityPage(ctx,limit,invoiceId);
+  if(!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('invalid activity limit');
+  let at:string|null=null,id:string|null=null;
+  if(after!==null){if(typeof after!=='string'||after.length>80||!/^[0-9TZ:.\-]+\|[A-Za-z0-9_\-]+$/.test(after))return invalid('invalid activity cursor');[at,id]=after.split('|') as [string,string];}
+  return invoiceActivityPage(ctx,limit,invoiceId,at,id);
 }
 /** سجل الفاتورة الشامل (QA المرحلة 2، 5 ديسمبر): أحداث الفاتورة نفسها + الدفعات وتخصيصاتها وتطبيقات الرصيد والإشعارات الدائن المرتبطة بيها. */
-async function invoiceActivityPage(ctx:Ctx,limit:number,invoiceId:string){
+async function invoiceActivityPage(ctx:Ctx,limit:number,invoiceId:string,at:string|null=null,id:string|null=null){
   // أداء (QA 5 ديسمبر): الاستعلام القديم كان بيعمل json_extract جوه subquery على كل صف. بنجيب معرّفات الدفعات
   // في استعلام صغير على كيان التخصيصات بس، وبعدها استعلام واحد نهائي بمعرّفات جاهزة.
   const payIds=(await ctx.db.prepare("SELECT DISTINCT json_extract(after_json,'$.payment_id') AS pid FROM audit_log WHERE entity='payment_allocations' AND json_extract(after_json,'$.invoice_id')=?1").bind(invoiceId).all<{pid:string|null}>()).results.map(r=>r.pid).filter((v):v is string=>!!v);
+  const payJson=JSON.stringify(payIds);
   const r=await ctx.db.prepare(`SELECT a.id,a.at,a.actor,u.name AS actor_name,a.entity,a.action,s.code AS source_code,l.code AS account_code,i.reference AS invoice_ref,a.before_json,a.after_json,a.reason
    FROM audit_log a LEFT JOIN users u ON a.actor LIKE 'user:%' AND u.id=substr(a.actor,6)
    LEFT JOIN financial_source_types s ON a.entity='financial_source_types' AND s.id=a.entity_id LEFT JOIN ledger_accounts l ON a.entity='ledger_accounts' AND l.id=a.entity_id
    LEFT JOIN invoices i ON a.entity='invoices' AND i.id=a.entity_id
-   WHERE (
-     (a.entity='invoices' AND a.entity_id=?1 AND a.action NOT IN ('update','merge'))
-     OR (a.entity='payment_allocations' AND json_extract(a.after_json,'$.invoice_id')=?1)
-     OR (a.entity='payments' AND a.entity_id IN (SELECT value FROM json_each(?3)))
-     OR (a.entity='credit_applications' AND json_extract(a.after_json,'$.invoice_id')=?1)
-     OR (a.entity='credit_notes' AND json_extract(a.after_json,'$.invoice_id')=?1 AND a.action<>'update')
-     OR (a.entity='credit_note_history' AND a.action<>'draft' AND a.entity_id IN (SELECT h.id FROM credit_note_history h JOIN credit_notes n ON n.id=h.note_id WHERE n.invoice_id=?1))
-   ) ORDER BY a.at DESC,a.id DESC LIMIT ?2`).bind(invoiceId,limit,JSON.stringify(payIds)).all<Row>();
-  return {events:r.results.map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:safeValues(parse(x.before_json)),after:safeValues(parse(x.after_json)),reason:x.reason})),next_cursor:null};
+   WHERE ${INVOICE_ACTIVITY_WHERE} AND (?3 IS NULL OR a.at<?3 OR (a.at=?3 AND a.id<?4))
+   ORDER BY a.at DESC,a.id DESC LIMIT ?5`).bind(invoiceId,payJson,at,id,limit+1).all<Row>();
+  const total=(await ctx.db.prepare(`SELECT COUNT(*) AS n FROM audit_log a WHERE ${INVOICE_ACTIVITY_WHERE}`).bind(invoiceId,payJson).first<{n:number}>())?.n??0;
+  const shown=r.results.slice(0,limit);
+  return {events:shown.map(x=>({id:x.id,at:x.at,actor:x.actor,actor_name:x.actor_name,entity:x.entity,action:x.action,source_code:x.source_code,account_code:x.account_code,reference:x.invoice_ref,before:safeValues(parse(x.before_json)),after:safeValues(parse(x.after_json)),reason:x.reason})),total,next_cursor:r.results.length>limit?shown[shown.length-1]!.at+'|'+shown[shown.length-1]!.id:null};
 }
 interface Filter{entity:string;entityId:string}
 async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,restrict:boolean){

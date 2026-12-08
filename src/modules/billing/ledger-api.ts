@@ -103,7 +103,12 @@ export const updateLedgerAccountRoute: RouteHandler = async (c) => {
 };
 
 // ── M25: owner-only audit view (source switches, month lock/reopen, account catalog). ──
-import { readLedgerAudit } from './ledger-audit';
+import { readInvoiceActivity, readLedgerAudit } from './ledger-audit';
+/** سجل فاتورة واحدة على راوت مستقل (قرار المالك ٨ ديسمبر ٢٠٢٦): نفس شكل الحصص والاشتراكات — «1-50 من N» وأسهم. */
+export const invoiceActivityRoute: RouteHandler = async (c) => {
+  const ctx = await financeReadCtx(c, 'IL'), q = noQuery(c, ['limit', 'after']);
+  return c.json(await readInvoiceActivity(ctx, pathId(c), page(q, 50), one(q, 'after')));
+};
 export const ledgerAuditRoute: RouteHandler = async (c) => {
   // قراءة: المالك والمحاسب (قرار 5 ديسمبر) — الكتابة جوّه الشاشة للمالك بس.
   const ctx = await financeReadCtx(c, 'AC'), q = noQuery(c, ['limit', 'after', 'entity', 'entity_id']);

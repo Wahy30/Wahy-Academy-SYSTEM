@@ -33,6 +33,8 @@ export const def: ModuleDef = {
     // قرار 7 ديسمبر 2026 (فحص المحاسب): تاب «القيود» في صفحة الفاتورة بيظهر للمحاسب (billing.readLedger)،
     // لكن المسار كان على بوابة الكتابة (I = مالك/إدارة) فكان بيرجع 403 رغم إن الشاشة بتفتحله. الإعلان بقى على القراءة.
     { method:'GET', path:'/billing/invoices/:id/ledger', handler:'invoiceLedgerRoute', permission:'billing.readLedger' },
+    // قرار المالك ٨ ديسمبر ٢٠٢٦: سجل الفاتورة على راوت مستقل بمؤشر — «التالي» مايرجّعش الفاتورة كلها عشان ٥٠ سطر سجل.
+    { method:'GET', path:'/billing/invoices/:id/activity', handler:'invoiceActivityRoute', permission:'billing.readLedger' },
     { method:'POST', path:'/billing/payment-reversals', handler:'reversePaymentRoute', permission:'billing.recordPayment' },
     // قرار المنسق 7 ديسمبر 2026: عكس الدفعة كان بيتكتب ومفيش مسار يقراه بالمعرّف (نفس عائلة «مفيش endpoint للكيان الواحد»).
     { method:'GET', path:'/billing/payment-reversals/:id', handler:'paymentReversalRoute', permission:'billing.read' },

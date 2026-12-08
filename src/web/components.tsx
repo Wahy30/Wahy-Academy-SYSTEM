@@ -28,13 +28,18 @@ export function PageHeader({ title, action, children }: { title?: string; action
   const inPanel = usePageDescription(listLayout ? null : children);
   // صفحة الليست: العنوان في المسار والوصف مش بيتعرض، فلو مفيش زرار الهيدر مالوش وجود (من غير فراغ فوق الجدول).
   if (listLayout && !action) return null;
-  return <header className={listLayout ? 'screen-heading screen-heading--list' : 'screen-heading'}><div>{heading && <h2>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
+  return <header className={listLayout ? 'screen-heading screen-heading--list' : 'screen-heading'}><div>{heading && <h2 className={listLayout ? undefined : 'screen-title'}>{heading}</h2>}{!inPanel && !listLayout && children}</div>{action}</header>;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 /** اسم مقروء، والمعرف الكامل صغير وتانوي (مقطوع بنقط في الشاشة، كامل في title والنص). */
 export function NamedId({ name, id }: { name?: string | null; id: string }) { return name ? <><bdi dir="auto">{name}</bdi> <small className="cell-id named-id" dir="ltr" title={id}>{id}</small></> : <span className="cell-id named-id named-id-only" dir="ltr" title={id}>{id}</span>; }
-export function NameText({ children }: { children: ReactNode }) { return <bdi dir="auto">{children === '[REDACTED]' ? 'مخفي بطلب صاحبه' : (children ?? 'بدون اسم')}</bdi>; } // '[REDACTED]' = القيمة المخزنة لأسرة اتمسحت بطلب (Gemini 78)
+export function NameText({ children }: { children: ReactNode }) {
+  const raw = children === '[REDACTED]' ? 'مخفي بطلب صاحبه' : (children ?? 'بدون اسم');
+  // اسم من غير أي حرف أو رقم (رموز بس زي «@@@» أو «---») مش اسم — بيتعامل كـ«بدون اسم».
+  const text = typeof raw === 'string' && !/[A-Za-z0-9\u0600-\u06FF]/.test(raw) ? 'بدون اسم' : raw;
+  return <bdi dir="auto">{text}</bdi>;
+} // '[REDACTED]' = القيمة المخزنة لأسرة اتمسحت بطلب (Gemini 78)
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export function DataTable({children,label,mobileCards=false,embedded=false}:{children:ReactNode;label:string;mobileCards?:boolean;embedded?:boolean}){const className=mobileCards?'screen-table-scroll mobile-cards':'screen-table-scroll';const listLayout=useContext(ListLayoutCtx);const table=<table aria-label={label} data-density={listLayout?'list':undefined}>{children}</table>;return embedded?<div className={className}>{table}</div>:<TableScroll label={label} className={className}>{table}</TableScroll>;}
 export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }

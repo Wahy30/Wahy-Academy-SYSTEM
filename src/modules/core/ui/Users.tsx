@@ -177,7 +177,7 @@ export function Users({ meId }: { meId: string }) {
       )}
       {needsReload && <ActionButton action={{ visible: true, allowed: !patching, reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} label="تحديث البيانات" onClick={() => void reloadAfterConflict()} />}
       <div className="users-table"><ListView label="المستخدمين" rows={filtered} rowKey={u=>u.id} empty={<EmptyState message="مفيش مستخدمين على الفلتر ده. جرّب تغيّر الفلتر."/>} tableRowClassName={u=>u.active?'':'muted'} columns={[
-        {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText><div className="hint" dir="ltr">{u.username}</div><div className="hint">آخر دخول: {fmt(u.last_login_at)}</div></>},
+        {key:'name',label:'الاسم',render:u=><><NameText>{u.name}</NameText> <span className="hint lv-inline-note" dir="ltr">· {u.username}</span></>},
         {key:'email',label:'الإيميل',cellClassName:'cell-wrap',dir:'ltr',render:u=><>{u.email ?? ''}{!u.email && (emailDraft?.id === u.id ? (
                 <span>
                   <input aria-label={`إيميل ${u.name}`} placeholder="الإيميل" dir="ltr" value={emailDraft.value} onChange={(e) => setEmailDraft({ id: u.id, value: e.target.value })} />
@@ -198,14 +198,13 @@ export function Users({ meId }: { meId: string }) {
                 )}
               </>},
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
-        {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><>
-                <StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>{' '}
-                <ActionButton action={{ visible: true, allowed: !(u.id === meId || patching || needsReload), reason: u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.' }} tone={u.active ? 'danger' : 'secondary'} busy={patching} label={u.active ? 'إيقاف' : 'تفعيل'} onClick={() => void patch(u, { active: !u.active })} />
-              </>},
+        {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>},
         {key:'actions',label:'إجراءات',width:'var(--lv-actions-w)',headerClassName:'cell-actions',cellClassName:'cell-actions',render:u=><>
                 <details className="row-menu">
                   <summary aria-label={`إجراءات ${u.name}`}>⋯</summary>
                   <div className="row-menu-panel">
+                    <span className="hint row-menu-note">آخر دخول: {fmt(u.last_login_at)}</span>
+                    <ActionButton action={{ visible: true, allowed: !(u.id === meId || patching || needsReload), reason: u.id === meId ? 'مش ممكن تغيّر حالة حسابك بنفسك.' : 'فيه تحديث شغال، استنى لما يخلص.' }} tone={u.active ? 'danger' : 'secondary'} busy={patching} label={u.active ? 'إيقاف الحساب' : 'تفعيل الحساب'} onClick={() => void patch(u, { active: !u.active })} />
                     <ActionButton action={LOCAL_ACTION} tone="utility" label="كود استعادة" onClick={() => resetPw(u)} />
                     {u.totp_enabled && <ActionButton action={LOCAL_ACTION} tone="utility" label="إلغاء التحقق بخطوتين" onClick={() => reset2fa(u)} />}
                   </div>

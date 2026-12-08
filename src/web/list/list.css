@@ -18,6 +18,17 @@
 .row-menu-panel { position: absolute; z-index: 5; inset-inline-start: 0; top: 40px; display: flex; flex-direction: column; gap: .25rem; min-width: 12rem; padding: .4rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-sm); }
 
 .row-menu-panel button.link { text-align: start; white-space: nowrap; }
+/* كثافة صف القايمة (عيب 8 ديسمبر، users = 66px مقابل billing = 33px): زرار الإجراء جوّه الخلية
+   كان min-height 30px بيرفع كل صف. هنا بياخد مقاس سطر واحد زي روابط billing، والقايمة بتفضل
+   هي المكان اللي فيه الإجراءات الخطرة. */
+.lv-table tbody td .wahy-action { min-height: 0; padding-block: .1rem; }
+/* قايمة الصف بقت سطر واحد: 22px + 1px بوردر + 8px حشو الخلية + 2px = 33px زي billing. */
+.lv-table tbody td .row-menu { display: block; line-height: 0; padding: 0; }
+.lv-table tbody td .row-menu summary { min-height: 22px; height: 22px; line-height: 22px; padding: 0 .5rem; }
+/* ملاحظة صغيرة جنب الاسم في نفس السطر (اسم المستخدم) — الصف يفضل سطر واحد. */
+.lv-inline-note { font-size: .78rem; margin-inline-start: .35rem; }
+/* سطر معلومات جوّه قايمة الصف (آخر دخول) — مش إجراء، مقاسه مقاس التلميح. */
+.row-menu-note { display: block; padding: .15rem .5rem; font-size: .78rem; }
 
 /* عمود «#» العام اتشال من styles.css (قرار أحمد 8 ديسمبر 2026)، فمفيش حاجة تتطفي على جداول القايمة. */
 
@@ -76,6 +87,14 @@
   .screen-table-scroll:not(.no-cards) td:last-child { border-bottom: 0; }
   .screen-table-scroll:not(.no-cards) td::before { content: attr(data-label); display: block; direction: rtl; text-align: right; color: var(--muted); font-size: .76rem; font-weight: 600; margin-block-end: .15rem; }
   .screen-table-scroll:not(.no-cards) td button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  /* كارت الموبايل: ٣ سطور كحد أقصى — أول عمودين ظاهرين، والباقي جوه «تفاصيل». */
+  .screen-table-scroll:not(.no-cards) td[data-more] { display: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .25rem .5rem 0; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
+  .lv-more dl { margin: 0; display: grid; gap: .2rem; }
+  .lv-more dt { color: var(--muted); font-size: .74rem; }
+  .lv-more dd { margin: 0; font-weight: 600; }
   /* جوه كارت الموبايل الشيب شكله زرار فورم — المرجع هنا نص، والشيب يفضل على الديسكتوب. */
   .screen-table-scroll:not(.no-cards) td button.ref-link { background: transparent; border: 0; padding: 0; min-height: 0; font-size: .82rem; font-weight: 600; color: var(--ink); max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; }
   /* الخلية الفاضية مش بتترسم: الكومبوننت بيعلّمها data-empty. */
@@ -309,3 +328,6 @@ html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inlin
   html[data-layout="list"] .list-view { overflow: visible; }
   html[data-layout="list"] .list-view .lv-table thead th { top: calc(var(--shell-bar-h, 0px) + var(--cp-h, 0px)); }
 }
+
+/* على الديسكتوب الأعمدة كلها ظاهرة، فخلية «تفاصيل» مش موجودة. */
+@media (min-width: 641px) { .lv-more { display: none; } }

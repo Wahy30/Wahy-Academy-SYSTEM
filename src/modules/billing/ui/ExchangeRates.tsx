@@ -9,6 +9,7 @@ import { canChangePeriodLock, canReadLedgerReports } from './ledger-reports-clie
 import { cairoDay, formatDate } from '../../../web/format';
 import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, LabelSelect, PageHeader, UnavailablePage } from '../../../web/components';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 export interface RateRow { id: string; from_currency: string; to_currency: string; effective_date: string; rate_scaled: number; rate_scale: number; created_by: string; created_at: string }
 const CUR = ['USD', 'EGP'] as const;
@@ -44,7 +45,7 @@ export function ExchangeRates({ me }: { me: Me }) {
     catch (e) { const text = errorText(e); setNotice({ ok: false, text }); if (e instanceof HttpError && e.safeConflictMessage === FX_CONFLICTS[JUMP_CONFLICT]) setAskConfirm(true); } // قفزة فوق 3% بتتعرف برسالة التعارض المخطط لها نفسها، مش بالنص المعروض (مراجعة جزء 18)
     finally { setBusy(false); reload(); }
   }
-  return <section className="billing-screen">
+  return <ScreenContainer className="billing-screen">
     <PageHeader title="أسعار الصرف"><p className="billing-intro">للمرجع بس: الدولار والجنيه بيفضلوا منفصلين ومفيش جمع بينهم. السعر بيتسجل ومش بيتعدل. لو غلط سجّل سعر جديد بنفس التاريخ وهو اللي يتحسب.</p></PageHeader>
     <section className="billing-panel" aria-label="الأسعار">
       <div className="billing-fields"><LabelSelect label="من عملة" value={from} allowEmpty={false} options={CUR.map((c) => ({ key: c, label: c }))} onChange={setFrom} /><label>إلى<input value={to} readOnly dir="ltr" /></label></div>
@@ -62,5 +63,5 @@ export function ExchangeRates({ me }: { me: Me }) {
       {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
       <button type="button" disabled={busy || scaled === null || !dateOk || reference.trim().length < 3} {...reasonAttrs(saveReason, 'fx-save-reason')} onClick={() => void save()}>تسجيل</button>{saveReason && <DisabledReason id="fx-save-reason">{saveReason}</DisabledReason>}
     </section> : <p className="hint">تسجيل الأسعار للمالك بس.</p>}
-  </section>;
+  </ScreenContainer>;
 }

@@ -8,6 +8,7 @@ import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
+import { ScreenContainer } from '../../../web/ViewContainer';
 // مقياس 7 ديسمبر (دفعة التوحيد ٢): نفس الوسم الموحّد ودرجاته الخمس — سليم أخضر · متأخر أصفر ·
 // فشل أحمر · مش معروف محايد (بلا درجة = رمادي الوسم). مفيش كلاس محلي بيلوّن الشارة بعد كده.
 const HEALTH_TONES: Record<HealthStatus, StatusTone | undefined> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: undefined };
@@ -21,7 +22,7 @@ export function SystemHealth({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
   const data=useResource('system-health',s=>loadSystemHealth(me,s));
-  return <section className="reports-screen" dir="rtl"><PageHeader action={<button type="button" onClick={data.reload}>تحديث</button>}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
+  return <ScreenContainer className="reports-screen" dir="rtl"><PageHeader action={<button type="button" onClick={data.reload}>تحديث</button>}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><>
       <p className="reports-period">آخر قراءة: {formatInstant(r.asOf)}</p>
       <ListView label="المهام الدورية" rows={[{label:'كل 5 دقايق',c:r.cron.every5m},{label:'اليومي',c:r.cron.daily}]} rowKey={x=>x.label} tableLayout="plain" columns={[
@@ -37,5 +38,5 @@ function Screen({me}:{me:Me}){
         <article className="reports-metric"><h4>الأرقام اليومية</h4><Status s={r.dailyStats.status}/><p>مؤشرات مش محدثة: <NumberValue value={r.dailyStats.stale}/> من <NumberValue value={r.dailyStats.total}/></p></article>
         <article className="reports-metric"><h4>تنبيهات النظام المفتوحة</h4><Status s={r.alerts.status} label={r.alerts.status==='ok'?'سليم':'محتاج متابعة'}/><p data-alerts>{r.alerts.status==='ok'?'سليم':'يحتاج انتباه'} · مستحق النهارده: <NumberValue value={r.alerts.dueToday}/> · متأخر: <NumberValue value={r.alerts.overdue}/> · مخطط: <NumberValue value={r.alerts.planned}/></p></article>
       </div></>}</ReportResult>
-  </section>;
+  </ScreenContainer>;
 }

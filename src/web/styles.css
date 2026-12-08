@@ -298,6 +298,10 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 /* قرار 7 ديسمبر (فحص بصري 1440): الشاشة اللي جواها سجل مفتوح بتاخد العرض كله.
    الحد الأقصى 86rem + التوسيط هما اللي كانوا بيسيبوا 25px رمادي على كل جنب في سجل المصروف. */
 :is(.billing-screen, .invoice-screen, .reports-screen):has(.wahy-form-view[data-record]) { max-width: none; margin-inline: 0; }
+/* عيب 8 ديسمبر: شاشة استحقاقات المدرسين (payrollRead) كانت واقفة عند 1376px (86rem) متوسطة،
+   والباقي فراغ: 232.5px على كل جنب عند ١٩٢٠. نفس قرار 7 ديسمبر اللي شال السقف من سجل المصروف،
+   بس على شاشة القراءة لوحدها — فورم المرتب بيفضل بسقفه عشان يفضل مقروء. الكلاس بييجي من mode. */
+.payroll-screen.payroll-read { max-width: none; margin-inline: 0; }
 .billing-screen .screen-heading h2, .billing-form .screen-heading h2, .reports-screen .screen-heading h2, .followup-screen .screen-heading h2, .decision-screen .screen-heading h2 { font-size: 1.55rem; color: var(--ink); }
 .config-panel, .billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
 .config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }
@@ -598,6 +602,10 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: 60; max-height: 70vh; overflow-y: auto; }
 /* QA: اسم القسم/الصفحة كان بيتكرر مرتين (مسار شريط التحكم + عنوان الصفحة) — العنوان بقى مخفي بصريًا وبيفضل لقارئ الشاشة */
 .screen-heading > div > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+/* عيب 8 ديسمبر: العنوان كان مخفي دايمًا بـclip-path لأن الشل بيطبع اسم المسار في شريط التحكم.
+   الشاشات اللي مالهاش شريط تحكم (زي إصدار فاتورة) كانت بتفضل من غير أي عنوان ظاهر —
+   header.screen-heading كان 1px وx بره الشاشة. دلوقتي PageHeader بيرسم عنوانه لما الشاشة مش في وضع الليست. */
+.screen-heading > div > h2.screen-title { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip-path: none; white-space: normal; border: 0; font-size: 1.35rem; }
 .billing-drafts-pager { display: inline-flex; align-items: center; gap: .35rem; margin-inline-start: .5rem; font-size: .8rem; font-weight: 600; }
 .stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: 90; display: flex; align-items: center; gap: .5rem; background: var(--c-critical-text); color: var(--c-on-primary); padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-text-strong) 20%, transparent)); }
 .stale-banner button { background: var(--c-on-primary); color: var(--c-critical-text); border: 0; border-radius: 8px; padding: .3rem .7rem; font-weight: 700; }

@@ -32,6 +32,8 @@ export type ListViewProps<T> = {
   /** عمود «#» بأرقام الصفوف (طلب أحمد 5 ديسمبر) — بيتثبت مع الهيدر وقت السكرول الأفقي. */
   /** رقم أول صف في الصفحة (offset) عشان الترقيم يكمّل عبر الصفحات. */
   rowOffset?: number;
+  /** الأعمدة اللي تفضل ظاهرة في كارت الموبايل. الافتراضي أول عمودين — والباقي جوه «تفاصيل». */
+  primaryColumns?: string[];
   /** Reuse DataTable's existing DOM: responsive = mobileCards, plain = original default. */
   tableLayout?: 'compact' | 'responsive' | 'plain';
   /** Preserve domain row emphasis without moving domain predicates into the shared table. */
@@ -67,13 +69,16 @@ function openOnKey(event: KeyboardEvent<HTMLElement>, open: () => void) {
   event.preventDefault(); open();
 }
 
-export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
+export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, selectable, selected = [], onSelect, sort, onSort, view = 'list', kanban, groupBy, empty, loading, primaryColumns, rowOffset = 0, tableLayout = 'compact', tableRowClassName, tableRowLabel, footer, rowDetail, tableAdapter: TableAdapter = DataTable }: ListViewProps<T>) {
   const toggle = (id: string) => onSelect?.(selected.includes(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const selectedSet = new Set(selected), pageIds = rows.map(rowKey), pageIdSet = new Set(pageIds);
   const allSelected = rows.length > 0 && pageIds.every(id => selectedSet.has(id));
   const someSelected = pageIds.some(id => selectedSet.has(id));
   const selectPage = () => onSelect?.(allSelected ? selected.filter(id => !pageIdSet.has(id)) : [...new Set([...selected, ...pageIds])]);
   const responsive = tableLayout === 'responsive';
+  // كارت الموبايل: أول عمودين (أو اللي الشاشة تختاره) ظاهرين، والباقي جوه «تفاصيل».
+  const primaryKeys = primaryColumns ?? columns.slice(0, 2).map(c => c.key);
+  const moreColumns = columns.filter(c => !primaryKeys.includes(c.key));
   const nextSort = (key: string): SortState => ({ key, dir: sort?.key === key && sort.dir === 'asc' ? 'desc' : 'asc' });
   // التحميل قبل الفراغ: الشاشات اللي بترسم الليست قبل وصول البيانات كانت بتقول «مفيش بيانات» وهي بتجيب.
   if (loading && !rows.length) return <div className="list-view" data-view={view}><LoadingState/></div>;
@@ -125,9 +130,14 @@ export function ListView<T>({ label, rows, rowKey, columns, onOpen, onRowClick, 
           const row = item.r, id = rowKey(row), extraClass = tableRowClassName?.(row), detail=rowDetail?.(row);
           return <Fragment key={id}><tr aria-label={tableRowLabel?.(row)} className={[selected.includes(id) ? 'lv-selected' : '', onRowClick ? 'lv-clickable' : '', extraClass ?? ''].join(' ').trim() || (extraClass === '' ? '' : undefined)} tabIndex={onRowClick ? 0 : undefined} onClick={onRowClick ? e => { if (isSurfaceClick(e)) onRowClick(row); } : undefined} onKeyDown={onRowClick ? e => openOnKey(e, () => onRowClick(row)) : undefined}>
             {selectable && <td className="lv-check"><input type="checkbox" aria-label="تحديد الصف" checked={selected.includes(id)} onChange={() => toggle(id)} /></td>}
-            {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
+            {columns.map((c, i) => {const Cell=c.rowHeader?'th':'td';return <Cell {...c.cellData?.(row)} data-more={primaryKeys.includes(c.key)?undefined:''} scope={c.rowHeader?'row':undefined} key={c.key} data-label={c.mobileLabel === null ? undefined : c.mobileLabel ?? (responsive ? c.label : undefined)} dir={c.dir} className={[c.align === 'end' ? 'lv-end' : '', c.grow ? 'lv-grow' : '', c.cellClassName ?? ''].filter(Boolean).join(' ') || undefined}>
               {(() => { const v = i === 0 && onOpen && !onRowClick ? <button type="button" className="link" onClick={() => onOpen(row)}>{c.render(row)}</button> : c.render(row); return v == null || v === false || v === '' ? <span data-empty-cell /> : v; })()}
             </Cell>;})}
+            {moreColumns.length>0 && <td className="lv-more" colSpan={moreColumns.length}>
+              <details><summary>تفاصيل</summary>
+                <dl>{moreColumns.map(c => <div key={c.key}><dt>{c.label}</dt><dd>{c.render(row)}</dd></div>)}</dl>
+              </details>
+            </td>}
           </tr>{detail!=null&&detail!==false&&<tr><td colSpan={columns.length+(selectable?1:0)}>{detail}</td></tr>}</Fragment>;
         })())}
       </tbody>

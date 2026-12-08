@@ -107,7 +107,8 @@ it('checkbox and nested actions never open a row or card; keyboard opens the sur
 it('responsive records keep a single semantic table, matching cell labels and direction', async () => {
   await act(async () => root.render(<ListView label="سجلات" rows={rows} rowKey={r=>r.id} columns={[...columns,{key:'id',label:'المعرف',dir:'ltr',render:r=>r.id}]} tableLayout="responsive"/>));
   expect(host.querySelectorAll('.screen-table-scroll.mobile-cards table')).toHaveLength(1);
-  expect([...host.querySelectorAll('tbody tr:first-child td')].map(td=>td.getAttribute('data-label'))).toEqual(['الأسرة','المبلغ','المعرف']);
+  // خلية «تفاصيل» (lv-more) حاوية مش عمود بيانات، فمش داخلة في مطابقة الأعمدة
+  expect([...host.querySelectorAll('tbody tr:first-child td:not(.lv-more)')].map(td=>td.getAttribute('data-label'))).toEqual(['الأسرة','المبلغ','المعرف']);
   expect(host.querySelector('td[data-label="المعرف"]')?.getAttribute('dir')).toBe('ltr');
 });
 

@@ -19,6 +19,9 @@ it('users: creation fields and each row role selector have explicit Arabic names
     expect(host.querySelectorAll('form input,form select')).toHaveLength(5);
     expectArabicControlNames(host,5);
     expect(Array.from(host.querySelectorAll('form input,form select'),el=>el.getAttribute('aria-label'))).toEqual(['الاسم','اسم المستخدم','الإيميل','دور المستخدم الجديد','كلمة سر مؤقتة']);
+    // 65 بيرندر نفس الخلية تاني جوه <details> «تفاصيل» (النسخة دي مخفية بالـCSS على الديسكتوب). jsdom مابيطبقش CSS،
+    // فبيفضل فيه محرّرين مفتوحين و«autoFocus»/«onBlur» بيتخانقوا. بنشيل نسخة التفاصيل هنا عشان نقيس سلوك الديسكتوب.
+    for(const td of Array.from(host.querySelectorAll('td.lv-more'))) td.replaceChildren();
     const change=Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find(b=>b.textContent==='تغيير')!;
     await act(async()=>change.click());
     expect(Array.from(host.querySelectorAll('tbody select'),el=>el.getAttribute('aria-label'))).toEqual(['دور المستخدم: موظف تجريبي']); // مفيش «تغيير» لصف المالك نفسه

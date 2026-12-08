@@ -49,5 +49,5 @@ export function LessonList({me,data,labels,onOpen,onMore,moreBusy,moreError}:{me
   ];
   if(anyLink) columns.push({key:'link',label:'الرابط',render:l=>l.join_url?<StartLessonButton lesson={l}/>:''});
   const noMore=data.limitReached&&!onMore?`تم الوصول لحد النتائج: ${data.rows.length?'معروض أول '+data.rows.length+' صف بس، و':''}ممكن فيه صفوف تانية مش ظاهرة. ضيّق الفلاتر أو زوّد حد النتائج.`:undefined;
-  return <><ListCountLine shown={data.rows.length} total={data.total} unit="حصة" onMore={data.limitReached?onMore:undefined} moreBusy={moreBusy} moreError={!!moreError} noMoreNote={noMore}/>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
+  return <><ListCountLine shown={data.rows.length} total={data.total} unit="حصة" onMore={data.limitReached?onMore:undefined} moreBusy={moreBusy} moreError={!!moreError} noMoreNote={noMore}/>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الحصص" primaryColumns={['time','lesson','status']} rows={data.rows} rowKey={l=>l.id} columns={columns} tableLayout="responsive"/>}</>;
 }

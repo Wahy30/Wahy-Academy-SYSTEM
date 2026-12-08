@@ -9,6 +9,7 @@ import { METRICS, basisLabel, formatMetric, reasonLabel, smallSample, suppressSa
 import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';
+import { ScreenContainer } from '../../../web/ViewContainer';
 
 const keys = Object.keys(METRICS) as DecisionMetricKey[];
 const currencies = ['USD', 'EGP'] as const;
@@ -76,7 +77,7 @@ export function DecisionMetrics() {
   });
   const trials = data?.attended_trials;
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
-  return <section className="decision-screen" dir="rtl" aria-label="لوحة القرارات">
+  return <ScreenContainer className="decision-screen" dir="rtl" label="لوحة القرارات">
     <PageHeader action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
     <MonthField label="الشهر (بتوقيت القاهرة)" value={month} onChange={setMonth} />
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
@@ -95,5 +96,5 @@ export function DecisionMetrics() {
       {groups.map(({ currency, metrics }) => <CurrencyMetrics key={currency} currency={currency} metrics={metrics} coverage={data.spend_coverage?.[currency]} />)}
       {trials && <section className="card decision-trials" aria-label="الترجمات"><h3>الترجمات</h3><p className="hint">التجارب الحاضرة</p><p className="decision-value">{hasTrials ? <bdi dir="ltr">{new Intl.NumberFormat('en-US').format(trials.value!)}</bdi> : 'مش متاح'}</p>{!hasTrials && <p className="hint">{reasonLabel(trials.reason_code)}</p>}</section>}
     </>}
-  </section>;
+  </ScreenContainer>;
 }

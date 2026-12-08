@@ -51,7 +51,7 @@ export function MetaCapi() {
         {d.test_event_code && <div><dt>وضع الاختبار</dt><dd>الأحداث بتروح لـ Test Events في Events Manager بس (الكود {d.test_event_code}). امسح الكود عشان التشغيل الفعلي.</dd></div>}
         {d.audiences.map(a => <div key={a.key}><dt>{AUD[a.key]}</dt><dd>{RUN[a.status] ?? 'مش معروف'} · {a.families_sent} أسرة · {formatInstant(a.finished_at ?? a.started_at)}{a.error && ` · ${ERR[a.error] ?? 'مشكلة مش معروفة'}`}</dd></div>)}
       </dl>
-      <p className="hint">مفتاح الوصول مش بيظهر تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_token ? 'مفتاح الوصول محفوظ.' : ''}</p>
+      <p className="hint">{d.has_token ? 'مفتاح الوصول محفوظ ومش بيظهر تاني. سيب الخانة فاضية عشان تحتفظ بالقديم.' : 'مفيش مفتاح محفوظ لسه. اكتب مفتاح الوصول من System User عشان تربط.'}</p>
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>مفتاح الوصول (Access token) من System User فيه ads_management<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_token} /></label>
         <label>رقم مجموعة البيانات (Dataset / Pixel)<input inputMode="numeric" pattern="[0-9]{1,32}" required {...field('dataset_id')} /></label>

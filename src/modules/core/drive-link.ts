@@ -28,7 +28,7 @@ const read = (db: D1Database) => db.prepare('SELECT * FROM drive_credentials WHE
 const SAME = 'SELECT 1 FROM drive_credentials WHERE id=?1 AND revision=?2 AND link_job_id IS ?3 AND state_hash IS ?4';
 const same = (r: Row) => [ID, r.revision, r.link_job_id, r.state_hash];
 const invalid = (m = 'invalid google drive link'): never => { throw new ApiError('validation', m); };
-const conflict = (m = 'google drive link changed; reload'): never => { throw new ApiError('conflict', m); };
+const conflict = (m = 'google drive link changed; reload'): never => { throw new ApiError('conflict', m, 'record_changed'); };
 
 type C = Parameters<RouteHandler>[0];
 async function owner(c: C): Promise<string> {

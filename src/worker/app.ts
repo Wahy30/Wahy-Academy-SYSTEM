@@ -4,6 +4,7 @@ import { API_ERROR_STATUS, API_PREFIX, ApiError, type ApiErrorBody, type ApiErro
 import { CSRF_EXEMPT_GUARDS, RUN_AFTER_COMMIT_JOBS, type AppEnv } from '../contracts/module';
 import { runJobBatch } from './jobs';
 import { ERROR_CODE_TEXT, REASON_TEXT, reasonText, serverMessageText } from '../shared/error-text';
+import { countsText } from '../shared/reason-text';
 import { PUBLIC_GUARDED } from '../contracts/permissions';
 import type { ActorRef } from '../contracts/types';
 import type { Runtime } from './registry';
@@ -26,7 +27,12 @@ export interface AppOptions {
   now?: () => Date;
 }
 
-function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>): ApiErrorBody {
+/** سقف طول التفصيل التقني في `details.detail` (رسالة استثناء طويلة ما تتسربش زي ما هي). */
+const DETAIL_MAX = 500;
+/** أنماط تقنية ممنوعة في `details.detail`: SQL وأسماء جداول وأثر استثناءات. */
+const TECHNICAL_DETAIL = /(constraint failed|sqlite|no such table|syntax error|\bselect\b|\binsert\b|\bupdate\b|\bdelete from\b|TypeError|at Object\.|\bundefined\b)/i;
+
+function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?: ApiErrorBody['error']['reason'], field?: string, details?: Record<string, string>, rows?: number[], counts?: ApiErrorBody['error']['counts']): ApiErrorBody {
   // قرار أحمد 4 Dec 2026 + قرار المالك 7 Dec 2026 (الخطوات الخمس، نهائي): الجسم بياخد عربي **دائمًا**،
   // وممنوع رسالة السيرفر الإنجليزية الخام تطلع للمستخدم. الترتيب:
   //   ١. النص المفصّل اللي المسار بعته (فيه اسم الموظف أو اسم المصدر) — عربي ومحدّد، فبيكسب.
@@ -36,10 +42,17 @@ function errorBody(code: ApiErrorBody['error']['code'], message: string, reason?
   //   ٥. مفيش خطوة خامسة: `ERROR_CODE_TEXT` مغطّي كل `ApiErrorCode` بالـtype، فمفيش طريق للإنجليزي.
   // الرسالة الأصلية تفضل للسجلات بس (logRejected).
   const detailed = /[\u0600-\u06FF]/.test(message ?? '');
-  const shown = detailed
+  const base = detailed
     ? message
     : reason !== undefined ? (reasonText(reason) ?? serverMessageText(message) ?? ERROR_CODE_TEXT[code]) : (serverMessageText(message) ?? ERROR_CODE_TEXT[code]);
-  const extra = details === undefined ? {} : { details };
+  // الأعداد المتأثرة بتيجي في `counts` والجملة العربية بتتركّب منها هنا، مش رقم مكتوب بإيد في نص.
+  const countsClause = countsText(counts);
+  const shown = countsClause === '' ? base : `${base} المتأثر بالمنع: ${countsClause}.`;
+  // التفصيل التقني ما يضيعش: لما الرسالة الأصلية إنجليزي ومش هي اللي بتتعرض، بتتحفظ في `details.detail`.
+  // سقف ٥٠٠ حرف، وممنوع أي أثر تقني (SQL/جدول/استثناء) يتسرّب: دي تفاصيل بتتسجل، مش بتتعرض.
+  const keepDetail = !detailed && reason === undefined && message !== '' && message !== base && !TECHNICAL_DETAIL.test(message);
+  const detailsOut = details !== undefined ? details : keepDetail ? { detail: message.slice(0, DETAIL_MAX) } : undefined;
+  const extra = { ...(detailsOut === undefined ? {} : { details: detailsOut }), ...(rows === undefined ? {} : { rows }), ...(counts === undefined ? {} : { counts }) };
   return { error: reason === undefined ? { code, message: shown, ...extra } : { code, message: shown, reason, ...(field === undefined ? {} : { field }), ...extra } };
 }
 
@@ -75,7 +88,7 @@ export function createApp(rt: Runtime, opts: AppOptions = {}) {
   app.onError((err, c) => {
     if (err instanceof ApiError) {
       if (REJECTION_CODES.has(err.code)) logRejected(c.req.raw, err.code, c.get('requestId') ?? ulid());
-      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
+      return c.json(errorBody(err.code, err.message, err.reasonCode, err.field, err.details, err.rows, err.counts), err instanceof BodyTooLarge ? 413 : API_ERROR_STATUS[err.code]);
     }
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // D1 overload (٧ ديسمبر ٢٠٢٦، من live tail على الستيدج): الداتابيز بترفض **كل** استعلام لمدة ~١٠ ثواني بعد

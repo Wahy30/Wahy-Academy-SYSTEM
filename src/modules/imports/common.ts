@@ -12,7 +12,7 @@ export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['p
 export const CLEAR_FIELDS = { ...PERSONAL, import_subscription_rows: ['agreed_amount','currency','start_date','schedule_tz','schedules_json'] } as const;
 const MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
 export const invalid = () => new ApiError('validation', 'invalid import row');
-export const conflict = () => new ApiError('conflict', 'import row or dependency changed');
+export const conflict = () => new ApiError('conflict', 'import row or dependency changed', 'record_changed');
 export function importUser(auth: Authorization | null): string {
   const p = auth?.principal;
   if (auth?.permission !== 'imports.manage' || auth.scope !== 'all' || p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'import administrator session required');

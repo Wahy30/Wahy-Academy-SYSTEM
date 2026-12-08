@@ -37,7 +37,7 @@ export const stageFamily: RouteHandler = async c => {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const name=text(i.parent_name,'parent_name',MAX_NAME_UNITS,true), mail=email(i.email);
   const match=await resolvePhones(s.db,s.tx,phones);
-  if (match.ambiguous) throw new ApiError('conflict','contacts resolve to different or closed families');
+  if (match.ambiguous) throw new ApiError('conflict','contacts resolve to different or closed families', 'duplicate_record');
   const result=stageRow(s,'imports.family',{family_id:match.family?.id??null,parent_name:name,email:mail,next_step:step,next_step_at:stepAt,source_key:source,assignee_id:assigneeId,timezone:tz,
     ...Object.fromEntries(PHONE_COLUMNS.map((p,j)=>[p,phones[j]??null]))});
   await commitStage(s.tx); return c.json(result,202);

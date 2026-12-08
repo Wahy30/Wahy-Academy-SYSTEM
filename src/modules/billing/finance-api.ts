@@ -43,7 +43,7 @@ export const confirmInvoiceDraftRoute: RouteHandler = async (c) => {
   for (let attempt = 0; ; attempt++) {
     const ctx = await financeCtx(c, 'I');
     try { return c.json(await inv.confirmDraft(ctx, id, payload)); }
-    catch (e) { if (!isInvoiceNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'invoice issuance conflicts with existing records'); }
+    catch (e) { if (!isInvoiceNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'invoice issuance conflicts with existing records', 'record_changed'); }
   }
 };
 

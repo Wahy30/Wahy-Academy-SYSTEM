@@ -142,7 +142,7 @@ export async function getHistory(ctx: Ctx, familyId: string) {
 export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const family = await getFamilyScoped(db, auth, familyId);
-  if (family.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (family.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
 
   if (!Object.prototype.hasOwnProperty.call(input, 'expected_last_history_id')) {
     fail('expected_last_history_id required (null if the card has no moves yet; reload the board)');
@@ -173,7 +173,7 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
   const note=normalizedText(input.note,'note',1000,false,false);
 
   const current = await computeStage(db, familyId);
-  if (current.last_history_id !== expected) throw new ApiError('conflict', 'card moved since you loaded the board; reload');
+  if (current.last_history_id !== expected) throw new ApiError('conflict', 'card moved since you loaded the board; reload', 'record_changed');
   if (current.stage_key === toStage) fail('card is already in this stage');
   const firstQualified = toStage === 'qualified' && !(await hasReached(db, familyId, 'qualified'));
 
@@ -205,10 +205,10 @@ export async function moveCard(ctx: Ctx, familyId: string, input: Input) {
   } catch (e) {
     // UNIQUE index or migration 0102 core_stage_history_no_replace: same optimistic-concurrency loss, same 409.
     if (/UNIQUE constraint failed|core_stage_history_immutable/i.test(String((e as Error)?.message ?? e))) {
-      throw new ApiError('conflict', 'card moved since you loaded the board; reload');
+      throw new ApiError('conflict', 'card moved since you loaded the board; reload', 'record_changed');
     }
     // migration 0011: الكارت اتدمج أو اتخفى بين القراية والـ commit.
-    if (/family_closed/.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'card was merged or anonymized; reload');
+    if (/family_closed/.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'card was merged or anonymized; reload', 'record_gone');
     throw e;
   }
   return { family_id: familyId, stage_key: toStage, expected_last_history_id: id, stage_since: at, history_id: id };

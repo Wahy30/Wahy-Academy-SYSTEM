@@ -4,7 +4,8 @@ import { env } from 'cloudflare:test';
 import { beforeEach, expect, it } from 'vitest';
 import { createCard, n, req, resetFamilies } from './support/families-harness';
 beforeEach(resetFamilies);
-const duplicate={status:409,json:{error:{code:'conflict',message:'possible_duplicate'}}};
+// قرار المالك 8 ديسمبر: الرسالة عربية للموظف، والإشارة `possible_duplicate` في `reason` عشان أي واجهة تسأل «متأكد؟».
+const duplicate={status:409,json:{error:{code:'conflict',reason:'possible_duplicate',message:'فيه سجل موجود بنفس البيانات. راجع الاسم أو الرقم قبل ما تحفظ.'}}};
 async function confirmation(entity:'teachers'|'children',id:string) {
   const row=await env.DB.prepare("SELECT actor,json_extract(after_json,'$.confirm_duplicate') AS confirmed FROM audit_log WHERE entity=?1 AND entity_id=?2 AND action='create'").bind(entity,id).first();
   expect(row).toEqual({actor:'user:u_admin',confirmed:1});

@@ -442,13 +442,15 @@ describe('حماية الإتاحة وتعطيل المدرس', () => {
     const slot = slots.find((x: any) => x.weekday === weekdayOf(D1))!;
     const del = await req('DELETE', `/teachers/${t}/availability/${slot.id}`, 'admin', { expected_updated_at: slot.updated_at });
     expect(del.status).toBe(409);
-    expect(del.json.error.message).toMatch(/affected_lessons=2 affected_schedules=1/);
+    // العدد بقى حقل في الجسم، والنص العربي بيتولّد منه — قرار المالك 6 ديسمبر (زي rows).
+    expect(del.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 2, schedules: 1 } });
+    expect(del.json.error.message).toContain('حصتين وموعد');
     const upd = await req('PATCH', `/teachers/${t}/availability/${slot.id}`, 'admin', { start_local: '20:00', expected_updated_at: slot.updated_at });
     expect(upd.status).toBe(409);
     const prof = (await req('GET', `/teachers/${t}`, 'admin')).json.teacher;
     const off = await req('PATCH', `/teachers/${t}`, 'admin', { active: false, expected_updated_at: prof.updated_at });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_lessons=4 affected_subscriptions=1/);
+    expect(off.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { lessons: 4, subscriptions: 1 } });
     expect((await req('PATCH', `/teachers/${t}`, 'admin', { user_id: null, expected_updated_at: prof.updated_at })).status).toBe(409);
     // بعد الإيقاف ← مسموح.
     await req('POST', `/subscriptions/${s.id}/stop`, 'coordinator', { stop_reason_key: 'other', expected_updated_at: s.updated_at });
@@ -462,7 +464,7 @@ describe('حماية الإتاحة وتعطيل المدرس', () => {
     const prof = (await req('GET', `/teachers/${t}`, 'admin')).json.teacher;
     const off = await req('PATCH', `/teachers/${t}`, 'admin', { active: false, expected_updated_at: prof.updated_at });
     expect(off.status).toBe(409);
-    expect(off.json.error.message).toMatch(/affected_trials=1/);
+    expect(off.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { trials: 1 } });
   });
 });
 

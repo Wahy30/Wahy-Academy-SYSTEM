@@ -17,7 +17,8 @@ export async function assignmentCounts(db: D1Database, teacherId: string, now: D
 export async function assertNoAssignments(db: D1Database, tx: Pick<HandlerTx, 'assert'>, teacherId: string, now: Date, hint: string) {
   const c = await assignmentCounts(db, teacherId, now);
   if (c.trials || c.lessons || c.subscriptions) {
-    throw new ApiError('conflict', `affected_trials=${c.trials} affected_lessons=${c.lessons} affected_subscriptions=${c.subscriptions}: ${hint}`);
+    // الأعداد في حقل `counts` مش في النص: الجملة العربية بتتركّب منها في reason-text، والرسالة الإنجليزية للسجلات بس.
+    throw new ApiError('conflict', `affected_trials=${c.trials} affected_lessons=${c.lessons} affected_subscriptions=${c.subscriptions}: ${hint}`, 'teacher_unavailable', undefined, undefined, undefined, { trials: c.trials, lessons: c.lessons, subscriptions: c.subscriptions });
   }
   const nowIso = now.toISOString();
   tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [teacherId, nowIso, '']);

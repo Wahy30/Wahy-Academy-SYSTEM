@@ -78,7 +78,7 @@ export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
-  if(ctx.tx.pending!==0)throw new ApiError('conflict','invoice issuance requires a fresh transaction');
+  if(ctx.tx.pending!==0)throw new ApiError('conflict','invoice issuance requires a fresh transaction', 'record_changed');
   const actor=ctx.tx.actor,actorArgs=[p.userId,p.role];
   if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first())throw new ApiError('forbidden','invoice issuer unavailable');
   const v=normalize(input,cairoToday(ctx.now)),family=v.family_id;

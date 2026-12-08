@@ -48,7 +48,7 @@ export function RespondioConnection() {
         <div><dt>آخر طلب اترفض (توقيع غلط)</dt><dd>{d.last_webhook_rejected_at ? formatInstant(d.last_webhook_rejected_at) : 'مفيش'}</dd></div>
         <div><dt>رابط الإشعارات التلقائية</dt><dd><bdi dir="ltr">{origin + d.webhook_path}</bdi></dd></div>
       </dl>
-      <p className="hint">مفتاح الوصول ومفتاح التوقيع مبيظهروش تاني بعد الحفظ. سيب الخانة فاضية عشان تحتفظ بالقديم. {d.has_api_token ? 'مفتاح الوصول محفوظ.' : ''} {d.has_webhook_key ? 'مفتاح التوقيع محفوظ.' : 'من غير مفتاح التوقيع كل الرسايل الداخلة بتترفض.'}</p>
+      <p className="hint">{d.has_api_token ? 'مفتاح الوصول محفوظ ومبيظهرش تاني. سيب الخانة فاضية عشان تحتفظ بالقديم.' : 'مفيش مفتاح وصول محفوظ لسه. الصق توكن respond.io عشان تربط.'} {d.has_webhook_key ? 'مفتاح التوقيع محفوظ.' : 'من غير مفتاح التوقيع كل الرسايل الداخلة بتترفض.'}</p>
       <form noValidate className="meta-connection-form" onSubmit={save} autoComplete="off">
         <label>مفتاح الوصول من respond.io<input ref={token} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} required={!d.has_api_token} /></label>
         <label>مفتاح توقيع الإشعارات التلقائية<input ref={hook} dir="ltr" type="password" autoComplete="new-password" minLength={8} maxLength={4096} disabled={busy || !d.key_available} /></label>

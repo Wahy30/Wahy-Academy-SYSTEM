@@ -238,7 +238,7 @@ export class TxImpl implements Tx {
     if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const now = this.nowIso();
-    if (row.locked_until !== null && row.locked_until > now) throw new ApiError('conflict', 'locked by a running worker');
+    if (row.locked_until !== null && row.locked_until > now) throw new ApiError('conflict', 'locked by a running worker', 'worker_locked');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     if (row.failure_kind === 'invalid_payload' || row.valid_payload !== 1) throw new ApiError('conflict', 'بيانات الحدث غير صالحة لإعادة التشغيل');
     this.assert(staff, [userId]);
@@ -285,7 +285,7 @@ export class TxImpl implements Tx {
     try {
       await this.o.db.batch([...this.guards, ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
+      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE, 'record_changed'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
       throw e;

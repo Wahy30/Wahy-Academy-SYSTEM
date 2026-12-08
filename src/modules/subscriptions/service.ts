@@ -69,10 +69,10 @@ export async function commit(tx: Tx, ctx?: Pick<Ctx, 'deferCommit'>): Promise<vo
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload');
+    if (/family_closed|family_anonymized/.test(msg)) throw new ApiError('conflict', 'family was merged or anonymized; reload', 'record_gone');
     if (/UNIQUE constraint failed: subscriptions\.replaces_subscription_id/i.test(msg)) throw new ApiError('conflict', 'this subscription was already changed', 'duplicate_record');
-    if (/UNIQUE constraint failed: lessons\./i.test(msg)) throw new ApiError('conflict', 'lessons changed at the same time; retry');
-    if (/UNIQUE constraint failed: lesson_conflicts\./i.test(msg)) throw new ApiError('conflict', 'conflicts changed at the same time; retry');
+    if (/UNIQUE constraint failed: lessons\./i.test(msg)) throw new ApiError('conflict', 'lessons changed at the same time; retry', 'record_changed');
+    if (/UNIQUE constraint failed: lesson_conflicts\./i.test(msg)) throw new ApiError('conflict', 'conflicts changed at the same time; retry', 'record_changed');
     throw e;
   }
 }
@@ -353,7 +353,7 @@ export async function create(ctx: Ctx, input: Input) {
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
   if (!child) throw new ApiError('not_found', 'child not found');
   const familyId = await canonicalFamilyId(db, child.family_id);
-  if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+  if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   const family = await getFamily(db, familyId);
   if (!family) throw new ApiError('not_found', 'family not found');
   const pkg = await getPackage(db, id(input.package_id, 'package_id'));
@@ -455,7 +455,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   if (returningReleased && !old.pause_released_on) throw new ApiError('conflict', 'pause reservation is not released', 'invalid_state');
   if (returningReleased && has(input, 'package_id') && input.package_id !== old.package_id) fail('resume preserves the existing package; change it after returning');
   const familyId = await canonicalFamilyId(db, old.family_id);
-  if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+  if (familyId !== old.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   const pkg = has(input, 'package_id') ? await getPackage(db, id(input.package_id, 'package_id')) : await getPackage(db, old.package_id);
   if (!pkg || (pkg.id !== old.package_id && pkg.active !== 1)) throw new ApiError('not_found', 'package not found');
   const teacherId = has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : old.teacher_id;
@@ -552,7 +552,7 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
   const current = await getSubscriptionScoped(db, ctx.auth, subId);
   if (current.status === 'paused' && current.pause_released_on) return change(ctx, subId, input, true);
   const { s, exp, at } = await loadSub(ctx, subId, input, ['paused']);
-  if (!s.pause_id || !s.pause_hold_until || s.pause_hold_until <= cairoToday(now)) throw new ApiError('conflict', 'pause hold is awaiting initialization or release; reload after the scheduled check');
+  if (!s.pause_id || !s.pause_hold_until || s.pause_hold_until <= cairoToday(now)) throw new ApiError('conflict', 'pause hold is awaiting initialization or release; reload after the scheduled check', 'pause_hold_pending');
   if (has(input, 'teacher_id') || has(input, 'schedules') || has(input, 'tz') || has(input, 'package_id')) fail('schedule changes on resume require a released reservation');
   tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
   const pkg = (await getPackage(db, s.package_id))!;
@@ -599,8 +599,8 @@ export async function stop(ctx: Ctx, subId: string, input: Input) {
 async function loadLesson(ctx: Ctx, lessonId: string, input: Input) {
   const l = await getLessonScoped(ctx.db, ctx.auth, lessonId);
   const exp = expected(input.expected_updated_at);
-  if (exp !== l.updated_at) throw new ApiError('conflict', 'lesson changed since you loaded it; reload');
-  if (l.status !== 'scheduled') throw new ApiError('conflict', `not allowed on a "${l.status}" lesson`);
+  if (exp !== l.updated_at) throw new ApiError('conflict', 'lesson changed since you loaded it; reload', 'record_changed');
+  if (l.status !== 'scheduled') throw new ApiError('conflict', `not allowed on a "${l.status}" lesson`, 'lesson_state_blocks');
   ctx.tx.expect('lessons', l.id, exp);
   ctx.tx.assert(LESSON_UNCHANGED_SQL, [l.id, l.status, exp]);
   return { l, exp, at: ctx.now.toISOString() };
@@ -611,11 +611,11 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
   const status = oneOf(input.status, ['held', 'student_absent', 'teacher_absent'] as const, 'status');
   const n = note(input.note);
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
-  if (Date.parse(l.starts_at) > ctx.now.getTime()) throw new ApiError('conflict', 'lesson has not started yet');
+  if (Date.parse(l.starts_at) > ctx.now.getTime()) throw new ApiError('conflict', 'lesson has not started yet', 'lesson_not_started');
   if (isTeacherOwn(ctx.auth)) {
     // المدرس بيسجل حضور حصصه هو بس، والملف نشط ولسه مربوط بحسابه وقت الـ commit.
     const t = await getTeacher(ctx.db, l.teacher_id);
-    if (!t || t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
+    if (!t || t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive', 'teacher_unavailable');
     ctx.tx.assert(OWN_ACTIVE_TEACHER_SQL, [l.teacher_id, me(ctx.auth)]);
   }
   ctx.tx.run(`UPDATE lessons SET status = ?4, note = COALESCE(?5, note), updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [l.id, at, exp, status, n], {
@@ -674,7 +674,7 @@ async function assertInAvailability(ctx: Ctx, teacherId: string, start: Date, en
   const tz = rows[0]?.tz ?? CAIRO_TZ;
   const occ = expandAvailability(rows, addDays(localDate(start, tz), -1), 3, null);
   const hit = occ.find((o) => Date.parse(o.starts_at) <= start.getTime() && Date.parse(o.ends_at) >= end.getTime());
-  if (!hit) throw new ApiError('conflict', "outside the teacher's availability");
+  if (!hit) throw new ApiError('conflict', "outside the teacher's availability", 'teacher_unavailable');
   const byId = new Map(rows.map((s) => [s.id, s]));
   for (const sid of hit.slot_ids) ctx.tx.assert(SLOT_UNCHANGED_SQL, [sid, teacherId, byId.get(sid)!.updated_at]);
 }
@@ -692,7 +692,7 @@ export async function substitute(ctx: Ctx, lessonId: string, input: Input) {
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
   if (teacherId === l.teacher_id) fail('teacher_id is already the lesson teacher');
   const start = new Date(l.starts_at);
-  if (start.getTime() <= ctx.now.getTime()) throw new ApiError('conflict', 'lesson already started');
+  if (start.getTime() <= ctx.now.getTime()) throw new ApiError('conflict', 'lesson already started', 'lesson_started');
   const end = new Date(start.getTime() + l.duration_min * 60_000);
   await assertBookable(ctx, teacherId);
   await assertInAvailability(ctx, teacherId, start, end);
@@ -742,15 +742,15 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
   if (start.getTime() <= ctx.now.getTime()) fail('starts_at must be in the future');
   const sub = (await ctx.db.prepare('SELECT * FROM subscriptions WHERE id = ?1').bind(l.subscription_id).first<SubscriptionRow>())!;
-  if (sub.status === 'stopped') throw new ApiError('conflict', 'subscription is stopped');
+  if (sub.status === 'stopped') throw new ApiError('conflict', 'subscription is stopped', 'invalid_state');
   if (sub.status === 'paused') {
-    if (!sub.pause_hold_until || sub.pause_released_on || sub.pause_hold_until <= cairoToday(ctx.now) || (sub.pause_return_date !== null && sub.pause_return_date >= sub.pause_hold_until)) throw new ApiError('conflict', 'subscription has no scheduled return; resume with a valid reservation first');
+    if (!sub.pause_hold_until || sub.pause_released_on || sub.pause_hold_until <= cairoToday(ctx.now) || (sub.pause_return_date !== null && sub.pause_return_date >= sub.pause_hold_until)) throw new ApiError('conflict', 'subscription has no scheduled return; resume with a valid reservation first', 'resume_needs_reservation');
     assertPauseSnapshot(ctx.tx, sub);
   }
   // اختبار (ج): إيقاف/إيقاف مؤقت في نفس اللحظة ← الاشتراك اتغير ← التأجيل بيترفض كله (والعكس: الإيقاف بيشيل الحصة الجديدة بالـ SQL).
   ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at]);
   const familyId = await canonicalFamilyId(ctx.db, l.family_id);
-  if (familyId !== l.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+  if (familyId !== l.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   ctx.tx.assert(CANONICAL_FAMILY_SQL, [familyId]);
   const teacherId = has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : l.teacher_id;
   const end = new Date(start.getTime() + l.duration_min * 60_000);
@@ -817,17 +817,17 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
   const c = await db.prepare(`SELECT * FROM lesson_conflicts WHERE id = ? AND deleted_at IS NULL AND ${sc.sql}`).bind(conflictId, ...sc.params).first<ConflictRow>();
   if (!c) throw new ApiError('not_found', 'conflict not found');
   const exp = expected(input.expected_updated_at);
-  if (exp !== c.updated_at) throw new ApiError('conflict', 'conflict changed since you loaded it; reload');
-  if (c.status !== 'open') throw new ApiError('conflict', `conflict is already ${c.status}`);
+  if (exp !== c.updated_at) throw new ApiError('conflict', 'conflict changed since you loaded it; reload', 'record_changed');
+  if (c.status !== 'open') throw new ApiError('conflict', `conflict is already ${c.status}`, 'conflict_already_resolved');
   tx.expect('lesson_conflicts', c.id, exp);
   const at = now.toISOString();
   let lessonId: string | null = null;
   if (action !== 'dismiss') {
     const sub = (await db.prepare('SELECT * FROM subscriptions WHERE id = ?1').bind(c.subscription_id).first<SubscriptionRow>())!;
-    if (sub.status !== 'active') throw new ApiError('conflict', `subscription is ${sub.status}`);
+    if (sub.status !== 'active') throw new ApiError('conflict', `subscription is ${sub.status}`, 'invalid_state');
     tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at]);
     const familyId = await canonicalFamilyId(db, c.family_id);
-    if (familyId !== c.family_id) throw new ApiError('conflict', 'family is being merged; retry');
+    if (familyId !== c.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
     tx.assert(CANONICAL_FAMILY_SQL, [familyId]);
     const start = action === 'makeup' ? utcInstant(input.starts_at, 'starts_at') : new Date(c.starts_at);
     if (start.getTime() <= now.getTime()) throw new ApiError(action === 'makeup' ? 'validation' : 'conflict', 'lesson time is in the past');
@@ -883,7 +883,7 @@ export async function createPackage(ctx: Ctx, input: Input) {
   if (typeof lessons !== 'number' || !Number.isInteger(lessons) || lessons < 1 || lessons > 7) fail('lessons_per_week must be 1..7');
   if (input.active !== undefined && typeof input.active !== 'boolean') fail('active must be boolean');
   const key = 'm' + minutes + '_w' + lessons;
-  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists');
+  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists', 'duplicate_record');
   // قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعمل مسودة (active=0) لحد ما يتحط لها سعر، والتفعيل من «تفعيل البيع».
   const id = ulid(), at = ctx.now.toISOString(), active = input.active === true ? 1 : 0;
   ctx.tx.run('INSERT INTO packages(id, key, lesson_minutes, lessons_per_week, active, created_at, created_by, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
@@ -901,7 +901,7 @@ export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
   if (typeof input.active !== 'boolean') fail('active must be boolean');
   const row = await ctx.db.prepare('SELECT id, key, active, updated_at FROM packages WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{ id: string; key: string; active: number; updated_at: string }>();
   if (!row) throw new ApiError('not_found', 'package not found');
-  if (input.expected_updated_at !== row.updated_at) throw new ApiError('conflict', 'package changed; reload');
+  if (input.expected_updated_at !== row.updated_at) throw new ApiError('conflict', 'package changed; reload', 'record_changed');
   const active = input.active ? 1 : 0;
   if (row.active === active) return { id, key: row.key, active: input.active, updated_at: row.updated_at };
   const at = ctx.now.toISOString();

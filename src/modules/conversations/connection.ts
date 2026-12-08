@@ -97,7 +97,7 @@ const invalid = (m: string): never => { throw new ApiError('validation', m); };
 export async function saveConnection(ctx: ConnCtx, env: Env, input: Record<string, unknown>): Promise<ConnectionView> {
   await owner(ctx, true);
   if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields');
-  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)');
+  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readStored(ctx.db);
   const revision = ulid(), at = ctx.now.toISOString();
   const secret = (v: unknown, field: string) => {
@@ -171,7 +171,7 @@ export async function disconnect(ctx: ConnCtx, env: Env): Promise<ConnectionView
 export async function queueTest(ctx: ConnCtx, env: Env): Promise<ConnectionView> {
   await owner(ctx, true);
   const s = await readStored(ctx.db);
-  if (!s?.api_token_ciphertext) throw new ApiError('conflict', 'save the API token first');
+  if (!s?.api_token_ciphertext) throw new ApiError('conflict', 'save the API token first', 'integration_setup_incomplete');
   if (s.test_status === 'testing') return view(env, s);
   guardRevision(ctx.tx, s);
   const job = ctx.tx.enqueueJob(TEST_JOB, { revision: s.revision });

@@ -111,7 +111,7 @@ export async function decidePrioritySuggestion(ctx: Ctx, familyId: string, input
   if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss');
   requireExpectedUpdatedAt(input.expected_updated_at);
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion');
+  if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion', 'suggestion_not_found');
   const at = ctx.now.toISOString();
   const accept = input.decision === 'accept';
   ctx.tx.expect('families', f.id, input.expected_updated_at as string);
@@ -152,7 +152,7 @@ export async function listReferralAsks(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 
 export async function recordReferralAsk(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (!(await askAllowed(ctx.db, f.id, ctx.now))) throw new ApiError('conflict', 'referral ask not allowed now (cooldown, opt-out or closed card)');
+  if (!(await askAllowed(ctx.db, f.id, ctx.now))) throw new ApiError('conflict', 'referral ask not allowed now (cooldown, opt-out or closed card)', 'referral_ask_not_allowed');
   if (Object.keys(input).length) invalid('unexpected fields');
   const id = ulid(), at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : null;
@@ -206,7 +206,7 @@ export async function availableTestimonials(db: D1Database, scope: unknown) {
 export async function recordConsent(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   if (Object.keys(input).some((k) => !['scope', 'includes_child_media', 'consent_given_at', 'method', 'evidence_ref', 'content_ref'].includes(k))) invalid('unexpected fields');
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   if (!(SCOPES as readonly unknown[]).includes(input.scope)) invalid('scope: ads / website / social');
   if (!(METHODS as readonly unknown[]).includes(input.method)) invalid('method: whatsapp / call / form');
   if (input.includes_child_media !== undefined && typeof input.includes_child_media !== 'boolean') invalid('includes_child_media must be true/false');

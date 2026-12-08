@@ -196,10 +196,10 @@ export async function createBroadcast(ctx: Ctx, input: Record<string, unknown>) 
 export async function approveBroadcast(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const b = await getBroadcast(ctx.db, id);
   if (!b) throw new ApiError('not_found', 'broadcast not found');
-  if (b.status !== 'draft') throw new ApiError('conflict', 'broadcast is not a draft');
+  if (b.status !== 'draft') throw new ApiError('conflict', 'broadcast is not a draft', 'broadcast_not_draft');
   requireExpectedUpdatedAt(input.expected_updated_at);
   const stored = await readStored(ctx.db);
-  if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled');
+  if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled', 'sending_disabled');
   const at = ctx.now.toISOString();
   ctx.tx.expect('broadcasts', id, input.expected_updated_at as string);
   const jobId = ctx.tx.enqueueJob(BROADCAST_JOB, { broadcastId: id });
@@ -212,7 +212,7 @@ export async function approveBroadcast(ctx: Ctx, id: string, input: Record<strin
 export async function cancelBroadcast(ctx: Ctx, id: string) {
   const b = await getBroadcast(ctx.db, id);
   if (!b) throw new ApiError('not_found', 'broadcast not found');
-  if (b.status === 'done' || b.status === 'cancelled') throw new ApiError('conflict', 'broadcast already finished');
+  if (b.status === 'done' || b.status === 'cancelled') throw new ApiError('conflict', 'broadcast already finished', 'broadcast_finished');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE broadcasts SET status = 'cancelled', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status IN ('draft', 'approved', 'sending')`, [id, at],
     { entity: 'broadcasts', entityId: id, action: 'cancel', before: { status: b.status } });

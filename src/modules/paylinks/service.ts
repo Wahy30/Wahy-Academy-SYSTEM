@@ -77,7 +77,7 @@ export async function connectionStatus(ctx: Ctx, env: Env) { await owner(ctx); r
 export async function saveConnection(ctx: Ctx, env: Env, input: Record<string, unknown>) {
   await owner(ctx, true);
   if (Object.keys(input).some((k) => !['client_id', 'secret', 'mode', 'enabled'].includes(k))) invalid('unexpected fields');
-  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)');
+  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readConnection(ctx.db);
   const hasNew = input.client_id !== undefined || input.secret !== undefined;
   if (hasNew && (!validClientId(typeof input.client_id === 'string' ? input.client_id.trim() : '') || !validSecret(typeof input.secret === 'string' ? input.secret.trim() : ''))) invalid('PayPal Client ID and Secret are both required');
@@ -209,7 +209,7 @@ export async function createLink(ctx: Ctx, input: Record<string, unknown>) {
   const s = await readConnection(ctx.db);
   if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   const i = await payableInvoice(ctx.db, input.invoice_id as string);
-  if (!i) throw new ApiError('conflict', 'only an open USD invoice with a balance can get a payment link');
+  if (!i) throw new ApiError('conflict', 'only an open USD invoice with a balance can get a payment link', 'paylink_state');
   await scopedFamily(ctx, i.family_id);
   const live = await ctx.db.prepare("SELECT 1 FROM payment_links WHERE invoice_id = ?1 AND status IN ('creating', 'open', 'cancelling')").bind(i.id).first();
   if (live) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');

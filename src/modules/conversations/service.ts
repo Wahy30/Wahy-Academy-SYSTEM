@@ -173,12 +173,12 @@ export async function sendFacts(db: D1Database, familyId: string, p: Pick<Prepar
 
 export async function sendToFamily(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const p = await prepareSend(ctx.db, input);
   const stored = await readStored(ctx.db);
-  if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled');
+  if (!stored?.api_token_ciphertext || !stored.sending_enabled) throw new ApiError('conflict', 'sending_disabled', 'sending_disabled');
   const facts = await sendFacts(ctx.db, f.id, p, ctx.now);
-  if (facts.block) throw new ApiError('conflict', 'send_blocked:' + facts.block);
+  if (facts.block) throw new ApiError('conflict', 'مينفعش نبعت للأسرة دي دلوقتي: ' + SEND_BLOCK_LABELS[facts.block] + '. راجع كارت الأسرة، ولو التواصل مسموح استخدم قالب معتمد.', 'send_blocked');
   ctx.tx.assert(CONTACTABLE_FAMILY_SEND_SQL, [f.id]);
   const id = insertMessage(ctx.tx, {
     familyId: f.id, phone: facts.phone, direction: 'out', body: p.body, templateId: p.templateId, category: p.category, sentVia: 'system', status: 'queued',

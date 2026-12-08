@@ -50,7 +50,8 @@ SELECT level,day,ad_account,campaign_id,currency,SUM(spend) AS spend,SUM(convers
 FROM expanded GROUP BY level,day,ad_account,campaign_id,currency ORDER BY level,day,ad_account,campaign_id,currency LIMIT 501`;
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // D01/D02: exact half-up minor-unit division; no FX. Zero denominator or missing facts stay null.
-function safe(n:number|null){if(n!==null&&(!Number.isSafeInteger(n)||n<0))throw new ApiError('conflict','المبلغ خارج النطاق');return n;}
+// مسار تقارير داخلي: الرسالة التقنية للسجلات، والنص العربي من السبب في reason-text.
+function safe(n:number|null){if(n!==null&&(!Number.isSafeInteger(n)||n<0))throw new ApiError('conflict','report amount exceeds safe range','report_data_inconsistent');return n;}
 export function moneyRatio(n:number|null,d:number){safe(n);safe(d);return n===null||d===0?null:Number((2n*BigInt(n)+BigInt(d))/(2n*BigInt(d)));}
 export function resolvedRates(attended:number,no_show:number){
  safe(attended);safe(no_show);const resolved_attempts=attended+no_show;safe(resolved_attempts);
@@ -64,7 +65,7 @@ export async function readActivity(db:D1Database,from:string,to:string,now:Date)
   const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to)]);
   if(result[1]!.results.length)throw new ApiError('conflict','مصدر الصرف مش صالح. اختار مصدر من القائمة.');
   activity=result[0]!.results;
- }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','المبلغ خارج النطاق');throw e;}
+ }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','report amount exceeds safe range','report_data_inconsistent');throw e;}
  if(activity.length>cap)throw tooLarge();
  for(const r of activity)for(const n of [r.spend,r.conversations,r.leads,r.observed_days,r.scheduled_attempts,r.attended,r.no_show,r.cancelled,r.rescheduled,r.booked_unresolved,r.report_submitted,r.offer_sent,r.family_count,r.small_cells])safe(n);
  return activity;

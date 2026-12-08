@@ -50,11 +50,11 @@ async function commit(tx: Tx): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     // migration 0010: كتابة بيانات شخصية على كارت مخفي (سباق مع الإخفاء) ← الـ batch كله اترفض.
-    if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized');
+    if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
-    if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted');
+    if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted', 'record_gone');
     if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
-    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record', 'duplicate_record');
     throw e;
   }
 }
@@ -254,8 +254,8 @@ export async function updateFamily(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'card changed since you loaded it; reload');
-  if (before.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'card changed since you loaded it; reload', 'record_changed');
+  if (before.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
 
   const set: Record<string, unknown> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
@@ -342,7 +342,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   const before = await getFamilyScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
   const optOut = bool(input.opt_out, 'opt_out');
-  if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized');
+  if (before.anonymized_at && !optOut) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   if ((before[flag] === 1) === optOut) return getCard(ctx, id);
   // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
   // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
@@ -442,7 +442,7 @@ export async function backfillOptOutSuppression(ctx: Ctx) {
 export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const [c] = contactsInput([input]);
   c!.is_primary = input.is_primary === true;
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
@@ -504,7 +504,7 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
 
 async function contactOf(ctx: Ctx, familyId: string, contactId: string): Promise<ContactRow> {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const c = await ctx.db
     .prepare('SELECT * FROM family_contacts WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(contactId, familyId)
@@ -580,7 +580,7 @@ export async function addChild(ctx: Ctx, familyId: string, input: Input) {
 
 async function childOf(ctx: Ctx, familyId: string, childId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const c = await ctx.db
     .prepare('SELECT * FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(childId, familyId)
@@ -628,7 +628,7 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
   const exp = expected(input.expected_updated_at);
   const at = now.toISOString();
   const free = () => db.prepare(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL).bind(childId, at).first();
-  if (!await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
+  if (!await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT, 'child_booking_conflict');
   tx.expect('children', childId, exp);
   tx.assert(CHILD_WITHOUT_ACTIVE_BOOKINGS_SQL, [childId, at]);
   tx.run(`UPDATE children SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [childId, at, exp], {
@@ -640,7 +640,7 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
   try {
     await commit(tx);
   } catch (e) {
-    if (e instanceof ApiError && e.code === 'conflict' && !await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT);
+    if (e instanceof ApiError && e.code === 'conflict' && !await free()) throw new ApiError('conflict', CHILD_BOOKING_CONFLICT, 'child_booking_conflict');
     throw e;
   }
   return getCard(ctx, familyId);
@@ -652,7 +652,7 @@ export async function removeChild(ctx: Ctx, familyId: string, childId: string, i
 export async function answerQuestion(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const question_key = oneOf(input.question_key, QUALIFICATION_QUESTION_KEYS, 'question_key', true);
   const answer = text(input.answer, 'answer', 500, true);
   const at = now.toISOString();
@@ -686,7 +686,7 @@ export async function answerQuestion(ctx: Ctx, familyId: string, input: Input) {
 export async function addObjection(ctx: Ctx, familyId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const objection_key = oneOf(input.objection_key, OBJECTION_KEYS, 'objection_key', true);
   const note = text(input.note, 'note', 500);
   const id = ulid();
@@ -722,7 +722,7 @@ export async function createReferral(ctx: Ctx, input: Input) {
   const scope = scopeWhere(auth);
   for (const familyId of [referred, referrer]) tx.assert(`SELECT 1 FROM families WHERE id = ? AND deleted_at IS NULL AND ${scope.sql}`, [familyId, ...scope.params]);
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
-  if (dup) throw new ApiError('conflict', 'this family already has a referrer');
+  if (dup) throw new ApiError('conflict', 'this family already has a referrer', 'duplicate_record');
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
   if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');
   tx.assert(REFERRAL_ACYCLIC_SQL, [referrer, referred]);
@@ -751,7 +751,7 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   const exp = expected(input.expected_updated_at);
   const status = oneOf(input.reward_status, ['approved', 'paid'] as const, 'reward_status', true);
   const allowed = (cur.reward_status === 'open' && status === 'approved') || (cur.reward_status === 'approved' && status === 'paid');
-  if (!allowed) throw new ApiError('conflict', `cannot move reward from ${cur.reward_status} to ${status}`);
+  if (!allowed) throw new ApiError('conflict', `cannot move reward from ${cur.reward_status} to ${status}`, 'reward_status_blocked');
   let value = cur.reward_value;
   let currency = cur.reward_currency;
   if (status === 'approved') {
@@ -845,7 +845,7 @@ export async function mergeFamilies(ctx: Ctx, targetId: string, input: Input) {
   const source = await getFamilyScoped(db, auth, sourceId);
   const tExp = expected(input.expected_updated_at);
   const sExp = expected(input.source_expected_updated_at, 'source_expected_updated_at');
-  if (target.anonymized_at || source.anonymized_at) throw new ApiError('conflict', 'cannot merge an anonymized card');
+  if (target.anonymized_at || source.anonymized_at) throw new ApiError('conflict', 'cannot merge an anonymized card', 'record_gone');
   const at = now.toISOString();
   const T = targetId;
   const S = sourceId;

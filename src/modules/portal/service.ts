@@ -222,7 +222,9 @@ export async function runSendLogin(_job: JobRecord, ctx: HandlerCtx): Promise<Jo
     const f = await db.prepare('SELECT parent_name, email, portal_auth_version, contact_opt_out, language FROM families WHERE id = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(r.family_id).first<{ parent_name: string | null; email: string | null; portal_auth_version: number; contact_opt_out: number | null; language: string | null }>();
     const to = f?.email?.trim().toLowerCase() ?? '';
     const token = await signLink(env, 'portal_login', r.id);
-    if (!f || !EMAIL_RE.test(to) || !token) { mark(r.id, 'failed', 'no_email'); continue; }
+    // قرار المالك 6 ديسمبر: المفتاح الناقص ليه كوده المستقل (إضافة، مش تغيير) — no_email تفضل معناها «مفيش إيميل» بس.
+    if (!token) { mark(r.id, 'failed', 'key_unavailable'); continue; }
+    if (!f || !EMAIL_RE.test(to)) { mark(r.id, 'failed', 'no_email'); continue; }
     if (r.portal_auth_version !== f.portal_auth_version) { mark(r.id, 'expired', null); continue; }
     if (f.contact_opt_out) { mark(r.id, 'failed', 'contact_opt_out'); continue; }
     const owners = await db.prepare('SELECT COUNT(*) AS n FROM families WHERE lower(trim(email)) = ?1 AND merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL').bind(to).first<{ n: number }>();

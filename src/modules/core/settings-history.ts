@@ -10,7 +10,7 @@ type ChangeInput=Pick<ConfigChangeInput,'id'|'key'|'newValue'|'reason'|'now'>;
 interface Stored{id:string;value_json:string;updated_at:string;deleted_at:string|null}
 export async function stageConfigChange(db:D1Database,tx:Tx,input:ChangeInput){
   // One config change per fresh Tx: guards execute before all staged writes.
-  if(tx.pending!==0)throw new ApiError('conflict','config change requires a fresh transaction');
+  if(tx.pending!==0)throw new ApiError('conflict','config change requires a fresh transaction', 'record_changed');
   const definition=CONFIG_REGISTRY.find(d=>d.key===input.key);
   if(!definition||definition.class!==2)throw new ApiError('validation','unknown or non-editable config key');
   const stored=await db.prepare('SELECT id,value_json,updated_at,deleted_at FROM settings WHERE key=?1').bind(definition.key).first<Stored>();

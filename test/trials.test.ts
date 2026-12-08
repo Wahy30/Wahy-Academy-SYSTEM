@@ -242,10 +242,10 @@ describe('حماية الإتاحة: فترة عليها تجربة محجوزة
     const { t, slot } = await setup();
     const up = await req('PATCH', `/teachers/${t}/availability/${slot.id}`, 'coordinator', { start_local: '19:15', expected_updated_at: slot.updated_at });
     expect(up.status).toBe(409);
-    expect(up.json.error.message).toMatch(/affected_trials=1/);
+    expect(up.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { trials: 1 } });
     const del = await req('DELETE', `/teachers/${t}/availability/${slot.id}`, 'coordinator', { expected_updated_at: slot.updated_at });
     expect(del.status).toBe(409);
-    expect(del.json.error.message).toMatch(/affected_trials=1/);
+    expect(del.json.error).toMatchObject({ reason: 'teacher_unavailable', counts: { trials: 1 } });
     const ok = await req('PATCH', `/teachers/${t}/availability/${slot.id}`, 'coordinator', { end_local: '21:00', expected_updated_at: slot.updated_at });
     expect(ok.status).toBe(200);
   });

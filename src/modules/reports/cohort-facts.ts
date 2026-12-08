@@ -12,9 +12,10 @@ export interface CohortFact{month:string;currency:Currency;families:number;net_c
 type RevenueRow={family_root_id:string|null;currency:Currency;amount:string|null;missing:number};
 const key=(id:string,currency:Currency)=>JSON.stringify([id,currency]);
 const monthIndex=(month:string)=>Number(month.slice(0,4))*12+Number(month.slice(5,7))-1;
-const conflict=(message:string):never=>{throw new ApiError('conflict',message);};
+// مسار تقارير داخلي: الرسالة التقنية للسجلات، والنص العربي بييجي من السبب في reason-text.
+const conflict=(message:string):never=>{throw new ApiError('conflict',message,'report_data_inconsistent');};
 function safe(n:bigint):number{
-  if(n>BigInt(Number.MAX_SAFE_INTEGER)||n<-BigInt(Number.MAX_SAFE_INTEGER))return conflict('المبلغ خارج النطاق');
+  if(n>BigInt(Number.MAX_SAFE_INTEGER)||n<-BigInt(Number.MAX_SAFE_INTEGER))return conflict('report amount exceeds safe range');
   return Number(n);
 }
 // Reuse the posted-line reader and its original-journal lineage; invoice issuance, credit notes and

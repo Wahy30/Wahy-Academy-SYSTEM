@@ -7,7 +7,7 @@ import { ASSERT_PLAN, listRows, lookup, type Lookup } from './queries';
 import { conflict, FIELDS, invalid, MAX_CSV_ROWS, MAX_PAGE_SIZE, MAX_RANGE_DAYS, type InputRow, type Spend } from './validation';
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 export function requireScope(auth: Authorization, permission: 'adSpend.read'|'adSpend.manage') {
-  if(auth.permission!==permission || auth.scope!=='all') throw new ApiError('forbidden','ad spend scope is not supported');
+  if(auth.permission!==permission || auth.scope!=='all') throw new ApiError('forbidden','ad spend scope is not supported', undefined, undefined, { detail: 'ad spend scope is not supported' });
 }
 const key = (r: Spend) => JSON.stringify([r.date,r.account,r.campaign_id,r.adset_id,r.ad_id]);
 const equal = (a: Spend,b: Spend) => FIELDS.every(k=>a[k]===b[k]);
@@ -66,7 +66,9 @@ export async function ingest(ctx: Ctx, rows: InputRow[]) {
     conflicts(groups,latest);
     if(latest.every(s=>s.same && !s.overlap)) return { inserted:0, skipped:rows.length };
     const changed=latest.filter(s=>s.id!==byIndex.get(s.idx)!.id || s.id===null).flatMap(s=>groups[s.idx]!.rows);
-    throw new ApiError('conflict','concurrent import; retry rows: '+[...new Set(changed)].sort((a,b)=>a-b).join(', '));
+    const retryRows=[...new Set(changed)].sort((a,b)=>a-b);
+    // قرار المالك 6 ديسمبر: أرقام الصفوف حقل مستقل (rows) والشاشة ترسمها، مش نص جوه الرسالة.
+    throw new ApiError('conflict','concurrent import; retry rows: '+retryRows.join(', '), 'record_changed', undefined, { detail: 'concurrent import; retry rows: '+retryRows.join(', ') }, retryRows);
   }
   return { inserted:missing.length, skipped:rows.length-missing.length };
 }

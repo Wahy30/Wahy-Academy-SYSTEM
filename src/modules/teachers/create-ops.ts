@@ -86,7 +86,7 @@ export async function queueTeacher(ctx: { db: D1Database; tx: HandlerTx; now: Da
   const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
   if (manual && !confirmed) {
     const {results:names}=await db.prepare(TEACHER_NAMES).all<{id:string;name:string}>();
-    if (await teacherNameMatch(db,names,row.name)) throw new ApiError('conflict', 'possible_duplicate');
+    if (await teacherNameMatch(db,names,row.name)) throw new ApiError('conflict', 'possible_duplicate', 'possible_duplicate');
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+TEACHER_NAME_MATCH+')',[row.name]);
     tx.assert(TEACHER_NAMES_SNAPSHOT,[JSON.stringify(names.map(x=>[x.id,x.name]))]);
   }

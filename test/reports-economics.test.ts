@@ -48,10 +48,10 @@ it('uses exact arithmetic for large safe operands and rejects unsafe outputs',()
   expect(paybackMonths(m(MAX),m(2))).toEqual(ok(4503599627370496));
   expect(roas(m(MAX),m(MAX))).toEqual(ok(10000));expect(ltvToCac(m(MAX),m(MAX))).toEqual(ok(10000));
   expect(roi(m(MAX),m(MAX))).toEqual(ok(0));expect(roi(m(0),m(MAX))).toEqual(ok(-10000));
-  for(const f of [roas,roi,ltvToCac])expect(()=>f(m(MAX),m(1))).toThrow('المبلغ خارج النطاق');
+  for(const f of [roas,roi,ltvToCac])expect(()=>f(m(MAX),m(1))).toThrow('report amount exceeds safe range');
 });
 function rejectsAmount(fn:()=>unknown){
-  try{fn();}catch(e){expect(e).toBeInstanceOf(ApiError);expect(e).toMatchObject({code:'conflict',message:'المبلغ خارج النطاق'});return;}
+  try{fn();}catch(e){expect(e).toBeInstanceOf(ApiError);expect(e).toMatchObject({code:'conflict',message:'report amount exceeds safe range',reasonCode:'report_data_inconsistent'});return;}
   throw new Error('expected amount validation failure');
 }
 it.each([-0.5,0.5,NaN,Infinity,-Infinity,MAX+1,-MAX-1])('rejects invalid input %s, even when another input is missing',bad=>{

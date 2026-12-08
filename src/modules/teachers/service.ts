@@ -42,9 +42,9 @@ async function commit(tx: Tx): Promise<void> {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', 'this user is already linked to a teacher');
-    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', 'a rate already starts on this date for this currency');
-    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record');
+    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', 'this user is already linked to a teacher', 'duplicate_record');
+    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', 'a rate already starts on this date for this currency', 'duplicate_record');
+    if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', 'duplicate record', 'duplicate_record');
     throw e;
   }
 }
@@ -157,7 +157,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getTeacherScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload', 'record_changed');
 
   const set: Record<string, unknown> = {};
   if (has(input, 'user_id')) set.user_id = await teacherUser(db, input.user_id);
@@ -278,7 +278,7 @@ async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot
 async function availabilityWriter(db: D1Database, tx: Tx, auth: Authorization, teacherId: string): Promise<void> {
   const t = await getTeacherScoped(db, auth, teacherId);
   if (auth.scope !== 'own') return;
-  if (t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive');
+  if (t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive', 'teacher_unavailable');
   tx.assert(OWN_ACTIVE_TEACHER_SQL, [teacherId, (auth.principal as { userId: string }).userId]);
 }
 
@@ -330,6 +330,11 @@ async function protectBookings(
     throw new ApiError(
       'conflict',
       `affected_trials=${outTrials} affected_lessons=${outLessons} affected_schedules=${outSet.size}: bookings would fall outside availability; reschedule, cancel or move them first`,
+      'teacher_unavailable',
+      undefined,
+      undefined,
+      undefined,
+      { trials: outTrials, lessons: outLessons, schedules: outSet.size },
     );
   }
 }
@@ -376,8 +381,8 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const before = await getTeacherScoped(db, auth, id);
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload');
-  if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive');
+  if (exp !== before.updated_at) throw new ApiError('conflict', 'teacher changed since you loaded it; reload', 'record_changed');
+  if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive', 'teacher_already_inactive');
   const reasonKey = oneOf(input.reason_key, SUSPEND_REASON_KEYS, 'reason_key');
   const note = text(input.note, 'note', 300);
   if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');

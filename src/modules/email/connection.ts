@@ -30,7 +30,7 @@ export const readGmail = (db: D1Database) => db.prepare('SELECT * FROM gmail_cre
 const SAME = 'SELECT 1 FROM gmail_credentials WHERE id=?1 AND revision=?2 AND link_job_id IS ?3 AND state_hash IS ?4';
 const same = (r: GmailRow) => [ID, r.revision, r.link_job_id, r.state_hash];
 const invalid = (m = 'invalid gmail link'): never => { throw new ApiError('validation', m); };
-const conflict = (m = 'gmail link changed; reload'): never => { throw new ApiError('conflict', m); };
+const conflict = (m = 'gmail link changed; reload'): never => { throw new ApiError('conflict', m, 'record_changed'); };
 
 let injected: Fetcher | undefined;
 /** fetch وهمي للتيستات — local من غيره مفيش اتصال خالص. */
@@ -45,7 +45,7 @@ async function owner(c: C): Promise<string> {
   c.var.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
   return p.userId;
 }
-const keyReady = (env: Env) => { if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)'); };
+const keyReady = (env: Env) => { if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured'); };
 const body = async (c: C, keys: string[]) => { const b = await readJsonObject(c.req.raw); if (Object.keys(b).some((k) => !keys.includes(k))) invalid('unexpected fields'); return b as Record<string, unknown>; };
 
 /** للشاشة: من غير أي سر. Client ID عام بطبيعته. */

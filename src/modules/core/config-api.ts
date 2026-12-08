@@ -37,7 +37,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
   if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
   if (OWNER_ONLY_KEYS.includes(key) && (auth!.principal as { role?: string }).role !== 'owner') throw new ApiError('forbidden', 'owner required for this setting');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
-  if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload');
+  if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload', 'record_changed');
   const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';
   const isCapWrite = (key === ADMIN_CAP || key === OWNER_CAP) && typeof input.value === 'number';
   let otherStored: { id: string; value_json: string; updated_at: string; deleted_at: string | null } | null = null;

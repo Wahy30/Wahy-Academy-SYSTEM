@@ -18,7 +18,7 @@ type Stored={revision:string;account_ciphertext:string;token_ciphertext:string|n
 type TestJob={status:string;cursor:string|null};
 const unavailable=():never=>{throw new ApiError('internal','meta connection unavailable');};
 const invalid=():never=>{throw new ApiError('validation','invalid meta credentials');};
-const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable');};
+const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable', 'record_changed');};
 const read=(db:D1Database)=>db.prepare('SELECT revision,account_ciphertext,token_ciphertext,test_job_id FROM integration_credentials WHERE id=?1').bind(ID).first<Stored>();
 const readTest=async(env:Env,s:Stored)=>s.test_job_id?env.DB.prepare("SELECT status,cursor FROM jobs WHERE id=?1 AND type=?2 AND deleted_at IS NULL AND json_extract(payload_json,'$.revision')=?3 AND json_extract(payload_json,'$.mapping_fingerprint')=?4").bind(s.test_job_id,META_CONNECTION_JOB,s.revision,await metaMappingFingerprint(env)).first<TestJob>():null;
 const tested=(j:TestJob|null)=>j?.status==='done'&&j.cursor==='connected';

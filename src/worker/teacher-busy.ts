@@ -80,7 +80,7 @@ export async function busyIntervals(db: D1Database, teacherId: string, start: Da
 
 async function assertFree(db: D1Database, tx: Pick<HandlerTx, 'assert'>, who: BusyWho, start: Date, end: Date, o: Opts, label: string) {
   const { busy, sources, guards } = await collect(db, who, start, end, o);
-  if (busy.length) throw new ApiError('conflict', `${label} is busy in this period (${[...new Set(busy.map((b) => b.source))].join(', ')})`);
+  if (busy.length) throw new ApiError('conflict', `${label} is busy in this period (${[...new Set(busy.map((b) => b.source))].join(', ')})`, 'teacher_unavailable');
   for (const s of sources) {
     tx.assert(`SELECT 1 WHERE NOT EXISTS (${sqlOf(s, who)})`, params(idOf(who), start, end, o.exclude?.source === s.name ? o.exclude.id : ''));
   }

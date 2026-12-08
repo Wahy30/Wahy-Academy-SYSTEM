@@ -123,7 +123,7 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   const before = await getUserView(db, id);
   if (!before) throw new ApiError('not_found', 'user not found');
   if (typeof input.expected_updated_at === 'string' && input.expected_updated_at !== before.updated_at) {
-    throw new ApiError('conflict', 'user changed since you loaded it; reload');
+    throw new ApiError('conflict', 'user changed since you loaded it; reload', 'record_changed');
   }
   const name = input.name === undefined ? before.name : checkName(input.name);
   const role = input.role === undefined ? before.role : checkRole(input.role);
@@ -164,7 +164,7 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
   if (email !== before.email) tx.run(CANCEL_CODES, [id, at], { entity: 'password_reset_codes', entityId: id, action: 'revoke_previous', after: { reason: 'email_changed' } });
   await tx.commit();
   const after = (await getUserView(db, id))!;
-  if (after.updated_at !== at) throw new ApiError('conflict', 'user changed concurrently; reload');
+  if (after.updated_at !== at) throw new ApiError('conflict', 'user changed concurrently; reload', 'record_changed');
   return after;
 }
 

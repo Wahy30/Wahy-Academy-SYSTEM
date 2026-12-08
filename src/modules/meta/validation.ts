@@ -19,8 +19,9 @@ export interface Spend {
   impressions: number; conversations: number; leads: number;
 }
 export interface InputRow { row: number; value: Spend }
-export const invalid = (message: string): never => { throw new ApiError('validation', message); };
-export const conflict = (rows: number[]): never => { throw new ApiError('conflict', 'conflicting rows: ' + [...new Set(rows)].sort((a,b) => a-b).join(', ')); };
+// قرار المالك 8 ديسمبر: العربي هو العقد للموظف، والتفصيل التقني (اسم السطر/الخانة) بيفضل في `details.detail` للسجلات والمهندس.
+export const invalid = (message: string): never => { throw new ApiError('validation', message, undefined, undefined, { detail: message }); };
+export const conflict = (rows: number[]): never => { const detail = 'conflicting rows: ' + [...new Set(rows)].sort((a,b) => a-b).join(', '); throw new ApiError('conflict', detail, undefined, undefined, { detail }, rows); };
 const absent = (v: unknown) => v === undefined || v === null || v === '';
 function integer(v: unknown, field: string, csv: boolean): number {
   const n = csv && typeof v === 'string' && /^(0|[1-9][0-9]*)$/.test(v) ? Number(v) : v;

@@ -136,10 +136,10 @@ function restoreArgs(v: unknown, restore: (s: string) => string): unknown {
 // ===== مسودة متابعة =====
 export async function requestDraft(ctx: Ctx, familyId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const b = await budget(ctx.db, ctx.now);
-  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled');
-  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit');
+  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
+  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit', 'assistant_daily_limit');
   const id = ulid(), at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : null;
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [f.id]);
@@ -169,7 +169,7 @@ export async function familyDrafts(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 export async function closeDraft(ctx: Ctx, id: string, input: Record<string, unknown>) {
   if (input.status !== 'used' && input.status !== 'dismissed') throw new ApiError('validation', 'status: used / dismissed');
   const d = await draftView(ctx, id);
-  if (d.status !== 'ready' && d.status !== 'failed') throw new ApiError('conflict', 'draft not ready');
+  if (d.status !== 'ready' && d.status !== 'failed') throw new ApiError('conflict', 'draft not ready', 'draft_not_ready');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE assistant_drafts SET status = ?2, updated_at = ?3 WHERE id = ?1 AND status IN ('ready', 'failed')`, [d.id, input.status, at], { entity: 'assistant_drafts', entityId: d.id, action: String(input.status) });
   await ctx.tx.commit();
@@ -258,8 +258,8 @@ export const weeklySummaryDaily: DailyHook = async (ctx) => {
 // ===== اقتراح الأولوية =====
 export async function requestPriority(ctx: Ctx, familyId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
-  if (!(await budget(ctx.db, ctx.now)).enabled) throw new ApiError('conflict', 'assistant_disabled');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
+  if (!(await budget(ctx.db, ctx.now)).enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
   ctx.tx.enqueueJob(PRIORITY_JOB, { familyId: f.id });
   await ctx.tx.commit();
   return { queued: true };
@@ -349,10 +349,10 @@ export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
   if (!q || q.length > 1000) throw new ApiError('validation', 'question: 1..1000 chars');
   const page = typeof input.page === 'string' ? input.page.slice(0, 60) : null;
   const b = await budget(ctx.db, ctx.now);
-  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled');
-  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit');
+  if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
+  if (b.used >= b.limit) throw new ApiError('conflict', 'assistant_daily_limit', 'assistant_daily_limit');
   const pending = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM assistant_chats WHERE user_id = ?1 AND status = 'pending' AND deleted_at IS NULL`).bind(ctx.auth.principal.userId).first<{ n: number }>();
-  if ((pending?.n ?? 0) >= 2) throw new ApiError('conflict', 'assistant_busy');
+  if ((pending?.n ?? 0) >= 2) throw new ApiError('conflict', 'assistant_busy', 'assistant_busy');
   const id = ulid(), at = ctx.now.toISOString();
   const jobId = ctx.tx.enqueueJob(CHAT_JOB, { chatId: id });
   ctx.tx.run(`INSERT INTO assistant_chats (id, user_id, question, page, status, job_id, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, 'pending', ?5, ?6, ?7, ?6)`,

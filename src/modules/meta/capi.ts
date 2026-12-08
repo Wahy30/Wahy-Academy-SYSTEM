@@ -106,7 +106,7 @@ const numericId = (v: unknown, field: string, prev: string | null): string | nul
 export async function saveCapi(ctx: CapiCtx, env: Env, input: Record<string, unknown>) {
   await owner(ctx, true);
   if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields');
-  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)');
+  if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readCapi(ctx.db);
   let token: string | undefined;
   if (input.access_token !== undefined && input.access_token !== null && input.access_token !== '') {
@@ -170,7 +170,7 @@ export async function disconnectCapi(ctx: CapiCtx, env: Env) {
 export async function queueCapiTest(ctx: CapiCtx, env: Env) {
   await owner(ctx, true);
   const s = await readCapi(ctx.db);
-  if (!s?.token_ciphertext || !s.dataset_id) throw new ApiError('conflict', 'save the token and dataset first');
+  if (!s?.token_ciphertext || !s.dataset_id) throw new ApiError('conflict', 'save the token and dataset first', 'integration_setup_incomplete');
   if (s.test_status === 'testing') return view(env, ctx.db, s);
   guardRevision(ctx.tx, s);
   const job = ctx.tx.enqueueJob(CAPI_TEST_JOB, { revision: s.revision });
@@ -205,9 +205,9 @@ export async function queueAudienceSync(ctx: CapiCtx, env: Env, key: unknown) {
   if (key !== 'paid' && key !== 'current') invalid('audience must be paid or current');
   const s = await readCapi(ctx.db);
   const audienceId = key === 'paid' ? s?.paid_audience_id : s?.current_audience_id;
-  if (!s?.token_ciphertext || !audienceId) throw new ApiError('conflict', 'save the token and the audience ID first');
+  if (!s?.token_ciphertext || !audienceId) throw new ApiError('conflict', 'save the token and the audience ID first', 'integration_setup_incomplete');
   const running = await ctx.db.prepare("SELECT 1 FROM meta_audience_runs WHERE audience_key = ?1 AND status = 'running' AND deleted_at IS NULL").bind(key).first();
-  if (running) throw new ApiError('conflict', 'a sync for this audience is already running');
+  if (running) throw new ApiError('conflict', 'a sync for this audience is already running', 'sync_already_running');
   enqueueAudience(ctx.tx, key as AudienceKey, audienceId, ctx.now);
   await ctx.tx.commit();
   return view(env, ctx.db, s);

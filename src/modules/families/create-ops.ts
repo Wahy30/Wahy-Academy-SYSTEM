@@ -250,13 +250,13 @@ export const CHILD_NAME_MATCH = 'SELECT 1 FROM children WHERE family_id=?1 AND d
 export async function queueChild(ctx: WriteCtx, familyId: string, input: Input, manual = false) {
   const { db, tx, auth, now } = ctx;
   const f = await getFamilyScoped(db, auth, familyId);
-  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized');
+  if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
   const v: Record<string, unknown> = { age_at: null, age_recorded_at: null, ...childFields(input, now, false) };
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   const confirmed = manual && input.confirm_duplicate !== undefined ? bool(input.confirm_duplicate, 'confirm_duplicate') : false;
   if (manual && !confirmed) {
     const identity = [familyId, v.name];
-    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', 'possible_duplicate');
+    if (await db.prepare(CHILD_NAME_MATCH).bind(...identity).first()) throw new ApiError('conflict', 'possible_duplicate', 'possible_duplicate');
     tx.assert('SELECT 1 WHERE NOT EXISTS ('+CHILD_NAME_MATCH+')',identity);
   }
   const id = ulid();

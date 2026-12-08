@@ -164,8 +164,13 @@ describe('الإرسال وحارس الشباك', () => {
     const c = await createCard('+12125550306');
     const tpl = await req('POST', '/conversations/templates', 'admin', { step_key: 'promo', category: 'marketing', provider_name: 'promo_fake', body: 'Fake promo' });
     expect(tpl.status).toBe(201);
-    expect((await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { template_id: tpl.json.id })).json.error.message).toContain('us_marketing_block');
-    expect((await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { text: 'hello' })).json.error.message).toContain('window_closed');
+    // F6: الموظف بياخد سبب عربي بيسمّي المانع، والكود (us_marketing_block/window_closed) فضل للسجلات.
+    const blockedTpl = (await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { template_id: tpl.json.id })).json.error;
+    expect(blockedTpl.reason).toBe('send_blocked');
+    expect(blockedTpl.message).toContain('قالب تسويقي لرقم أمريكي برّا الشباك');
+    const blockedText = (await req('POST', `/conversations/${c.family.id}/messages`, 'admin', { text: 'hello' })).json.error;
+    expect(blockedText.reason).toBe('send_blocked');
+    expect(blockedText.message).toContain('الشباك مقفول');
     await webhook(incoming('+12125550306', 'question'));
     await settle();
     expect(await n('SELECT COUNT(*) AS n FROM whatsapp_windows WHERE family_id = ?1 AND awaiting_since IS NOT NULL', c.family.id)).toBe(1);

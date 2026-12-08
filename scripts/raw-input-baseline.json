@@ -1,12 +1,8 @@
 {
   "frozen_at": "local",
-  "max": 13,
+  "max": 9,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
-    {
-      "path": "src/modules/billing/ui/Corrections.tsx",
-      "inputs": 6
-    },
     {
       "path": "src/modules/billing/ui/ExchangeRates.tsx",
       "inputs": 1
@@ -20,10 +16,6 @@
       "inputs": 3
     },
     {
-      "path": "src/modules/billing/ui/Payroll.tsx",
-      "inputs": 4
-    },
-    {
       "path": "src/modules/billing/ui/Staff.tsx",
       "inputs": 3
     },
@@ -32,20 +24,12 @@
       "inputs": 4
     },
     {
-      "path": "src/modules/conversations/ui/Templates.tsx",
-      "inputs": 5
-    },
-    {
       "path": "src/modules/core/ui/Login.tsx",
       "inputs": 7
     },
     {
       "path": "src/modules/core/ui/Users.tsx",
-      "inputs": 5
-    },
-    {
-      "path": "src/modules/email/ui/GmailConnection.tsx",
-      "inputs": 4
+      "inputs": 1
     },
     {
       "path": "src/modules/families/ui/PreapprovedMessages.tsx",

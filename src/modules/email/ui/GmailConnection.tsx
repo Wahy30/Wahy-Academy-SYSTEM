@@ -5,6 +5,8 @@ import { api, errorText } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ErrorState, LoadingState } from '../../../web/components';
+import { TextField } from '../../../web/form/TextField';
+import { TextArea } from '../../../web/form/TextArea';
 
 const TEST: Record<string, string> = { testing: 'جارٍ الاختبار', connected: 'الاتصال شغال', failed: 'الاتصال بجيميل فشل. راجع بيانات الربط وجرّب تاني.' };
 type Status = { key_available: boolean; client_saved: boolean; client_id: string | null; from_address: string | null; from_name: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null; test_status: string; test_error: string | null; emails: Record<string, number>; allowlist_extra?: string[] };
@@ -62,7 +64,7 @@ export function GmailConnection() {
     {d && <fieldset className="config-card">
       <legend>قايمة السماح (ستيدج)</legend>
       <p className="hint">على الستيدج السيستم بيبعت إيميل حقيقي للعناوين دي بس (والتلاتة الأساسية دايمًا مسموحة). أي عنوان تاني بيتمنع. عنوان في كل سطر.</p>
-      <textarea dir="ltr" rows={6} value={allowValue} onChange={(e) => setAllow(e.target.value)} aria-label="عناوين مسموحة على الستيدج" />
+      <TextArea ariaLabel="عناوين مسموحة على الستيدج" dir="ltr" rows={6} value={allowValue} onChange={setAllow} />
       <button type="button" className="primary-action" onClick={saveAllow} disabled={busy}>احفظ القايمة</button>
     </fieldset>}
     {d && (!d.client_saved || edit) && <div className="drive-link">
@@ -73,10 +75,10 @@ export function GmailConnection() {
           <div className="drive-copy"><code dir="ltr">{redirectUri}</code><button type="button" className="config-secondary" onClick={() => copy(redirectUri)}>انسخ</button></div></li>
       </ol>
       <div className="drive-fields">
-        <label>معرّف التطبيق<input dir="ltr" value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={d.client_id ?? '1234-abc.apps.googleusercontent.com'} autoComplete="off" /></label>
-        <label>المفتاح السري للتطبيق<input dir="ltr" type="password" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" /></label>
-        <label>إيميل الإرسال (نفس حساب Gmail)<input dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} placeholder={d.from_address ?? 'admin@wahyacademy.online'} /></label>
-        <label>اسم المرسل<input value={name} onChange={(e) => setName(e.target.value)} placeholder={d.from_name ?? 'Wahy Academy'} maxLength={60} /></label>
+        <TextField label="معرّف التطبيق" dir="ltr" placeholder={d.client_id ?? '1234-abc.apps.googleusercontent.com'} value={clientId} onChange={setClientId} autoComplete="off" />
+        <TextField label="المفتاح السري للتطبيق" dir="ltr" type="password" value={secret} onChange={setSecret} autoComplete="off" />
+        <TextField label="إيميل الإرسال (نفس حساب Gmail)" dir="ltr" placeholder={d.from_address ?? 'admin@wahyacademy.online'} value={from} onChange={setFrom} />
+        <TextField label="اسم المرسل" placeholder={d.from_name ?? 'Wahy Academy'} value={name} onChange={setName} maxLength={60} />
         <button type="button" disabled={busy} onClick={() => void saveClient()}>احفظ</button>
         {edit && <button type="button" className="config-secondary" onClick={() => setEdit(false)}>إلغاء</button>}
       </div>

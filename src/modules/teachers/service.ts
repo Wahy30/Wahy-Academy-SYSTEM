@@ -43,8 +43,8 @@ async function commit(tx: Tx): Promise<void> {
     await tx.commit();
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
-    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', 'this user is already linked to a teacher', 'duplicate_record');
-    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', 'a rate already starts on this date for this currency', 'duplicate_record');
+    if (/UNIQUE constraint failed: teachers\.user_id/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.teacher_user_already_linked, 'teacher_user_already_linked');
+    if (/UNIQUE constraint failed: teacher_rates/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.teacher_rate_exists, 'teacher_rate_exists');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;
   }

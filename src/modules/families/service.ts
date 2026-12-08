@@ -51,9 +51,9 @@ async function commit(tx: Tx): Promise<void> {
   } catch (e) {
     const msg = String((e as Error)?.message ?? e);
     // migration 0010: كتابة بيانات شخصية على كارت مخفي (سباق مع الإخفاء) ← الـ batch كله اترفض.
-    if (msg.includes('family_anonymized')) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
+    if (msg.includes('family_anonymized')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
-    if (msg.includes('family_closed')) throw new ApiError('conflict', 'card was merged or deleted', 'record_gone');
+    if (msg.includes('family_closed')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
     if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;

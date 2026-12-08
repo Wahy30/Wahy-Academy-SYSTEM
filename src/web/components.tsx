@@ -78,7 +78,9 @@ export function LoadingState() {
 export function UpdatingNotice({ show }: { show?: boolean }) {
   return show ? <p className="hint" role="status">بيتحدّث من النظام…</p> : null;
 }
-export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.' }: { message?: string }) { return <p className="hint" role="status">{message}</p>; }
+/** حالة فراغ. `className` افتراضيًا `hint` — الشاشات اللي بتكتب الحالة بلا صنف (أو بصنف تاني زي
+ *  `reports-note`) بتمرّره صريح، فالشكل المرسوم مبيتغيرش والوسم بس هو اللي بيتوحّد (قرار المالك ٨ ديسمبر ٢٠٢٦). */
+export function EmptyState({ message = 'مفيش بيانات مطابقة للبحث.', className = 'hint' }: { message?: string; className?: string }) { return <p className={className} role="status">{message}</p>; }
 /** message must come from errorText or fixed UI copy, never raw API errors.
  *  QA الموبايل 5 ديسمبر: التنبيه كان بيطلع برة الشاشة لما المستخدم عامل سكرول (top=-733 عند scrollY=1056)،
  *  ومفيش زر إغلاق فبيفضل معروض. الحل: بعد أي خطأ بنجيب التنبيه في الشاشة ونركّز عليه، وفيه زر إغلاق ظاهر. */

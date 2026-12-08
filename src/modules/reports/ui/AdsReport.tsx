@@ -1,7 +1,7 @@
 // المرحلة 3: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية — بتاريخ أول محادثة، بالدولار (المصري بسعر الصرف).
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
-import { ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, StatusBadge, UnavailablePage } from '../../../web/components';
 import { DateField } from '../../../web/components';
 import { FilterSelect } from '../../../web/control-panel/FilterControls';
 import { todayInCairo } from '../../../web/format';
@@ -71,7 +71,7 @@ function FullAdsReport({ me }: { me: Me }) {
       <button type="submit">عرض</button><RefreshButton onClick={reload} />
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الفترة دي.</p> : <ListView label="مؤشرات الإعلانات" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}
+    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <EmptyState className="reports-note" message={`مفيش صرف ولا محادثات من إعلانات في الفترة دي.`} /> : <ListView label="مؤشرات الإعلانات" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}
       rows={[...resource.data.rows.map((data, i)=>({data,heading:label(data),key:String(i)})), {data:resource.data.total,heading:'الإجمالي',key:'total'}]}/>)}
     <p className="reports-note">«ميتا» = اللي ميتا قالته (Insights). «السيستم» = اللي حصل فعلًا في الكروت. الفرق بينهم هو المطابقة. أقل من 20 حالة عليها «عينة صغيرة». CAC = (الصرف + مرتبات أقسام التسويق والمبيعات للشهر من شاشة المرتبات) ÷ الأسر المدفوعة — أوتوماتيك، ولو شهر مفيهوش مرتبات بيبان «ناقص تكلفة المبيعات».</p>
   </>;

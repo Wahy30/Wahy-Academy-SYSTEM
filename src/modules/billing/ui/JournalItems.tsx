@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { formatDate } from '../../../web/format';
-import { DataTable } from '../../../web/components';
+import { EmptyState, DataTable } from '../../../web/components';
 import { Money } from '../../../shared/ui/MoneyView';
 import { StatusPill } from '../../../web/status/StatusPill';
 
@@ -19,7 +19,7 @@ export const journalSourceLabel = (source: string): string => JOURNAL_SOURCE_LAB
 const accountName = (l: JournalLine): string => l.account_label ?? l.account_code ?? 'مش متاح';
 
 export function JournalItems({ entries, label = 'بنود اليومية' }: { entries: JournalEntry[]; label?: string }) {
-  if (entries.length === 0) return <p>مفيش قيود معروضة.</p>;
+  if (entries.length === 0) return <EmptyState className="" message={`مفيش قيود معروضة.`} />;
   const currencies = new Set(entries.map(e => e.currency));
   const single = currencies.size === 1 ? entries[0]!.currency : null;
   const total = entries.reduce((t, e) => { for (const l of e.lines) { t.debit += l.debit; t.credit += l.credit; } return t; }, { debit: 0, credit: 0 });

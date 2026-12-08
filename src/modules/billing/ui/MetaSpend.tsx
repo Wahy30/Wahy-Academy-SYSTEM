@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { META_SPEND_MAX_DAYS, validMetaSpendPeriod, type MetaConnectionStatus, type MetaSpendPeriod } from '../../../contracts/meta-connection';
 import { api } from '../../../web/api';
-import { ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, ltrIsolate } from '../../../web/components';
 import { WRITE_FAIL_STEPS } from '../../../shared/error-text';
 import { DateField } from '../../../web/components';
 import { formatDate } from '../../../web/format';
@@ -115,7 +115,7 @@ export function MetaSpend() {
       <h4>الأيام المكتملة</h4>
       {data.days.length ? <dl className="expense-values">{data.days.map(day =>
         <div key={day.date}><dt>{formatDate(day.date)}</dt><dd><Money amount={day.spend} currency="USD"/></dd></div>
-      )}</dl> : <p>لسه مفيش صرف محفوظ من السحب اليومي.</p>}
+      )}</dl> : <EmptyState className="" message={`لسه مفيش صرف محفوظ من السحب اليومي.`} />}
     </>}
   </section>;
 }

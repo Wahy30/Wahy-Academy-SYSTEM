@@ -5,7 +5,7 @@ import { can } from '../../../web/access';
 import { completedReportMonth } from './periods';
 import { loadLabels, labelFor } from '../../../web/labels';
 import { useResource } from '../../../web/useResource';
-import { monthLabel } from '../../../web/components';
+import { EmptyState, monthLabel } from '../../../web/components';
 import { loadMonthly, loadWeekly, type PeriodFunnel, type Ratio } from './client';
 import { Bars, Metric, MetricFrame, MonthFilter, numberText, NumberValue, Period, ReportResult, SampleView } from './ReportComponents';
 import { STAGE_DEFAULT_LABELS } from './FunnelReport';
@@ -65,7 +65,7 @@ export function MonthlyReport({me}:{me:Me}){
           <Metric label="عدد التغييرات" value={r.current.hours.changes}/>
           <Metric label="الساعات الواقفة الشهر اللي فات" value={r.previous.hours?.metrics.stopped_hours??null} unit="ساعة"/>
         </div>}</section>
-      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<FormNotices items={[{ key: 'reports-note', tone: 'reports', role: 'note', content: <>مش متاح.</> }]} />:!r.stopReasons.reasons.length?<p>مفيش توقف مسجل في الشهرين.</p>:
+      <section className="reports-subsection"><h3>أكتر أسباب التوقف</h3>{r.stopReasons===null?<FormNotices items={[{ key: 'reports-note', tone: 'reports', role: 'note', content: <>مش متاح.</> }]} />:!r.stopReasons.reasons.length?<EmptyState className="" message={`مفيش توقف مسجل في الشهرين.`} />:
         <ol className="reports-reason-list">{r.stopReasons.reasons.map(a=><li key={a.key}><strong>{name(a.key)}</strong>: <NumberValue value={a.count}/> حالة · <NumberValue value={a.hours}/> ساعة (الشهر اللي فات <NumberValue value={a.previousCount}/>)</li>)}</ol>}
         {r.stopReasons&&<SampleView sample={r.stopReasons.currentSample}/>}</section></>}</ReportResult></>;
 }

@@ -1,7 +1,7 @@
 // شاشة التسويق للإعلانات: أرقام إعلانية فقط، شهر ثابت بتوقيت القاهرة (مصدرها /reports/marketing-ads). التقرير الكامل بـ CAC للمالك والإدارة بس.
 import { useState, type FormEvent } from 'react';
 import { api } from '../../../web/api';
-import { ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/components';
+import { EmptyState, ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/components';
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
@@ -54,7 +54,7 @@ export function MarketingAdsReport() {
       <button type="submit">عرض</button><RefreshButton onClick={reload} />
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الشهر ده.</p> : <ListView label="مؤشرات الإعلانات للتسويق" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}
+    {resource.status === 'ready' && (resource.data.rows.length === 0 ? <EmptyState className="reports-note" message={`مفيش صرف ولا محادثات من إعلانات في الشهر ده.`} /> : <ListView label="مؤشرات الإعلانات للتسويق" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}
       rows={[...resource.data.rows.map((data, i)=>({data,heading:data.name??data.campaign_id??'من غير حملة',key:String(i)})), {data:resource.data.total,heading:'الإجمالي',key:'total',total:true}]}/>)}
     {resource.status === 'ready' && <p className="reports-note" data-spend-source>الصرف في التقرير ده من بيانات ميتا المتزامنة على مستوى الحملة بس.</p>}
     {resource.status === 'ready' && <p className="reports-note">أقل من {resource.data.k} حالات عليها «عينة صغيرة» وبلا رقم. الشهر المفتوح بيعرض أعداد بس.</p>}

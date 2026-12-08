@@ -307,7 +307,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
             </div>
           </div>
         </> },
-        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <p>مفيش دفعات على الفاتورة.</p> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
+        { key: 'payments', label: 'الدفعات', count: data.payments?.length, content: (!data.payments ? <p>{doc.status === 'draft' ? 'مفيش دفعات على المسودة.' : 'الدفعات مش متاحة لحسابك.'}</p> : data.payments.length === 0 ? <EmptyState className="" message={`مفيش دفعات على الفاتورة.`} /> : <ListView label="الدفعات" rows={data.payments} rowKey={p=>p.id} empty={<EmptyState message="مفيش دفعات على الفاتورة."/>}
                 onRowClick={p=>paymentRow.open===p.id?paymentRow.closePanel():paymentRow.openPanel(p.id)}
                 rowDetail={p=>paymentRow.open===p.id?<PaymentRecord id={p.id} reference={p.reference}/>:null}
                 columns={[
@@ -317,7 +317,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
                 {key:'amount',label:'إجمالي الدفعة',render:p=><Money amount={p.amount} currency={p.currency}/>},
                 {key:'status',label:'الحالة',render:p=>p.reversed?'معكوسة':'غير معكوسة'},
               ]}/>) },
-        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <p>مفيش إشعارات دائنة.</p> : <ListView label="الإشعارات الدائنة" primaryColumns={['reference','amount','status']} rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
+        { key: 'credit_notes', label: 'الإشعارات الدائنة', count: data.credit_notes?.length, content: (!data.credit_notes ? <p>الإشعارات مش متاحة لحسابك.</p> : data.credit_notes.length === 0 ? <EmptyState className="" message={`مفيش إشعارات دائنة.`} /> : <ListView label="الإشعارات الدائنة" primaryColumns={['reference','amount','status']} rows={data.credit_notes} rowKey={n=>n.id} empty={<EmptyState message="مفيش إشعارات دائنة."/>}
                 onRowClick={n=>creditRow.open===n.id?creditRow.closePanel():creditRow.openPanel(n.id)}
                 rowDetail={n=>creditRow.open===n.id?<CreditNoteRecord id={n.id} reference={n.reference}/>:null}
                 columns={[

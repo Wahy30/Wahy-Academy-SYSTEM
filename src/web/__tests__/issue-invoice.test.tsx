@@ -6,6 +6,7 @@ import { canOpenPage } from '../access';
 import { SECTIONS, visibleItems } from '../shell/sections';
 import type { Me,Role } from '../api';
 import { IssueInvoice } from '../../modules/billing/ui/invoice/IssueInvoice';
+import { PageTitleProvider } from '../page-title';
 import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing/ui/invoice/client';
 import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
@@ -59,7 +60,7 @@ it('opens the editor directly for an initial family id, skipping the picker',asy
   localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});
   const host2=document.createElement('div');document.body.append(host2);const root2=createRoot(host2);
   vi.stubGlobal('fetch',fake());
-  await act(async()=>root2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family}/>));
+  await act(async()=>root2.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family}/></PageTitleProvider>));
   expect(host2.textContent).not.toContain('1 · اختيار الأسرة');
   expect(host2.querySelector('.wahy-form-statusbar [aria-current="step"]')?.textContent).toBe('2 إعداد ومعاينة');
   await act(async()=>root2.unmount());host2.remove();vi.unstubAllGlobals();
@@ -76,7 +77,7 @@ it('opens a saved draft with its own period, due date, extra discount and lines 
   for(const [draftId,seed,want] of cases){
     const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
     vi.stubGlobal('fetch',fake({seedDraft:{id:draftId,input:seed}}));
-    await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draftId}/>));
+    await act(async()=>r.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draftId}/></PageTitleProvider>));
     expect(h.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)؛ الشاشة بتقول الحالة في الوصف
     const field=(label:string)=>labelInput(h,label);
     expect(field('بداية الفترة').value).toBe(want.start);
@@ -94,7 +95,7 @@ it('refuses to open a draft that belongs to a different family',async()=>{
   const other:DraftInput={family_id:'01ARZ3NDEKTSV4RRFFQ69G5FB2',period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
   const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
   vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:other}}));
-  await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+  await act(async()=>r.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));
   expect(h.textContent).toContain('المسودة دي مش للأسرة دي');
   expect(h.querySelector('fieldset')).toBeNull();
   await act(async()=>r.unmount());h.remove();vi.unstubAllGlobals();
@@ -105,7 +106,7 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   const seed:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',invoice_date:'2020-01-01',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:4800,discount:{mode:'amount',value:0}}]};
   const h=document.createElement('div');document.body.append(h);const r=createRoot(h);
   vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
-  await act(async()=>r.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+  await act(async()=>r.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));
   expect(h.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)؛ الشاشة بتقول الحالة في الوصف
   const btn=(l:string)=>Array.from(h.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===l)!;
   const reasonSel=Array.from(h.querySelectorAll('select')).find(s=>s.querySelector('option')?.textContent==='اختار السبب')!;
@@ -126,7 +127,7 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   // DRAFT-AT02: ريلود فعلي بالهاش الجديد بعد المراجعة (قبل الإصدار) بيفتح المسودة المعدّلة، من غير «المسودة ما بقتش متاحة».
   vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seed}}));
   const h3=document.createElement('div');document.body.append(h3);const r3=createRoot(h3);
-  await act(async()=>r3.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+  await act(async()=>r3.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));
   await act(async()=>{const s=Array.from(h3.querySelectorAll('select')).find(x=>x.querySelector('option')?.textContent==='اختار السبب')!;Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value')!.set!.call(s,'correction');s.dispatchEvent(new Event('change',{bubbles:true}));});
   await act(async()=>Array.from(h3.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='معاينة الفاتورة')!.click());
   await act(async()=>Array.from(h3.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent==='حفظ تعديل المسودة')!.click());
@@ -134,7 +135,7 @@ it('after a revision the browser hash follows the new draft id, so a reload reop
   await act(async()=>r3.unmount());h3.remove();
   window.location.hash='#/issueInvoice/'+family+'?draft='+revised;
   const h2=document.createElement('div');document.body.append(h2);const r2=createRoot(h2);
-  await act(async()=>r2.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={revised}/>));
+  await act(async()=>r2.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={revised}/></PageTitleProvider>));
   expect(h2.textContent).toContain('مسودة قائمة بقيمها المحفوظة'); // العنوان بقى في الشريط (م٤)
   expect(h2.textContent).not.toContain('المسودة ما بقتش متاحة');
   await act(async()=>r2.unmount());h2.remove();window.location.hash='';vi.unstubAllGlobals();
@@ -149,7 +150,7 @@ describe('sales invoice pilot',()=>{
   // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.
   const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();const val=/^\d{4}-\d{2}-\d{2}$/.test(v)&&el.inputMode==='numeric'?dmyv(v):v;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
-  async function start(fetch= fake()){vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));await click('اختيار الأسرة');return fetch;}
+  async function start(fetch= fake()){vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));await click('اختيار الأسرة');return fetch;}
   async function prepared(fetch=fake()){await start(fetch);await choose(0);await change(input('تاريخ الاستحقاق'),currentPeriod().end);await click('معاينة الفاتورة');return fetch;}
   const posts=(fetch:ReturnType<typeof fake>)=>fetch.mock.calls.filter(c=>c[1]?.method==='POST');
   it.each(['owner','admin','marketing','sales','coordinator','teacher'] as const)('gates invoice navigation for %s',async role=>{
@@ -159,11 +160,11 @@ describe('sales invoice pilot',()=>{
   });
   it.each(['billing.read','billing.recordPayment'])('denies missing %s before any HTTP operation',async key=>{
     const me=actor('admin');me.permissions=me.permissions.filter(p=>p!==key);const fetch=fake();vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<IssueInvoice me={me}/>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(canOpenPage(me,'issueInvoice')).toBe(false);
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={me}/></PageTitleProvider>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(canOpenPage(me,'issueInvoice')).toBe(false);
     await expect(policy(me,new AbortController().signal)).rejects.toMatchObject({status:403});await expect(saveDraft(me,{} as DraftInput,capPolicy,uuid1,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
   });
   it.each([403,404,0])('shows unavailable and no invoice form when policy fails (%s)',async status=>{
-    const fetch=fake({policyStatus:status});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+    const fetch=fake({policyStatus:status});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));
     expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(host.querySelector('fieldset')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(posts(fetch)).toHaveLength(0);expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('ChatGPT M204-M01: revision also maps the specific subscription-rejection reason to Arabic',async()=>{
@@ -188,7 +189,7 @@ describe('sales invoice pilot',()=>{
     expect(host.textContent).toContain('مُدخل يدويًا');await click('معاينة الفاتورة');expect(host.querySelector('.invoice-summary')?.textContent).toContain(moneyText(4901,'USD'));expect(posts(fetch)).toHaveLength(0);
   });
   it('moves focus through family, preview, saved draft and receipt with RTL and named controls',async()=>{
-    const fetch=fake();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+    const fetch=fake();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));
     /* الاتجاه مش مكتوب على .invoice-screen (هو على ViewContainer جواه) وبييجي بالوراثة من <html dir="rtl">،
    فالمقاس الصح هو computed direction على الشاشة نفسها مش getAttribute. */
     const screenRoot=host.querySelector('.invoice-screen');expect(screenRoot).not.toBeNull();
@@ -259,7 +260,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const fetch=await prepared(fake({confirmStatus:409,confirmCode:'validation',confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('تعارض في السجل من غير ما يوضح التفاصيل');expect(host.textContent).not.toContain('فترة متداخلة');
   });
   it('shows a distinct policy conflict instead of unavailable or empty data',async()=>{
-    const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));/* كان بيدوّر على نص مكتوب بإيد («تعارض في السجل») مش موجود في سجل الرسائل؛
+    const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));/* كان بيدوّر على نص مكتوب بإيد («تعارض في السجل») مش موجود في سجل الرسائل؛
        سجل الرسائل بيقول لـconflict: «البيانات اتغيّرت…». فالتست بقى يتحقق من نص السجل نفسه. */
     expect(host.textContent).toContain(ERROR_CODE_TEXT.conflict);expect(host.querySelector('.invoice-unavailable')).toBeNull();expect(button('اختيار الأسرة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
   });
@@ -282,7 +283,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('blocks sales even with the record-payment grant and a forged read grant, including direct writes',async()=>{
     const me=actor('sales'),fetch=fake();expect(me.permissions).toContain('billing.recordPayment');me.permissions.push('billing.read');vi.stubGlobal('fetch',fetch);
     const navLabels=visibleItems(me,SECTIONS.find(s=>s.key==='accounts')!).flatMap(i=>[i.label,...(i.children??[]).map(c=>c.label)]);expect(navLabels).not.toContain('إصدار فاتورة');
-    await act(async()=>root.render(<IssueInvoice me={me}/>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('حفظ كمسودة')).toBeUndefined();expect(button('تأكيد وإصدار')).toBeUndefined();
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={me}/></PageTitleProvider>));expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(button('حفظ كمسودة')).toBeUndefined();expect(button('تأكيد وإصدار')).toBeUndefined();
     const signal=new AbortController().signal;await expect(saveDraft(me,{} as DraftInput,capPolicy,uuid1,signal)).rejects.toMatchObject({status:403});await expect(confirmDraft(me,{} as DraftView,signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();
   });
   it('requires due date and rejects equal or reversed period before preview',async()=>{
@@ -296,7 +297,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   it('opens a legacy draft that has no invoice date on the server without a mismatch block, and fills today when revised',async()=>{
     const legacy={id:draft,input:{family_id:family,period_start:currentPeriod().start,period_end:currentPeriod().end,due_date:currentPeriod().end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
     const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));
     await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     expect(host.textContent).not.toContain('مختلفة عن إعادة الحساب');
     if(button('تعديل المسودة'))await click('تعديل المسودة');
@@ -306,7 +307,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const start='2026-10-01',end='2026-11-01';
     const legacy={id:draft,input:{family_id:family,period_start:start,period_end:end,due_date:end,invoice_date:end,currency:'USD' as const,discount:{mode:'amount' as const,value:0},lines:[{subscription_id:first,currency:'USD' as const,amount:4800,discount:{mode:'amount' as const,value:0}}]}};
     const fetch=fake({seedDraft:legacy});vi.stubGlobal('fetch',fetch);
-    await act(async()=>root.render(<IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/>));
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));
     await act(async()=>{await new Promise(r=>setTimeout(r,30));});
     if(button('تعديل المسودة'))await click('تعديل المسودة');
     expect(host.textContent).toContain('تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة)');
@@ -348,7 +349,7 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     await change(input('تاريخ الفاتورة'),'2026-11-11');
     await act(async()=>root.unmount());
     root=createRoot(host);
-    await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));
     await act(async()=>{await new Promise(r=>setTimeout(r,20));});
     if(button('اختيار الأسرة')){await click('اختيار الأسرة');await choose(0);await act(async()=>{await new Promise(r=>setTimeout(r,20));});}
     expect(input('تاريخ الفاتورة').value).toBe('2026-11-11');
@@ -457,14 +458,14 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.
   const change=async(el:HTMLInputElement,v:string)=>{expect(el).toBeTruthy();const val=/^\d{4}-\d{2}-\d{2}$/.test(v)&&el.inputMode==='numeric'?dmyv(v):v;await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,val);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});};
   const choose=async(index:number)=>{const el=host.querySelectorAll<HTMLInputElement>('input[type=checkbox]')[index]!;expect(el).toBeTruthy();await act(async()=>el.click());};
-  const start=async(f=fake())=>{vi.stubGlobal('fetch',f);await act(async()=>root.render(<IssueInvoice me={me}/>));return f;};
+  const start=async(f=fake())=>{vi.stubGlobal('fetch',f);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={me}/></PageTitleProvider>));return f;};
   const refresh=async()=>{ // ريفريش حقيقي: فك وإعادة تركيب كاملة على حاوية جديدة
     await act(async()=>root.unmount());host.remove();host=document.createElement('div');document.body.append(host);root=createRoot(host);
-    await act(async()=>root.render(<IssueInvoice me={me}/>));
+    await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={me}/></PageTitleProvider>));
   };
   it('edits to a saved server draft survive a refresh and come back with the restore notice (QA ك8)',async()=>{
     const seedInput:DraftInput={family_id:family,period_start:'2020-01-01',period_end:'2020-02-01',due_date:'2020-02-10',currency:'USD',discount:{mode:'amount',value:0},lines:[{subscription_id:first,currency:'USD',amount:5000,discount:{mode:'amount',value:0}}]};
-    const open=async()=>{vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seedInput}}));await act(async()=>root.render(<IssueInvoice me={me} initialFamilyId={family} initialDraftId={draft}/>));};
+    const open=async()=>{vi.stubGlobal('fetch',fake({seedDraft:{id:draft,input:seedInput}}));await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={me} initialFamilyId={family} initialDraftId={draft}/></PageTitleProvider>));};
     await open();
     const amount=()=>host.querySelector<HTMLInputElement>('input[aria-label^="قيمة البند"]')!;
     expect(amount().value).toBe('50.00');
@@ -621,7 +622,7 @@ it('صف أسرة بمعرّف غير صالح بيتشال من الاختيا�
   localStorage.clear();vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValue(uuid1)});
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   vi.stubGlobal('fetch',fake({badFamilyId:true}));
-  await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
+  await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));
   expect(host.textContent).not.toContain('غير متاحة');
   expect(host.textContent).toContain(detail.family.parent_name);
   await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();

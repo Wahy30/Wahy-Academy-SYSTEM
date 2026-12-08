@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { labelFor, type Label } from '../../../web/labels';
 import { LabelSelect, ltrIsolate } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
+import { TextField } from '../../../web/form';
 import { versioned, type Answer, type Objection, type Change, type FamilyLabels } from './client';
 export function answerChange(key:string,answer:string,options:readonly Label[],current?:Answer):Change|null {
   if(!options.some(l=>l.key===key)||!answer.trim()||answer.trim().length>500)return null;
@@ -11,7 +12,8 @@ export function answerChange(key:string,answer:string,options:readonly Label[],c
 function Question({label,current,privateFields,writable,busy,onChange}:{label:Label;current?:Answer;privateFields:boolean;writable:boolean;busy:boolean;onChange:(c:Change)=>void}) {
   const [answer,setAnswer]=useState(current?.answer??'');
   function submit(e:FormEvent){e.preventDefault();const c=answerChange(label.key,answer,[label],current);if(writable&&!busy&&c)onChange(c);}
-  return <div className="sales-row"><div><b>{label.label}</b>{!writable&&<p>{current?privateFields?current.answer:'اتجاوب عليه':'لسه ما اتجاوبش عليه'}</p>}</div>{writable&&<form noValidate className="sales-inline" onSubmit={submit} autoComplete="off"><input aria-label={label.label} value={answer} required maxLength={500} disabled={busy} onChange={e=>setAnswer(e.target.value)}/><button type="submit" disabled={busy||!answer.trim()} className="primary-action">حفظ الإجابة</button></form>}</div>;
+  // السؤال بيتكتب مرة واحدة: في وضع القراءة في العمود الشمال، وفي وضع الكتابة الليبل ملك TextField نفسه.
+  return <div className="sales-row">{!writable&&<div><b>{label.label}</b><p>{current?privateFields?current.answer:'اتجاوب عليه':'لسه ما اتجاوبش عليه'}</p></div>}{writable&&<form noValidate className="sales-inline" onSubmit={submit} autoComplete="off"><TextField label={label.label} value={answer} required maxLength={500} disabled={busy} reason={busy?'مش متاح أثناء الحفظ — استنى لحد ما يخلص.':null} onChange={setAnswer}/><button type="submit" disabled={busy||!answer.trim()} className="primary-action">حفظ الإجابة</button></form>}</div>;
 }
 export function FamilyQualification({answers,objections,labels,privateFields,writable,busy,onChange}:{answers:Answer[];objections:Objection[];labels:FamilyLabels;privateFields:boolean;writable:boolean;busy:boolean;onChange:(c:Change)=>void}){
   const [key,setKey]=useState(''),[note,setNote]=useState('');

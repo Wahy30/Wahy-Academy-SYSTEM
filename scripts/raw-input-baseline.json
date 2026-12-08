@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 50,
+  "max": 47,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -112,20 +112,8 @@
       "inputs": 10
     },
     {
-      "path": "src/modules/families/ui/FamilyQualification.tsx",
-      "inputs": 1
-    },
-    {
       "path": "src/modules/families/ui/PreapprovedMessages.tsx",
       "inputs": 4
-    },
-    {
-      "path": "src/modules/imports/ui/ImportPreview.tsx",
-      "inputs": 2
-    },
-    {
-      "path": "src/modules/imports/ui/OldChats.tsx",
-      "inputs": 2
     },
     {
       "path": "src/modules/meta/ui/MetaCapi.tsx",

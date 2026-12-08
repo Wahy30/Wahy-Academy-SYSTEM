@@ -1,6 +1,6 @@
 // R3-14: real D1 CHECK isolation for 0059:11, with fictional historical refund facts.
 import { it } from 'vitest';
-import { env,expect,resetFamilies,ctx,owner,active,invoice,receipt,close,snapshot,stmt,issues,refundGate,run,ulid } from './support/accounting-review-2';
+import { env,expect,resetFamilies,ctx,owner,owner2,active,invoice,receipt,close,snapshot,stmt,issues,refundGate,run,ulid } from './support/accounting-review-2';
 import { record } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund } from '../src/modules/billing/refunds';
 import { sourceIssues } from '../src/modules/billing/ledger-legacy';
@@ -10,10 +10,10 @@ it('R3-14 0059:11 rejects a parseable noncanonical deferral timestamp atomically
   const {f,id}=await invoice(undefined,'USD',false),p=await record(ctx(),receipt(f,id,400));
   const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',p.payment_id).first<{id:string}>();
   if(!allocation)throw Error('missing refund allocation');
-  const body={payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};
+  const body={payment_id:p.payment_id,amount:100,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation.id,amount:100}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_owner2'};
   const approval=await createRefundApproval(ctx(owner),body);
   await close('2026-03');await run("UPDATE financial_source_types SET active=0 WHERE code='refund'");
-  const r=await recordRefund(ctx(),{approval_id:approval.approval_id,idempotency_key:body.idempotency_key});
+  const r=await recordRefund(ctx(owner2),{approval_id:approval.approval_id,idempotency_key:body.idempotency_key});
   expect(await sourceIssues(env.DB,'refund',r.refund_id)).toEqual(['missing']);await active('refund');
   const lock=await stmt("SELECT id FROM period_lock_actions WHERE period='2026-03' AND action='close'").first<{id:string}>();
   if(!lock)throw Error('missing original close evidence');

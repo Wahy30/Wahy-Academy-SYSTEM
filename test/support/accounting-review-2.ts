@@ -18,7 +18,7 @@ import { ulid } from '../../src/shared/ulid';
 import { createCard,resetFamilies } from './families-harness';
 export {env,expect,ulid,resetFamilies};
 export const jan=new Date('2026-01-15T12:00:00.000Z'),mar=new Date('2026-03-10T12:00:00.000Z'),apr=new Date('2026-03-31T22:30:00.000Z'),late='2026-01-31T21:30:00.000Z';
-export const admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'};
+export const admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'};
 export function ctx(p:Principal=admin,db=env.DB,now=mar):Ctx{return {db,now,auth:authorize(p,'billing.recordPayment')!,tx:new TxImpl({db,module:def,actor:p.kind==='user'?`user:${p.userId}`:`service:${p.tokenId}`,now:()=>now})};}
 export const stmt=(sql:string,...args:unknown[])=>env.DB.prepare(sql).bind(...args);
 export const run=(sql:string,...args:unknown[])=>stmt(sql,...args).run();

@@ -109,21 +109,13 @@ async function lineCauses(ctx:Ctx,v:DraftFacts){
     if(s.end_date!==null&&(s.end_date<=v.period_start||s.end_date<=s.start_date))return conflict('subscription ended before the invoice period','invalid_state');
   }
 }
-/** قرار 7 ديسمبر 2026 (اللجنة، ب): ممنوع إنشاء مسودة عادية لو فيه مسودة نشطة في خط نسب تاني أو فاتورة غير ملغية
- * بنفس (أسرة + عملة + فترة متداخلة). الحارس على السيرفر وذري (ctx.tx.assert) مش تحذير في الواجهة،
- * والاستثناء الوحيد مسار «فاتورة إضافية» الصريح — لسه مش مبني، فمفيش استثناء يدوي.
- * ?1 أسرة، ?2 بداية، ?3 نهاية، ?4 خط النسب المستثنى (تعديل نفس المسودة)، ?5 العملة. */
-const HEAD_CONFLICT_SQL="SELECT 'draft' AS kind,d.id AS id,d.reference AS reference FROM invoice_drafts d JOIN invoice_draft_state s ON s.draft_id=d.id WHERE d.family_id=?1 AND d.currency=?5 AND d.deleted_at IS NULL AND s.status='draft' AND d.root_id<>?4 AND d.period_start<?3 AND d.period_end>?2 UNION ALL SELECT 'invoice',i.id,i.reference FROM invoices i WHERE i.family_id IN "+FAMILY_AND_MERGED_SQL+" AND i.currency=?5 AND i.status<>'void' AND i.deleted_at IS NULL AND i.period_start<?3 AND i.period_end>?2 AND i.id NOT IN (SELECT h.invoice_id FROM invoice_draft_history h JOIN invoice_drafts d2 ON d2.id=h.draft_id WHERE d2.root_id=?4 AND h.invoice_id IS NOT NULL) LIMIT 1";
-const HEAD_NO_CONFLICT_SQL="SELECT 1 WHERE NOT EXISTS("+HEAD_CONFLICT_SQL.slice(0,HEAD_CONFLICT_SQL.lastIndexOf(' LIMIT 1'))+")";
-const headClashMessage=(c:{kind:string;id:string;reference:string|null})=>'فيه '+(c.kind==='invoice'?'فاتورة صادرة':'مسودة نشطة')+' ('+(c.reference??c.id)+') بنفس العملة وفترة متداخلة. راجع المستند ده بدل ما تعمل مسودة تانية.';
 export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow,reference?:string){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs','record_changed');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable','invalid_state');
   ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
-  const headArgs=[v.family_id,v.period_start,v.period_end,parent?.root_id??'',v.currency];
-  const clash=await ctx.db.prepare(HEAD_CONFLICT_SQL).bind(...headArgs).first<{kind:string;id:string;reference:string|null}>();
-  if(clash)return conflict(headClashMessage(clash),'duplicate_record','period_start',{existing_kind:clash.kind,existing_id:clash.id,...(clash.reference===null?{}:{existing_reference:clash.reference})});
-  ctx.tx.assert(HEAD_NO_CONFLICT_SQL,headArgs);
+  // قرار 8 ديسمبر 2026 (اللجنة): التداخل مع فاتورة صادرة مش بيمنع إنشاء المسودة.
+  // الحارس اتنقل للحظة الإصدار (stageInvoiceRows: 'invoice period already issued') وبانر الصفحة
+  // بيقراه من draftIssueBlock، فالمسودة بتفضل قابلة للتعديل أو الإلغاء بدل ما تتقفل من أول خطوة.
   await lineCauses(ctx,v);
   const id=ulid(),root=parent?.root_id??id,at=ctx.now.toISOString();
   ctx.tx.run('INSERT INTO invoice_drafts(id,family_id,root_id,parent_id,reference,period_start,period_end,due_date,invoice_date,currency,subtotal,discount_mode,discount_value,invoice_discount,discount_total,total,cap_bps,created_at,created_by,updated_at,standard_cap_bps,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?21,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?17,?19,?20)',[id,v.family_id,root,parent?.id??null,reference??null,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_mode,v.discount_value,v.invoice_discount,v.discount_total,v.total,v.cap_bps,at,ctx.tx.actor,decision.standard_cap_bps,decision.owner_override,v.invoice_date],{entity:'invoice_drafts',entityId:id,action:'create',after:{family_id:v.family_id,root_id:root,parent_id:parent?.id??null,currency:v.currency,total:v.total,discount_total:v.discount_total,...decision}});

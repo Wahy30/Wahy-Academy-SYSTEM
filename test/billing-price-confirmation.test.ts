@@ -103,7 +103,8 @@ describe('T09-02 price confirmation',()=>{
     const {draft_id}=await ok<{draft_id:string}>(http('POST','/billing/invoice-drafts',{role:'admin',envOverride:{APP_ENV:'production'},body:{...f.draft,idempotency_key:uuid()}}));
     const url='/billing/invoice-drafts/'+draft_id+'/confirm',before=await business();
     const denied=await http('POST',url,{role:'admin',envOverride:{APP_ENV:'production'},body:{}});
-    expect(denied.status).toBe(409);expect(await denied.json()).toMatchObject({error:{code:'conflict',message:'invoice requires confirmed subscription prices'}});
+    expect(denied.status).toBe(409);// عقد جسم الخطأ: الرسالة عربي، والتفصيل الإنجليزي في details.detail
+expect(await denied.json()).toMatchObject({error:{code:'conflict',details:{detail:'invoice requires confirmed subscription prices'}}});
     expect(await business()).toEqual(before);expect(await readInvoiceDraft(context('production'),draft_id)).toMatchObject({status:'draft'});
     await attest(p);expect((await ok<{invoice_id:string}>(http('POST',url,{role:'admin',envOverride:{APP_ENV:'production'},body:{}}))).invoice_id).toBeTruthy();
   });

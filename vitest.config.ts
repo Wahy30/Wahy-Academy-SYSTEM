@@ -26,8 +26,11 @@ export default defineConfig({
     // بوابة الألوان بتقرا الملفات من الديسك (node:fs) — بتشتغل في vitest.web.config.ts مش جوه workerd.
     // استثناء تاني بنفس السبب: أي تست بيقرا ملفات من الديسك بـnode:fs مابيشتغلش جوه workerd (ENOENT)،
     // فمكانه vitest.web.config.ts (jsdom). متشيلوش من هنا من غير ما تنقله هناك.
+    // 8 ديسمبر 2026: القاعدة اتوحّدت — كل مجلدات __tests__ تحت src بتاعت الواجهة (jsdom + node:fs)،
+    // وهي متسجلة في vitest.web.config.ts. الـinclude 'src/**/*.test.ts' كان بيسحبها للـworker suite كمان،
+    // فبتفشل جوه workerd (مفيش readFileSync ولا spawnSync) وهي شغالة في البيئة الصح.
     exclude: [...configDefaults.exclude, 'test/odoo-comparison.test.ts', 'test/no-raw-colors.test.ts',
-      'src/web/__tests__/statusbar-flow.test.ts'],
+      'src/**/__tests__/**'],
     setupFiles: ['./test/apply-migrations.ts'],
   },
 });

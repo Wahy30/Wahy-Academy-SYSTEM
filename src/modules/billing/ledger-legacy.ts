@@ -93,7 +93,12 @@ export async function onLedgerPaymentRefunded(e:EventEnvelope<'payment.refunded'
   const payment=sourceId(e.payload.paymentId),amount=e.payload.amountMinor,currency=e.payload.currency;
   if(!Number.isSafeInteger(amount)||amount<=0||(currency!=='USD'&&currency!=='EGP'))return conflict('refund event facts invalid');
   const match=await db.prepare('SELECT 1 FROM refunds WHERE payment_id=?1 AND amount=?2 AND currency=?3 LIMIT 1').bind(payment,amount,currency).first();
-  if(!match)return conflict('refund event has no matching recorded refund');
+  if(!match){
+    // قرار 8 ديسمبر 2026: حدث مرتجع مالوش مرتجع مسجل = مفيش حاجة تترحّل (رفض تجاري متوقع)، مش عطل.
+    // بيتسجل في سجل التغييرات مرة واحدة والحدث يخلص — مفيش إعادة محاولة على حالة مش هتتغير.
+    ctx.tx.audit({entity:'refunds',entityId:payment,action:'refund_event_no_match',reason:'refund event has no matching recorded refund',after:{payment_id:payment,amount,currency}});
+    return;
+  }
   const pending=(await db.prepare("SELECT r.id FROM refunds r WHERE r.payment_id=?1 AND r.amount=?2 AND r.currency=?3 AND EXISTS(SELECT 1 FROM ledger_legacy_issues i WHERE i.source_type='refund' AND i.source_id=r.id) ORDER BY r.id LIMIT 3").bind(payment,amount,currency).all<{id:string}>()).results;
   if(pending.length>2)return conflict('refund event requires bounded historical backfill');
   for(const r of pending)await stageLegacy(handlerCtx(ctx),'refund',r.id,{amount,currency});

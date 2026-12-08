@@ -93,7 +93,8 @@ describe('E2b mine authorization and ownership',()=>{
     }
     const noDetail=await snapshot(),detail=await call(frt,'GET',mine+'/'+id(1),{role:'sales'});
     expect(detail.status).toBe(404);// 7 ديسمبر 2026: `app.notFound` بقى يبعت النص العربي من القاموس مش «not found» الإنجليزي.
-  expect(await detail.json()).toEqual({error:{code:'not_found',message:ERROR_CODE_TEXT.not_found}});expect(await snapshot()).toEqual(noDetail);
+  const detailBody=await detail.json() as {error:{code:string;message:string}};
+  expect(detailBody.error.code).toBe('not_found');expect(detailBody.error.message).toBe(ERROR_CODE_TEXT.not_found);expect(await snapshot()).toEqual(noDetail);
   });
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('reassignment preserves creator status but masks financial and family details',async()=>{

@@ -35,7 +35,7 @@ describe('credit note routes', () => {
     // A cash refund without the credit lot names the cause.
     await refundGate();
     const allocation = (await env.DB.prepare('SELECT id FROM payment_allocations WHERE payment_id=?1').bind(paymentId).first<{ id: string }>())!.id;
-    const facts = { payment_id: paymentId, amount: 300, currency: 'USD', reason_code: 'service_cancelled', allocations: [{ allocation_id: allocation, amount: 300 }], requester_user_id: 'u_admin' };
+    const facts = { payment_id: paymentId, amount: 300, currency: 'USD', reason_code: 'service_cancelled', allocations: [{ allocation_id: allocation, amount: 300 }], requester_user_id: 'u_owner2' };
     const blocked = await req('POST', '/billing/refund-approvals', 'owner', { ...facts, idempotency_key: crypto.randomUUID() });
     expect(blocked.status).toBe(409); expectErrorBody(blocked.json, 'conflict', 'refund blocked: confirmed invoice needs a credit note first', 'refund_needs_credit_note');
     // Credit note: admin drafts, the same admin cannot confirm, the owner confirms.
@@ -53,7 +53,8 @@ describe('credit note routes', () => {
     const key = crypto.randomUUID(), lot = credit.json.lots[0].id as string;
     const approval = await req('POST', '/billing/refund-approvals', 'owner', { ...facts, idempotency_key: key, credit_lot_id: lot });
     expect(approval.status).toBe(200);
-    const refund = await req('POST', '/billing/refunds', 'admin', { approval_id: approval.json.approval_id, idempotency_key: key });
+    // 8 ديسمبر 2026: مسجّل السداد (admin) ≠ المعتمد (owner) ≠ المنفّذ (u_owner2) — القاعدة الجديدة بتطلب ٣ أشخاص.
+    const refund = await req('POST', '/billing/refunds', 'owner', { approval_id: approval.json.approval_id, idempotency_key: key }, undefined, 'u_owner2');
     expect(refund.status).toBe(200);
     expect((await req('GET', `/billing/families/${f}/credit?currency=USD`, 'owner')).json.balance).toBe(0);
   });

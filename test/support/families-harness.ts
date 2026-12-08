@@ -131,8 +131,8 @@ export function cardInput(phone: string, over: Record<string, unknown> = {}) {
   };
 }
 
-export async function req(method: string, path: string, role: Role | null, body?: unknown, envOverride?: Partial<Env>) {
-  const res = await call(frt, method, `/api${path}`, { role: role ?? undefined, body, envOverride });
+export async function req(method: string, path: string, role: Role | null, body?: unknown, envOverride?: Partial<Env>, user?: string) {
+  const res = await call(frt, method, `/api${path}`, { role: role ?? undefined, user, body, envOverride });
   return { status: res.status, json: (await res.json().catch(() => null)) as any };
 }
 

@@ -9,9 +9,9 @@ describe('posting date must be a real calendar day', () => {
     expect(date('2026-02-28')).toBe('2026-02-28');
   });
   it('rejects days that do not exist with a readable Arabic reason', () => {
-    expect(() => date('2026-02-31')).toThrow(/مش موجود في التقويم/);
-    expect(() => date('2026-04-31')).toThrow(/مش موجود في التقويم/);
-    expect(() => date('2026-02-29')).toThrow(/مش موجود في التقويم/);
+    expect(() => date('2026-02-31')).toThrow(/مش تاريخ حقيقي في التقويم/);
+    expect(() => date('2026-04-31')).toThrow(/مش تاريخ حقيقي في التقويم/);
+    expect(() => date('2026-02-29')).toThrow(/مش تاريخ حقيقي في التقويم/);
     expect(() => date('2026-13-01')).toThrow();
     expect(() => date('05/12/2026')).toThrow();
   });

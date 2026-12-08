@@ -4,23 +4,25 @@ import { env } from 'cloudflare:test';
 import { beforeEach,expect,it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { createCard,n,req,resetFamilies } from './support/families-harness';
+import { expectErrorBody } from './support/reason-body';
 beforeEach(resetFamilies);
 const post=(referrer_family_id:string,referred_family_id:string)=>req('POST','/referrals','sales',{referrer_family_id,referred_family_id});
-const missing={status:404,json:{error:{code:'not_found',message:'family not found'}}};
+// عقد جسم الخطأ (قرار أحمد 4 ديسمبر): code + نص عربي + التفصيل الإنجليزي في details.detail
+const missing=(r:{status:number;json:unknown})=>{expect(r.status).toBe(404);expectErrorBody(r.json,'not_found','family not found');};
 const counts=async()=>Promise.all(['referrals','audit_log','events'].map(table=>n('SELECT COUNT(*) AS n FROM '+table)));
 it('sales can link only families in own scope; missing and out-of-scope endpoints are indistinguishable',async()=>{
   const a=await createCard('+12025550180'),b=await createCard('+12025550181'),outside=await createCard('+12025550182',{assignee_id:'u_sales2'});
   const A=a.family.id,B=b.family.id,X=outside.family.id,unknown=ulid(),before=await counts();
   expect(await req('GET','/families/'+A,'sales')).toMatchObject({status:200});
-  expect(await req('GET','/families/'+X,'sales')).toEqual(missing);
-  expect(await post(unknown,B)).toEqual(missing);
-  expect(await post(X,B)).toEqual(missing);
-  expect(await post(A,unknown)).toEqual(missing);
-  expect(await post(A,X)).toEqual(missing);
+  missing(await req('GET','/families/'+X,'sales'));
+  missing(await post(unknown,B));
+  missing(await post(X,B));
+  missing(await post(A,unknown));
+  missing(await post(A,X));
   expect(await counts()).toEqual(before);
   const ok=await post(A,B);expect(ok.status).toBe(201);expect(ok.json.referral).toMatchObject({referrer_family_id:A,referred_family_id:B,reward_status:'open'});
   const stable=await counts();
-  expect(await post(B,A)).toEqual({status:409,json:{error:{code:'conflict',message:'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.'}}});
+  {const r=await post(B,A);expect(r.status).toBe(409);expectErrorBody(r.json,'conflict','مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');}
   expect(await counts()).toEqual(stable);
   expect(await n('SELECT COUNT(*) AS n FROM referrals WHERE deleted_at IS NULL')).toBe(1);
   // The existing all-scope admin can still connect families assigned to different sales staff.

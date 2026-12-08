@@ -83,9 +83,12 @@ it.each([
     expect(declaration(rules,prefix+' tbody tr','display')).toBe('grid');
     expect(declaration(rules,prefix+' tbody tr','grid-template-columns')).toBe('minmax(0, 1fr)');
     // قرار 8 ديسمبر 2026: وش الكارت سطر واحد لكل حقل — القيمة بتتقصّ بـellipsis بدل ما تلفّ سطرين.
-    expect(declaration(rules,prefix+' td:not(.lv-more)','white-space')).toBe('nowrap');
-    expect(declaration(rules,prefix+' td:not(.lv-more)','text-overflow')).toBe('ellipsis');
-    expect(declaration(rules,prefix+' td:not(.lv-more)','overflow')).toBe('hidden');
+    const cardCell=prefix+' td:not(.lv-more):not(:has(.row-menu))';
+    expect(declaration(rules,cardCell,'white-space')).toBe('nowrap');
+    expect(declaration(rules,cardCell,'text-overflow')).toBe('ellipsis');
+    expect(declaration(rules,cardCell,'overflow')).toBe('hidden');
+    // خلية منيو الصف مستثناة من القصّ، والپانل بيرسم فوق الخلايا اللي بعدها.
+    expect(declaration(rules,prefix+' td:has(.row-menu)','z-index')).toBe('5');
     // وجوه «تفاصيل» بيلفّ عادي: القيمة الكاملة لازم تبان لما تتفتح.
     expect(declaration(rules,'.lv-more dd','overflow-wrap')).toBe('anywhere');
     expect(declaration(rules,prefix,'overflow-x')).toBe('visible');

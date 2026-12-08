@@ -105,7 +105,8 @@
   .screen-table-scroll:not(.no-cards) td button.ref-link { background: transparent; border: 0; padding: 0; min-height: 0; font-size: .82rem; font-weight: 600; color: var(--ink); max-width: 100%; overflow: visible; text-overflow: clip; white-space: normal; }
   /* الخلية الفاضية مش بتترسم: الكومبوننت بيعلّمها data-empty. */
   /* سطر واحد بـellipsis: الطول هو اللي بيتحكم في عدد الكروت اللي بتشوفها. */
-  .screen-table-scroll:not(.no-cards) td:not(.lv-more) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* خلية منيو الصف مستثناة: `overflow: hidden` بيقصّ الپانل المفتوح. */
+  .screen-table-scroll:not(.no-cards) td:not(.lv-more):not(:has(.row-menu)) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .screen-table-scroll:not(.no-cards) td:has(> [data-empty-cell]:only-child) { display: none; }
 }
 
@@ -113,6 +114,9 @@
 /* بين ٦٤٠ و١٠٠٠: ٧ أعمدة مش بتدخل، فاللي مش أساسي بيتنقل لـ«تفاصيل» — قاعدة واحدة في الكومبوننت، مفيش شاشة بتتلمس.
    (قياس 8 ديسمبر 2026 على شكل شاشة الحصص: الجدول محتاج ٩٥٦px والحاوية ٧٥١ عند ٧٦٨، فعمود «الوقت» بيتفعّص ٨٩px والنص بيتكسر كلمة في سطر.) */
 @media (max-width: 999px) {
+  /* خلية منيو الصف بتترسم فوق الخلايا اللي بعدها، وإلا الپانل بيطلع تحتها والنص بتاعها بيبان فوقه.
+     القيمة 5 هي نفس طبقة الپانلات المستخدمة في الملف (`.row-menu-panel`)، مش رقم جديد. */
+  .screen-table-scroll:not(.no-cards) td:has(.row-menu) { position: relative; z-index: 5; }
   .screen-table-scroll:not(.no-cards) td[data-more], .screen-table-scroll:not(.no-cards) thead th[data-more] { display: none; }
   .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .1rem .5rem .2rem; }
   .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }

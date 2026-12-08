@@ -1,6 +1,6 @@
 {
   "frozen_at": "local",
-  "max": 41,
+  "max": 39,
   "note": "قايمة متجمّدة لملفات الشاشات اللي لسه بتكتب <input> خام. بتنزل بس. الرقم جنب كل ملف هو عدد المدخلات الخام فيه، وبيتأكد منه السكربت.",
   "files": [
     {
@@ -20,15 +20,7 @@
       "inputs": 3
     },
     {
-      "path": "src/modules/billing/ui/FxRateSettings.tsx",
-      "inputs": 3
-    },
-    {
       "path": "src/modules/billing/ui/LedgerAccounts.tsx",
-      "inputs": 3
-    },
-    {
-      "path": "src/modules/billing/ui/LedgerReports.tsx",
       "inputs": 3
     },
     {

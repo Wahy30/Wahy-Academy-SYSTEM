@@ -11,6 +11,7 @@ import { DisabledReason, reasonAttrs } from '../../../web/disabled-reason';
 import { DateField, EmptyState, UnavailablePage } from '../../../web/components';
 import { formatDate } from '../../../web/format';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { CheckField, TextField } from '../../../web/form';
 
 interface Src { code: string; label: string; url: string; attribution: { text: string; url: string } | null; enabled: boolean; updated_at: string | null }
 interface Sources { sources: Src[]; last_rate: { effective_date: string; rate_scaled: number; status: string; source: string } | null }
@@ -55,11 +56,11 @@ export function FxRateSettings({ me }: { me: Me }) {
         <p className="hint">بيتقبل بس لو مفيش سعر تلقائي سليم لليوم ده. لازم مصدر ومرجع. السعر اليدوي مش بيتغيّر ولا بيتحذف تلقائيًا.</p>
         <div className="billing-fields">
           <DateField label="ساري من" value={day} onChange={setDay} />
-          <label>1 USD = كام EGP<input dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
+          <TextField label="1 USD = كام EGP" dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={setRate} />
           <label>المصدر<select value={src} onChange={(e) => setSrc(e.target.value)}>{Object.entries(FROM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <label>المرجع<input value={ref} onChange={(e) => setRef(e.target.value)} /></label>
+          <TextField label="المرجع" value={ref} onChange={setRef} />
         </div>
-        <label><input type="checkbox" checked={big} onChange={(e) => setBig(e.target.checked)} /> أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)</label>
+        <CheckField ariaLabel="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" label="أؤكد إن الفرق عن آخر سعر أكتر من 3% (لو ده الحال)" checked={big} onChange={setBig} />
         {rate !== '' && scaled === null && <p role="alert" className="billing-notice">اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.</p>}
         <button type="button" disabled={!owner || busy || scaled === null || ref.trim().length < 3 || !/^\d{4}-\d{2}-\d{2}$/.test(day)} {...reasonAttrs(manualReason, 'fx-manual-reason')} onClick={() => void run(async () => { await api('POST', '/billing/exchange-rates/manual', { effective_date: day, rate: scaled! / 1_000_000, source: src, reference: ref.trim(), confirm_large_change: big, idempotency_key: manualKey.current }); manualKey.current = crypto.randomUUID(); setRate(''); setRef(''); setBig(false); }, 'اتسجّل السعر اليدوي.')}>تسجيل السعر</button>{manualReason && <DisabledReason id="fx-manual-reason">{manualReason}</DisabledReason>}
       </section>

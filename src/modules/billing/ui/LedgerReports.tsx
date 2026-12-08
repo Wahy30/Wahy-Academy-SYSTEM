@@ -13,6 +13,7 @@ import { DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge 
 // عيلة amount_mismatch من مصدر واحد: الشاشة والـstore بيقروا نفس الثابت.
 import { AMOUNT_MISMATCH_CODES } from '../../../shared/reconciliation-codes';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { TextField } from '../../../web/form';
 
 export const REPORT_LABELS: Record<ReportKind, string> = { trial_balance: 'ميزان المراجعة', income_statement: 'الأرباح والخسائر', cash_movements: 'حركة النقدية', balances: 'الأرصدة' };
 const SOURCES: Record<string, string> = { invoice: 'فواتير', payment: 'دفعات', refund: 'مرتجعات', credit_note: 'إشعارات دائنة', credit_application: 'استخدام رصيد', payment_reversal: 'عكس دفعة', expense: 'مصروفات', expense_payment: 'سداد مصروفات', payroll_accrual: 'استحقاق مدرسين', payroll_payment: 'صرف مرتبات', ad_spend: 'صرف إعلاني' };
@@ -171,7 +172,7 @@ function PeriodClose({ me }: { me: Me }) {
   return <section aria-label="إقفال الشهر">
     <h3>إقفال الشهر</h3>
     <p className="hint">القفل بيمنع أي ترحيل بتاريخ جوه الشهر. الإقفال بيترفض لو فيه قيود مسودة أو فروق بين المستندات والدفتر. فتح شهر مقفول للمالك بس وبسبب بيتسجل.</p>
-    <div className="billing-fields"><label>الشهر<input dir="ltr" placeholder="2026-11" value={period} onChange={(e) => { setPeriod(e.target.value); setConfirm(null); setNotice(null); }} /></label></div>
+    <div className="billing-fields"><TextField label="الشهر" dir="ltr" placeholder="2026-11" value={period} onChange={(v) => { setPeriod(v); setConfirm(null); setNotice(null); }} /></div>
     {!ok && <p role="alert" className="billing-notice">اكتب الشهر بالشكل 2026-11.</p>}
     {notice && <p role={notice.ok ? 'status' : 'alert'} className="billing-notice">{notice.text}</p>}
     {ok && <Result resource={resource} reload={reload}>{(c) => <>
@@ -202,7 +203,7 @@ function PeriodClose({ me }: { me: Me }) {
         {accepting && <div className="billing-panel-inner" aria-label="قبول بند مطابقة">
           <p className="hint">قبول البند معناه إن الفرق ده اتسوّى بمراجعة بشرية، مش إنه اتصلّح في الدفتر. البند بيفضل متسجّل باسمك وسببه، وبطّل يمنع الإقفال.</p>
           <p><strong>{srcName(accepting.source_type)} · {ISSUE_LABELS[accepting.issue] ?? 'مشكلة مطابقة'} · <bdi dir="ltr" title={accepting.source_id}>{accepting.document_ref ?? '—'}</bdi></strong></p>
-          <label>سبب القبول<input id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={(e) => setAcceptReason(e.target.value)} /></label>
+          <TextField label="سبب القبول" id="accept-issue-reason" value={acceptReason} maxLength={300} onChange={setAcceptReason} />
           <div style={{ minHeight: '2.4em' }}>{!acceptReady && <DisabledReason id="accept-issue-reason-why" tone="warn">{acceptProblem}</DisabledReason>}</div>
           <div className="billing-form-footer">
             <button type="button" disabled={acceptBusy || !acceptReady} onClick={() => { if (!acceptReady) { document.getElementById('accept-issue-reason')?.focus(); return; } void acceptRow(accepting); }} {...reasonAttrs(acceptReady ? null : 'سبب القبول مطلوب', 'accept-issue-reason-why')}>تأكيد القبول</button>
@@ -231,7 +232,7 @@ function PeriodClose({ me }: { me: Me }) {
         {closeReason(c, owner) && <DisabledReason id="close-reason">{closeReason(c, owner)}</DisabledReason>}
       </>}
       {owner && c.locked && <>
-        <label>سبب الفتح<input id="reopen-reason-input" value={reason} maxLength={300} onChange={(e) => setReason(e.target.value)} /></label>
+        <TextField label="سبب الفتح" id="reopen-reason-input" value={reason} maxLength={300} onChange={setReason} />
         <div style={{ minHeight: '2.4em' }}>{reason.trim().length < 3 && <DisabledReason id="reopen-reason" tone="warn">اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.</DisabledReason>}</div>
         <div className="billing-form-footer">{/* B8-09 (قاعدة 5 ديسمبر): السبب الناقص مانع يقدر المستخدم يصلحه، فالزرار شغال والضغط بيودّي على الخانة. */}
           <button type="button" className="billing-secondary" disabled={busy} onClick={() => { if (reason.trim().length < 3) { document.getElementById('reopen-reason-input')?.focus(); return; } setConfirm('reopen'); }} {...reasonAttrs(reason.trim().length < 3 ? 'اكتب سبب فتح الشهر، 3 حروف على الأقل. السبب هيتسجل باسمك.' : null, 'reopen-reason')}>فتح الشهر</button></div>

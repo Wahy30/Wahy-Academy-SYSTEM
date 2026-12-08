@@ -10,6 +10,7 @@ import { policy,saveDraft,confirmDraft,reviseDraft } from '../../modules/billing
 import { currentPeriod,defaultDueDate,todayDate,preview,decimalMinor,confirmationProblem } from '../../modules/billing/ui/invoice/validation';
 import type { DraftInput,DraftView,Facts,Policy } from '../../modules/billing/ui/invoice/types';
 import { moneyText } from '../../modules/billing/ui/money';
+import { ERROR_CODE_TEXT } from '../../shared/error-text';
 const dmyv=(iso:string)=>iso.split('-').reverse().join('/');
 const labelInput=(root:HTMLElement,label:string)=>Array.from(root.querySelectorAll('label')).find(l=>l.textContent?.replace(/\s*\*$/,'')===label)?.control as HTMLInputElement;
 const family='01ARZ3NDEKTSV4RRFFQ69G5FAV',first='01ARZ3NDEKTSV4RRFFQ69G5FAW',second='01ARZ3NDEKTSV4RRFFQ69G5FAX',third='01ARZ3NDEKTSV4RRFFQ69G5FAY',draft='01ARZ3NDEKTSV4RRFFQ69G5FAZ',invoice='01ARZ3NDEKTSV4RRFFQ69G5FB0',revised='01ARZ3NDEKTSV4RRFFQ69G5FB3';
@@ -258,7 +259,9 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
     const fetch=await prepared(fake({confirmStatus:409,confirmCode:'validation',confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('تعارض في السجل من غير ما يوضح التفاصيل');expect(host.textContent).not.toContain('فترة متداخلة');
   });
   it('shows a distinct policy conflict instead of unavailable or empty data',async()=>{
-    const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));expect(host.textContent).toContain('تعارض في السجل');expect(host.querySelector('.invoice-unavailable')).toBeNull();expect(button('اختيار الأسرة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
+    const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));/* كان بيدوّر على نص مكتوب بإيد («تعارض في السجل») مش موجود في سجل الرسائل؛
+       سجل الرسائل بيقول لـconflict: «البيانات اتغيّرت…». فالتست بقى يتحقق من نص السجل نفسه. */
+    expect(host.textContent).toContain(ERROR_CODE_TEXT.conflict);expect(host.querySelector('.invoice-unavailable')).toBeNull();expect(button('اختيار الأسرة')).toBeUndefined();expect(posts(fetch)).toHaveLength(0);
   });
   it('a preview press blocked by an uncertain save shows a visible reason',async()=>{
     await prepared(fake({uncertainSave:true}));await click('حفظ كمسودة');

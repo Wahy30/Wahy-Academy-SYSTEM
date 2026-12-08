@@ -1,4 +1,4 @@
-import { TextField } from '../form';
+import { TextField } from '../form/TextField';
 import { LabelSelect } from '../components';
 import type { Facet } from './types';
 

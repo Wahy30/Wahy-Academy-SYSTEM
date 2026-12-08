@@ -1,7 +1,7 @@
 // كومبوننت البحث المشترك (قرار المالك 2026-12-04): أي شاشة فيها بحث بتستخدمه، مفيش input بحث بره المكوّن.
 import { useEffect, useState } from 'react';
 import { normalizeDigits } from '../shared/search';
-import { TextField } from './form';
+import { TextField } from './form/TextField';
 
 export const SEARCH_DEBOUNCE_MS = 350;
 export const SEARCH_INPUT_MARK = 'data-search-input';

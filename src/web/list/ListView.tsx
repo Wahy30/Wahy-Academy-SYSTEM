@@ -1,5 +1,5 @@
 import { Fragment, useContext, useEffect, useState, type ReactNode, type MouseEvent, type KeyboardEvent, type ComponentType } from 'react';
-import { CheckField } from '../form';
+import { CheckField } from '../form/CheckField';
 import './list.css'; // CSS الليست والجداول والكانبان — منقول من styles.css (6 ديسمبر 2026)
 import { DataTable, EmptyState, LoadingState } from '../components';
 import { TableScroll } from './TableScroll';

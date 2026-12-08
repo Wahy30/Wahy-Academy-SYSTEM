@@ -17,7 +17,15 @@ const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPa
 const globals = new Set(['dialog.tsx','pending.tsx','notice.tsx','components.tsx','ViewContainer.tsx','ViewContainer.css','ControlPanel.tsx','Navigation.tsx','icons.tsx','search.tsx','disabled-reason.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css',
   'page-title.tsx','page-description.ts','reason-lines.ts','nav-guard.tsx','Breadcrumbs.tsx','ScreenTitle.tsx','StatePanel.tsx','StatusNotice.tsx',
   'actions/ActionButton.tsx','actions/RefreshButton.tsx','actions/index.ts','status/StatusPill.tsx','status/tones.ts','status-bar/StatusBar.tsx','ribbon/StateRibbon.tsx',
-  'routes/resolve.ts']);
+  'routes/resolve.ts',
+  // (inventory ٨ ديسمبر ٢٠٢٦) بدائيات الإدخال المشتركة (TextField/FormField/CheckField/RadioField/TextArea/
+  // PasswordField) هي كنترولات عامة زي StatusPill وActionButton — أي واجهة في طبقة ١ بتحتاجها (dialog،
+  // search، ListView، FilterControls). مكانها في الملف مش هو اللي يحدد طبقتها: طبقة ٢ تفضل للتخطيط
+  // (FormSheet/FormView/notebook/statusbar) اللي بيعتمد على طبقة ١. الاستيراد يبقى من الملف نفسه
+  // مش من `form/index.ts`، لأن البرميل بيصدّر التخطيط كمان.
+  'form/FormField.tsx','form/TextField.tsx','form/TextArea.tsx','form/CheckField.tsx','form/RadioField.tsx','form/PasswordField.tsx',
+  // (inventory) ملفات الإقلاع في جذر src/web: بتشتغل قبل/حول التطبيق، مش جواه، ومابتعتمدش على أي كلاس أعلى.
+  'boot-recovery.ts','page-error-boundary.tsx']);
 function layer(p: string): number {
   if (/^src\/(shared|contracts)\//.test(p)) return 0;
   if (p === 'src/web/tokens.css' || foundation.has(p.replace(/^src\/web\//,''))) return 0;

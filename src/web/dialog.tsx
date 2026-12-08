@@ -1,7 +1,7 @@
 // الحوارات المشتركة (مرحلة D): حوار واحد على <dialog> الأصلي بدل window.confirm/window.prompt،
 // عشان التأكيد يبقى جزء من الشاشة: اسم اللي بيتأثر، سبب مكتوب لما العملية محتاجة توثيق، وإرجاع الفوكس لمكانه.
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { TextField } from './form';
+import { TextField } from './form/TextField';
 
 export type DialogProps = { title: ReactNode; children?: ReactNode; actions?: ReactNode; onClose: () => void; busy?: boolean; className?: string; ariaLabel?: string };
 

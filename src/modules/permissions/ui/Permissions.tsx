@@ -8,6 +8,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
+import { FormNotices, type FormNoticeTone } from '../../../web/form';
 import './permissions.css';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
@@ -33,6 +34,9 @@ export function Permissions({ me }: { me: Me }) {
   const [draft, setDraft] = useState<Partial<Record<Role, Grants>> | null>(null);
   const [query, setQuery] = useState(''), [role, setRole] = useState<Role | ''>('');
   const [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [readOnly, setReadOnly] = useState(false);
+  // نغمة الإشعار جزء من معناه: «جارٍ الحفظ» معلومة، و«اتحفظ» نجاح، ونص الخطأ خطر — كلهم نفس الشريط المشترك.
+  const [flashTone, setFlashTone] = useState<FormNoticeTone>('info');
+  const say = (text: string, tone: FormNoticeTone) => { setFlash(text); setFlashTone(tone); };
 
   // لو الـAPI لسه مش منشور (الفرع ده قبل الدمج) الشاشة بتفضل تعرض مصفوفة الكود نفسها للقراءة،
   // وبتقول إن الحفظ محتاج الـAPI — مفيش واجهة بتوعد بحفظ مش موجود.
@@ -71,7 +75,7 @@ export function Permissions({ me }: { me: Me }) {
 
   const save = async () => {
     if (!view || !current || busy) return;
-    setBusy(true); setFlash('جارٍ الحفظ…');
+    setBusy(true); say('جارٍ الحفظ…', 'info');
     try {
       for (const r of dirty) {
         const row = current[r] ?? {};
@@ -82,9 +86,9 @@ export function Permissions({ me }: { me: Me }) {
         // {} معناها «الدور رجع للافتراضي بالكامل» — الـAPI بيستبدل خريطة الاستثناءات.
         await api('PATCH', '/permissions/roles/' + r, { grants });
       }
-      setFlash('اتحفظ. الصلاحيات بتتطبق على الـAPI فورًا.');
+      say('اتحفظ. الصلاحيات بتتطبق على الـAPI فورًا.', 'success');
       load();
-    } catch (e) { setFlash(errorText(e)); }
+    } catch (e) { say(errorText(e), 'danger'); }
     finally { setBusy(false); }
   };
 
@@ -118,9 +122,11 @@ export function Permissions({ me }: { me: Me }) {
   const roles: Role[] = role ? [role] : [...ROLES];
 
   return <ScreenContainer as="div" className="permissions-screen" width="wide">
-    {flash && <p className="note" role="status">{flash}</p>}
-    {readOnly && <p className="billing-notice" role="note">الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).</p>}
-    {dirty.length > 0 && <p className="hint" role="status">فيه تعديلات مش متحفظة على: {dirty.map(r => ROLE_LABEL[r]).join('، ')}.</p>}
+    <FormNotices label="تنبيهات شاشة الصلاحيات" items={[
+      flash ? { key: 'flash', content: flash, tone: flashTone, role: flashTone === 'danger' ? 'alert' as const : 'status' as const } : null,
+      readOnly ? { key: 'readonly', content: 'الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).', tone: 'warning' as const, role: 'note' as const } : null,
+      dirty.length > 0 ? { key: 'dirty', content: 'فيه تعديلات مش متحفظة على: ' + dirty.map(r => ROLE_LABEL[r]).join('، ') + '.', tone: 'warning' as const, role: 'status' as const } : null,
+    ]} />
     {areas.map(area => {
       const perms = visible.filter(p => (PERMISSION_AREA[p] ?? 'أخرى') === area);
       if (!perms.length) return null;
@@ -167,7 +173,7 @@ export function Permissions({ me }: { me: Me }) {
         </DataTable>
       </section>;
     })}
-    {noEffect.length > 0 && <p className="hint perm-noeffect" role="note">المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: {noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ')}.</p>}
+    {noEffect.length > 0 && <FormNotices label="مفاتيح بلا أثر" items={[{ key: 'noeffect', content: 'المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: ' + noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ') + '.', tone: 'warning' as const, role: 'note' as const }]} />}
     <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
   </ScreenContainer>;
 }

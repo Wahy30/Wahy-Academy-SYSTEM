@@ -22,7 +22,7 @@ import { GroupStatus, TrialDetail } from './TrialDetail';
 import { TimeSide } from './TrialSlots';
 import { DateField } from '../../../web/ui/components';
 import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
-import { LinkButton } from '../../../web/ui/actions';
+import { LinkButton, AddButton } from '../../../web/ui/actions';
 // مقياس 7 ديسمبر: محجوزة/اتأجلت تيل · حضرت أخضر · محضرتش أصفر · اتلغت أحمر.
 const TRIAL_TONES: Record<string, 'info' | 'success' | 'warning' | 'danger'> = { booked: 'info', attended: 'success', no_show: 'warning', rescheduled: 'info', cancelled: 'danger' };
 type View={kind:'list'|'create'}|{kind:'detail'|'rebook';id:string};
@@ -86,9 +86,11 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
       {showTeacher&&<FilterSelect label="المدرس" value={query.teacher_id} disabled={busy} options={teacherOptions} allLabel="كل المدرسين" onChange={v=>changeFilter('teacher_id',v)}/>}
       {familyOptions&&<FilterSelect label="الأسرة (الأسر المتاحة في الصفحة الأولى)" value={query.family_id} disabled={busy} options={familyFilterOptions} allLabel="كل الأسر" onChange={v=>changeFilter('family_id',v)}/>}
       <CheckField ariaLabel="مستني جروب واتساب التجربة" label="مستني جروب واتساب التجربة" disabled={busy} checked={query.waiting_group_link==='true'} onChange={v=>changeFilter('waiting_group_link',v?'true':'')}/><RefreshButton onClick={list.reload} target="التجارب" busy={busy} /></FilterBar> : undefined;
-  const registered = useToolbar({ filters, facets }, JSON.stringify([allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
+  // زرار الإضافة في التولبار (قرار ٨ ديسمبر ٢٠٢٦)؛ من غير شِل بيترسم جنب الفلاتر زي ما هي.
+  const addAction = view.kind==='list'&&bookable?<AddButton noun="تجربة" busy={busy} onClick={()=>leave(onCreate)}/>:undefined;
+  const registered = useToolbar({ filters, facets, actions: addAction }, JSON.stringify([bookable, allowed, scopeReady, view.kind, query, busy, catalogs, teachers, familyOptions, ownScope, readTeachers(me)]));
   if(!allowed)return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة التجارب." />;
-  return <section className="coordination-trials"><PageHeader action={view.kind==='list'&&bookable?<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>حجز تجربة</>} onClick={()=>leave(onCreate)} />:undefined}/>
+  return <section className="coordination-trials"><PageHeader/>
     {me.user.role==='sales'&&<p className="hint">التجارب الحالية بتظهر لكل الأسر. الحجز الجديد وتفاصيل الأسرة في نطاق الأسر المسندة لحسابك فقط. إعادة الحجز والإجراءات على التجارب الموجودة تفضل حسب صلاحياتك.</p>}
     {notice&&<p role="status">{notice}</p>}{mutation.message&&<ErrorState code={mutation.code}/>}
     {mutation.uncertain&&<section className="card"><h3>مراجعة نتيجة العملية</h3><p>راجع البيانات الحالية قبل أي محاولة تانية. متكررش إجراء ممكن يكون اتنفذ.</p><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="مراجعة البيانات من السيستم" action={{ visible: true, allowed: !mutation.pending }} onClick={review} />
@@ -104,7 +106,7 @@ export function Trials({me,record,rebook,onOpen,onCreate,onRebook,onBack}:{me:Me
     {labels.resource.status==='loading'&&<LoadingState/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} read network={teacherRead.resource.network} retry={teacherRead.reload}/>}
     {scopeReady&&view.kind==='list'&&catalogs&&<><p className="hint">الفترة الافتراضية اليوم إلى +7 أيام بتوقيت القاهرة. تاريخ النهاية مش شامل. حد القائمة {query.limit} تجربة.</p>
-      {!registered && filters}
+      {!registered && addAction}{!registered && filters}
       {!validList(query)&&<ErrorState message="راجع فلاتر البحث والتواريخ."/>}{list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>}
       {list.resource.status==='ready'&&<>{rows.length>=query.limit&&<p className="hint">النتائج محدودة. ضيّق فترة البحث أو الفلاتر لعرض باقي التجارب.</p>}{!rows.length?<EmptyState/>:<ListView label="قائمة التجارب" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'cairo', label:'القاهرة', render:t=><><TimeSide side={t.cairo}/></> },

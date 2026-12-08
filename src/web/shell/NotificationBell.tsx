@@ -6,7 +6,7 @@ import { api, readErrorText, type Me } from '../api';
 import { canOpenPage, type Page } from '../access';
 import { toHash } from '../hash-route';
 import { cairoDay, formatInstantShort } from '../format';
-import { LabelSelect } from '../ui/components';
+import { LabelSelect, SectionTabs } from '../ui/components';
 import { Icon } from '../ui/icons';
 import {
   NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_CATEGORY_FILTERS, NOTIFICATION_SEVERITY_LABELS, SEVERITY_RANK,
@@ -150,11 +150,8 @@ export function NotificationBell({ me, onNavigate }: { me: Me; onNavigate: (p: P
           </button>
         </li>)}
       </ul>}
-      <div className="notif-filters" role="tablist" aria-label="فلتر الإشعارات">
-        {(Object.keys(FILTER_LABELS) as NotificationFilter[]).map(f => <button type="button" role="tab" key={f} aria-selected={n.filter === f} className={n.filter === f ? 'active' : ''} onClick={() => n.setFilter(f)}>
-          {FILTER_LABELS[f]}{f === 'unread' && (n.summary?.unread ?? 0) > 0 ? ` (${n.summary!.unread})` : ''}
-        </button>)}
-      </div>
+      <SectionTabs label="فلتر الإشعارات" active={n.filter} onChange={n.setFilter}
+        choices={(Object.keys(FILTER_LABELS) as NotificationFilter[]).map(f => [f, FILTER_LABELS[f] + (f === 'unread' && (n.summary?.unread ?? 0) > 0 ? ` (${n.summary!.unread})` : '')] as const)} />
       {/* ٨ ديسمبر ٢٠٢٦: على `LabelSelect` المشترك — نفس `<label className="notif-category">` ونفس الاسم على `aria-label`. */}
       <LabelSelect className="notif-category" label="التصنيف" ariaLabel="فلتر تصنيف الإشعارات" allowEmpty={false}
         value={n.category} onChange={v => n.setCategory(v as NotificationCategoryFilter)}

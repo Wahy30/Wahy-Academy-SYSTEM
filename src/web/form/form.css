@@ -83,10 +83,6 @@
    قرار ٧ ديسمبر ٢٠٢٦: 24px بدل 96px — الـ96px كان الفراغ الزايد تحت الصفحة (قاعدة الموبايل ≤475px سايباها 96px). */
 .wahy-form-view[data-record] .wahy-form-aside { padding-block-end: 24px; }
 .wahy-form-aside .chatter { border-radius: 0; box-shadow: none; padding: 12px 16px; gap: .5rem; }
-.wahy-form-aside .chatter-tabs { gap: 0; border-block-end: 1px solid var(--border); }
-.wahy-form-aside .chatter .chatter-tabs button { min-height: 32px; padding: .3rem .8rem; border: 0 !important; border-block-end: 2px solid transparent !important; border-radius: 0 !important; background: transparent !important; color: var(--ink-2, var(--c-muted)) !important; font-weight: 600; box-shadow: none !important; }
-/* !important هنا عشان أزرار billing-secondary/primary-action عليها !important عامة في styles.css (سطر 59). */
-.wahy-form-aside .chatter .chatter-tabs button[aria-pressed=true] { color: var(--brand) !important; border-block-end-color: var(--brand) !important; }
 .wahy-form-aside .chatter-actions .primary-action { min-height: 30px; padding: .25rem .9rem; font-size: .82rem; }
 @container wahy-form (min-width: 1260px) {
   /* الشاتر جنب الفورم: عمود أبيض بطول الشاشة وخط فاصل بينه وبين الفورم (الشاتر يمين زي ما هو). */

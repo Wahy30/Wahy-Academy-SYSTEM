@@ -3,7 +3,7 @@ import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton
 import { RefreshButton } from '../../../web/ui/actions/RefreshButton';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, HttpError, type Role } from '../../../web/api';
-import { LoadingState, EmptyState, ltrIsolate, FileField } from '../../../web/ui/components';
+import { LoadingState, EmptyState, ltrIsolate, FileField, SectionTabs } from '../../../web/ui/components';
 import { ARCHIVE_BYTES } from '../old-chat-upload-format';
 import { ArchiveError, OLD_CHAT_ROOT, parseArchive, uploadArchive, type Archive, type ClassifierSettings, type Progress, type Provider, type Review } from './old-chat-client';
 import './old-chat.css';
@@ -60,7 +60,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
     </section>
     {error&&<p className="error" role="alert">{error}</p>}{message&&<p role="status" className="note">{message}</p>}
     {config&&!config.upload_enabled&&<p role="status" className="card">الاستيراد مش متاح في البيئة الحالية. هيتفعل بعد الموافقة وتجهيز بيئة الاختبار.</p>}
-    {config?.upload_enabled&&<><div className="section-tabs old-chat-tabs" aria-label="خطوات المحادثات القديمة"><button type="button" aria-pressed={tab==='import'} disabled={busy} onClick={()=>setTab('import')}>رفع الأرشيف</button><ActionButton shape="legacy" reasonVisible={false} label="مراجعة التصنيف" action={{ visible: true, allowed: !(busy) }} onClick={()=>{setTab('review');void operation(signal=>refresh(signal));}} /></div>
+    {config?.upload_enabled&&<><SectionTabs label="خطوات المحادثات القديمة" choices={[['import','رفع الأرشيف'],['review','مراجعة التصنيف']] as const} active={tab} disabled={busy} onChange={next=>{setTab(next);if(next==='review')void operation(signal=>refresh(signal));}}/>
     <section className="card old-chat-panel"><h3>تقدم الأرشيف</h3>{progress?<><progress aria-label="تقدم رفع الأرشيف" value={staged} max={progress.total||1}/><p>{ltrIsolate(staged.toLocaleString('ar-EG-u-nu-latn'))} من {ltrIsolate(progress.total.toLocaleString('ar-EG-u-nu-latn'))}</p><div className="old-chat-metrics">{(['pending','classified','converted','failed','erased'] as const).map(k=><div key={k}><span>{states[k]}</span><strong>{progress[k].toLocaleString('ar-EG-u-nu-latn')}</strong></div>)}</div></>:<p role="status">مش متاح</p>}<RefreshButton target="التقدم" busy={busy} onClick={()=>void operation(signal=>refresh(signal))} /></section>
     {tab==='import'?<section className="card old-chat-panel"><h3>اختيار الملف أو لصق البيانات</h3><p className="hint">NDJSON: كل سطر محادثة بمفاتيح <bdi>phone, parent_name, raw_text</bdi>. حتى 1800 محادثة و2000 حرف للمحادثة، بدون قص. للاستكمال اختار نفس المصدر ونفس المسؤول.</p>
       <FileField label="ملف المحادثات" accept=".ndjson,.jsonl,.txt" disabled={busy} onFile={f=>{clear();void operation(async signal=>{if(f.size>ARCHIVE_BYTES)throw new ArchiveError();const bytes=await f.arrayBuffer();let content:string;try{content=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}catch{throw new ArchiveError();}const value=await parseArchive(content);if(!signal.aborted){setArchive(value);setSent(0);}});}}/>

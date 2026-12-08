@@ -15,10 +15,10 @@ it('tokens.css is the single source of the Sanctuary Precision palette', () => {
     ['c-border', '#e5eeff'], ['c-text-strong', '#0b1c30'], ['c-muted', '#6f7975'],
     ['c-gold', '#7d5700'], ['c-gold-container', '#fcc666'], ['c-gold-on-container', '#755100'],
     ['c-gold-soft', '#ffdeaa'], ['c-gold-line', '#f3be5f'], ['c-gold-ink', '#271900'],
-    ['c-paid-text', '#0f5c4b'], ['c-paid-bg', '#ecfdf5'], ['c-paid-border', '#abf1da'],
-    ['c-pending-text', '#7d5700'], ['c-pending-bg', '#fffbeb'], ['c-pending-border', '#ffdeaa'],
-    ['c-critical-text', '#93000a'], ['c-critical-bg', '#fef2f2'], ['c-critical-border', '#ffdad6'],
-    ['c-info-text', '#1e40af'], ['c-info-bg', '#eff4ff'], ['c-info-border', '#cbdbf5'],
+    ['c-paid-text', '#0f5c4b'], ['c-paid-bg', '#c6eadf'], ['c-paid-border', '#abf1da'],
+    ['c-pending-text', '#7d5700'], ['c-pending-bg', '#ffdeaa'], ['c-pending-border', '#f3be5f'],
+    ['c-critical-text', '#93000a'], ['c-critical-bg', '#ffdad6'], ['c-critical-border', '#ba1a1a'],
+    ['c-info-text', '#3f4945'], ['c-info-bg', '#eff4ff'], ['c-info-border', '#cbdbf5'],
     ['c-error', '#ba1a1a'], ['c-error-container', '#ffdad6'],
   ]) expect(tokens).toMatch(new RegExp(`--${k}:\\s*${v};`, 'i'));
 });

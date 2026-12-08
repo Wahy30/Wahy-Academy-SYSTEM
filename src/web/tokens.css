@@ -19,8 +19,8 @@
   /* ---------- الأخضر الأساسي ---------- */
   --c-primary: #0f5c4b;           /* CTA / زر أساسي / عنصر نشط */
   --c-primary-dark: #004335;      /* الشريط الجانبي والرأس */
-  --c-primary-hover: #0b4639;
-  --c-primary-active: #08362c;
+  --c-primary-hover: #005141;
+  --c-primary-active: #004335;
   --c-on-primary: #ffffff;
   --c-nav: #1f4038;               /* Tertiary / Navigation Dark */
 
@@ -34,23 +34,23 @@
 
   /* ---------- الحالة: Active / Paid ---------- */
   --c-paid-text: #0f5c4b;
-  --c-paid-fg: #10b981;
-  --c-paid-bg: #ecfdf5;
+  --c-paid-fg: #8fd4be;
+  --c-paid-bg: #c6eadf;
   --c-paid-border: #abf1da;
 
   /* ---------- الحالة: Pending / Scheduled ---------- */
   --c-pending-text: #7d5700;
-  --c-pending-bg: #fffbeb;
-  --c-pending-border: #ffdeaa;
+  --c-pending-bg: #ffdeaa;
+  --c-pending-border: #f3be5f;
 
   /* ---------- الحالة: Critical / Overdue / Canceled ---------- */
   --c-critical-text: #93000a;
-  --c-critical-bg: #fef2f2;
-  --c-critical-border: #ffdad6;
+  --c-critical-bg: #ffdad6;
+  --c-critical-border: #ba1a1a;
 
   /* ---------- الحالة: Informational / Trial ---------- */
-  --c-info-text: #1e40af;
-  --c-info-fg: #3b82f6;
+  --c-info-text: #3f4945;
+  --c-info-fg: #3f4945;
   --c-info-bg: #eff4ff;
   --c-info-border: #cbdbf5;
 

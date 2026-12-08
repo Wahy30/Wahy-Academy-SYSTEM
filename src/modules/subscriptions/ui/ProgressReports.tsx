@@ -13,6 +13,7 @@ import { formatInstant } from '../../../web/format';
 import { CONTENT_LABEL, SEND_LABEL } from './ProgressReportPage';
 import { useAct, items } from '../../conversations/ui/shared';
 import { CONTENT_TONE, SEND_TONE } from './ProgressReportPage';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string }[] }
 interface Report { id: string; subscription_id: string; family_id: string; family_name: string | null; child_name: string | null; teacher_name: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; support_points: string | null; next_month_plan: string | null; content_state: 'draft' | 'approved'; send_state: 'not_sent' | 'sent' | 'failed'; version: number; submitted_at: string; sent_to_parent_at: string | null; updated_at: string }
@@ -54,7 +55,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
     { id: 'status', label: 'الحالة', value: statusFilter, display: optionLabel(STATUS_OPTIONS, statusFilter), onRemove: () => setStatusFilter('') },
     { id: 'month', label: 'الشهر', value: monthFilter, onRemove: () => setMonthFilter('') },
   ]);
-  const actions = <button type="button" className="link" onClick={list.reload}>تحديث</button>;
+  const actions = <RefreshButton onClick={list.reload} />;
   // السيرفر بيرجّع الإجمالي على نفس الفلتر، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
   const offset = cursors.at(-1)?.offset ?? 0, loaded = listPage?.items.length ?? 0;
   const cursorPager = listPage ? { count: cursors.length, next: listPage.next_cursor, total: listPage.total, from: loaded ? offset + 1 : 0, to: offset + loaded, onBack: () => setCursors(c => c.slice(0, -1)), onNext: (next: string) => setCursors(c => [...c, { id: next, offset: offset + loaded }]) } : undefined;

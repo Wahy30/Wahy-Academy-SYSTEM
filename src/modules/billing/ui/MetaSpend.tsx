@@ -8,6 +8,7 @@ import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from './parts';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
 type Snapshot = {date: string; requested_at: string; spend: number | null};
@@ -94,7 +95,7 @@ export function MetaSpend() {
           onClick={() => setRequest(value => value + 1)}>
           {snapshot.resource.status === 'loading' ? 'جارٍ السحب…' : 'اسحب الآن'}
         </button>
-        <button type="button" className="billing-secondary" onClick={sync.reload}>تحديث السجل اليومي</button>
+        <RefreshButton onClick={sync.reload} target="السجل اليومي" variant="secondary" />
       </div>
       <p className="hint">صرف اليوم الجاري تقديري حسب أحدث أرقام متاحة من Meta وقد يتأخر تحديثه. يظهر هنا لحين إغلاق اليوم.</p>
       {snapshot.resource.status === 'error' && <ErrorState message="صرف النهارده ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب بعد شوية." retry={snapshot.reload}/>}

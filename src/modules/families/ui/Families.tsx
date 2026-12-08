@@ -12,6 +12,7 @@ import { labelFor, nextStepLabel } from '../../../web/labels';
 import { FamilyForm } from './FamilyForm';
 import { FamilyDetail } from './FamilyDetail';
 import { autoOpenMatch, createFamily, FAMILY_PAGE_SIZE, familyLabels, inFamilyScope, listFamilies, lostFamilies, lookupPhone, readFamilies, seePhones, writeFamilies, PRIORITY_LABELS, type FamilyLabels } from './client';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLabels|null;onOpen:(id:string)=>void;onCreate:()=>void;onImport:()=>void}){
   const phones=seePhones(me),canImport=me.permissions.includes('imports.manage'),[stage,setStage]=useState(''),[nameInput,setNameInput]=useState(''),[phoneInput,setPhoneInput]=useState(''),[cursors,setCursors]=useState<string[]>([]),[mode,setMode]=useState<ViewMode>('list');
@@ -40,7 +41,7 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
     // قرار المنسق 5 ديسمبر: الاستيراد الجماعي مالك/أدمن بس — الزرار بيختفي عن المبيعات (بإذن imports.manage) مش بيتعطّل.
     actions: <><button type="button" className="primary-action" onClick={onCreate}>إضافة أسرة</button>{canImport&&<button type="button" className="billing-secondary" onClick={onImport}>استيراد</button>}</>,
     search: { label: 'بحث باسم الأسرة أو الطفل', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الأسرة أو الطفل' },
-    filters: <>{labels&&<LabelSelect label="المرحلة" value={stage} options={labels.stages} onChange={v=>setStage(v)}/>}{phones&&<SearchInput label="بحث برقم التواصل" value={phoneInput} onChange={setPhoneInput} numeric placeholder="اكتب جزء من الرقم"/>}<button type="button" className="link" onClick={reload}>تحديث</button></>,
+    filters: <>{labels&&<LabelSelect label="المرحلة" value={stage} options={labels.stages} onChange={v=>setStage(v)}/>}{phones&&<SearchInput label="بحث برقم التواصل" value={phoneInput} onChange={setPhoneInput} numeric placeholder="اكتب جزء من الرقم"/>}<RefreshButton onClick={reload} /></>,
     view: { mode, available: ['list', 'kanban'], onChange: setMode },
     pager: { from: pageNo*FAMILY_PAGE_SIZE + 1, to: pageNo*FAMILY_PAGE_SIZE + rowsReady.length, total: pageData?.total, canPrev: cursors.length>0, canNext: !!pageData?.next_cursor, onPrev: () => setCursors(c=>c.slice(0,-1)), onNext: () => { const n=pageData?.next_cursor; if(n) setCursors(c=>[...c,n]); } },
   }, JSON.stringify([stage, nameInput, phoneInput, cursors.length, resource.status, rowsReady.length, pageData?.total ?? null, pageData?.next_cursor ?? null, mode, !!labels]));
@@ -62,7 +63,7 @@ function LostFamilies({me,labels,onOpen}:{me:Me;labels:FamilyLabels|null;onOpen:
   const columns: ListColumn<LostRow>[] = [{key:'family',label:'الأسرة',render:f=><button type="button" className="link" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></button>},{key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'source',label:'المصدر',render:f=>labels?labelFor(labels.sources,f.source_key):'…'},{key:'reason',label:'السبب',render:f=>f.lost_reason==='assignee_inactive'?'المسؤول مش نشط':f.lost_reason==='next_step_overdue'?'موعد متابعة فات':'سبب مش متاح'}];
   if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
   columns.push({key:'due',label:'الموعد (القاهرة)',render:f=>formatInstant(f.next_step_at,undefined,'مفيش متابعة')});
-  return <><p className="hint">القائمة من النظام: موعد متابعة فات أو مسؤول مش نشط. بتظهر لحد 200 أسرة، ومش بتعني مرحلة الخسارة.</p><button className="link" type="button" onClick={reload}>تحديث المتابعات</button>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>} {resource.status==='ready'&&(resource.data.length===0?<EmptyState message="مفيش متابعات متأخرة."/>:<ListView label="عملاء يحتاجون متابعة" rows={resource.data} rowKey={f=>f.id} columns={columns} tableLayout="plain"/>)}</>;
+  return <><p className="hint">القائمة من النظام: موعد متابعة فات أو مسؤول مش نشط. بتظهر لحد 200 أسرة، ومش بتعني مرحلة الخسارة.</p><RefreshButton onClick={reload} target="المتابعات" />{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>} {resource.status==='ready'&&(resource.data.length===0?<EmptyState message="مفيش متابعات متأخرة."/>:<ListView label="عملاء يحتاجون متابعة" rows={resource.data} rowKey={f=>f.id} columns={columns} tableLayout="plain"/>)}</>;
 }
 function CreateFamily({me,labels,onOpen,onBack}:{me:Me;labels:FamilyLabels;onOpen:(id:string)=>void;onBack:()=>void}){
   const mutation=useMutation(),[duplicate,setDuplicate]=useState<{id:string|null}|null>(null);

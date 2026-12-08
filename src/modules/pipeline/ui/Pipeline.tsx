@@ -11,6 +11,7 @@ import { applyMove, cardsForStage, initialBoard, mergeBoardPage } from './board-
 import { canMoveCard, getBoard, getHistory, moveCard, type Board, type BoardCard, type Column, type MoveBody } from './client';
 import { MoveCardDialog } from './MoveCardDialog';
 import type { StageKey } from '../../../contracts/types';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // مقياس 7 ديسمبر: أولوية عالية أحمر · متوسطة أصفر · منخفضة محايد.
 const PRIORITY_TONES: Record<string, 'danger' | 'warning' | 'neutral'> = { hot: 'danger', warm: 'warning', cold: 'neutral' };
 
@@ -37,7 +38,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
     if(result.status==='error'&&result.code==='conflict')onRefresh(result.message);
   }
   return <>
-    <div className="screen-actions"><button type="button" className="link" disabled={mutation.pending||mutation.uncertain} onClick={()=>onRefresh()}>تحديث اللوحة</button></div>
+    <div className="screen-actions"><RefreshButton onClick={()=>onRefresh()} target="اللوحة" busy={mutation.pending||mutation.uncertain} /></div>
     {mutation.message&&<ErrorState message={mutation.message}/>}
     {mutation.uncertain&&<button type="button" onClick={()=>onRefresh('راجع المرحلة الحالية قبل أي نقل جديد.')}>مراجعة اللوحة من السيستم</button>}
     {card&&canMoveCard(me,card)&&!mutation.uncertain&&<MoveCardDialog key={card.id+':'+card.expected_last_history_id} me={me} card={card} columns={state.columns} busy={mutation.pending} onCancel={()=>setSelected(null)} onMove={body=>void submit(body)}/>}
@@ -52,7 +53,7 @@ function BoardContent({me,board,onOpenFamily,onRefresh}:{me:Me;board:Board;onOpe
 export function Pipeline({me,onOpenFamily}:{me:Me;onOpenFamily:(id:string)=>void}){
   const {resource,reload}=useResource(readFamilies(me)?'board':null,s=>getBoard(me,s)),[notice,setNotice]=useState<string|null>(null);
   const refresh=(message?:string)=>{setNotice(message??null);reload();};
-  return <section><PageHeader action={resource.status!=='ready'?<button type="button" className="link" onClick={()=>refresh()}>تحديث اللوحة</button>:undefined}><p className="hint">المرحلة الفعلية من سجل الانتقالات. الأعداد المؤقتة ممكن تتأخر. التحويل النهائي هو الدفع، مش الاشتراك.</p></PageHeader>
+  return <section><PageHeader action={resource.status!=='ready'?<RefreshButton onClick={()=>refresh()} target="اللوحة" />:undefined}><p className="hint">المرحلة الفعلية من سجل الانتقالات. الأعداد المؤقتة ممكن تتأخر. التحويل النهائي هو الدفع، مش الاشتراك.</p></PageHeader>
     {notice&&<p className="note" role="status">{notice}</p>}
     {resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<BoardContent me={me} board={resource.data} onOpenFamily={onOpenFamily} onRefresh={refresh}/>}

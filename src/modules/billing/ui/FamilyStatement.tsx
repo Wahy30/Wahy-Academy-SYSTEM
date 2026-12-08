@@ -21,6 +21,7 @@ const currencyLabel: Record<string, string> = { USD: 'الدولار الأمر�
 // تسميات أسباب المرتجع من الملف المشترك (مراجعة 7 ديسمبر 2026: كانت بصيغة رابعة مختلفة).
 import { refundReasonLabel } from './reversal-reasons';
 import { DateField } from '../../../web/components';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // نفس لفظ اختيار نوع العكس في شاشة التصحيحات، عشان المستخدم يشوف نفس المصطلح في المكانين.
 const reversalMode: Record<string, string> = { cash_correction: 'تصحيح: الدفعة متحسبش خالص', to_credit: 'الفلوس تفضل رصيد للأسرة' };
 const ref = (value: string | null) => (value ? <bdi className="billing-id" dir="ltr">{value}</bdi> : <span className="billing-unavailable-inline">مش متاح</span>);
@@ -60,7 +61,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   </section>;
   if (!allowed) return null;
   return <section className="billing-panel family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <button type="button" className="link" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</button>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<button type="button" className="billing-secondary" onClick={reload}>تحديث الكشف</button></div></header>
+    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <button type="button" className="link" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</button>}{onOpenFull && <button type="button" className="billing-secondary" onClick={onOpenFull}>فتح كشف الحساب</button>}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

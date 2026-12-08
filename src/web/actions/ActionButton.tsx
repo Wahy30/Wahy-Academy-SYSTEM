@@ -32,14 +32,16 @@ export type ActionButtonProps = {
   /** داخلي: ActionBar بيرقّي أول إجراء متاح لأساسي لو مفيش أساسي ظاهر. */
   promoted?: boolean;
   className?: string;
+  /** نص لقارئ الشاشة لما يكون نص الزرار الظاهر مش كفاية (مثال: «تحديث» لوحدها في شريط فيه أزرار كتير). */
+  ariaLabel?: string;
 };
 
-export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className }: ActionButtonProps) {
+export function ActionButton({ action, label, onClick, tone = 'secondary', busy = false, promoted = false, className, ariaLabel }: ActionButtonProps) {
   if (!action?.visible) return null;
   const shown: ActionTone = promoted ? 'primary' : tone;
   const reason = action.allowed ? null : action.reason ?? ACTION_UNAVAILABLE;
   return <ReasonedButton type="button" data-tone={shown} className={'wahy-action wahy-action-' + shown + (className ? ' ' + className : '')}
-    disabled={!action.allowed || busy} aria-busy={busy || undefined} reason={reason} onClick={onClick}>{label}</ReasonedButton>;
+    disabled={!action.allowed || busy} aria-busy={busy || undefined} aria-label={ariaLabel} reason={reason} onClick={onClick}>{label}</ReasonedButton>;
 }
 
 /** إجراء محلي مش جاي من السيرفر (طباعة، إغلاق): ظاهر ومسموح دايمًا. */

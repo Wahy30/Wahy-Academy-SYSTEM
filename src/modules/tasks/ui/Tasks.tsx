@@ -14,6 +14,7 @@ import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
 const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
 
@@ -52,7 +53,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {id:'status',label:'حالة المهمة',value:status,defaultValue:'open',display:optionLabel(statusOptions,status),onRemove:()=>changeStatus('open')},
     {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
   ]);
-  const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<button type="button" className="link" onClick={reload}>تحديث المهام</button></>;
+  const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<RefreshButton onClick={reload} target="المهام" /></>;
   // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
   const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0;
   const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,from:loaded?offset+1:0,to:offset+loaded,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,{id:next,offset:offset+loaded}])}:undefined;
@@ -85,7 +86,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
   return <>
     <div className="screen-actions">
       <button className="link" type="button" disabled={mutation.pending} onClick={onBack}>رجوع للمهام</button>
-      <button className="link" type="button" disabled={busy} onClick={refresh}>تحديث التفاصيل</button>
+      <RefreshButton onClick={refresh} target="التفاصيل" busy={busy} />
     </div>
     {notice&&<p className={failed?'error':'note'} role={failed?'alert':'status'}>{notice}</p>}
     {mutation.uncertain&&<ErrorState message={mutation.message??REASON_TEXT.result_uncertain}/>}

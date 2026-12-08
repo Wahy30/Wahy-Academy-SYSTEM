@@ -6,6 +6,7 @@ import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { useAct } from './shared';
 import '../../meta/ui/metaConnection.css';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 interface View {
   configured: boolean; key_available: boolean; has_api_token: boolean; has_webhook_key: boolean; channel_id: number | null; business_number: string | null;
@@ -59,7 +60,7 @@ export function RespondioConnection() {
         <button type="button" disabled={busy || !d.configured || d.test_status === 'testing'} onClick={() => void act('POST', path + '/test', {}, 'اتطلب الاختبار. حدّث الحالة بعد دقيقة.')}>اختبار الاتصال</button>
         <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { sending_enabled: !d.sending_enabled }, d.sending_enabled ? 'اتقفل الإرسال.' : 'اتفعّل الإرسال.')}>{d.sending_enabled ? 'إيقاف الإرسال' : 'تفعيل الإرسال'}</button>
         <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { lifecycle_sync: !d.lifecycle_sync }, 'اتحفظ.')}>{d.lifecycle_sync ? 'إيقاف مزامنة المراحل' : 'تفعيل مزامنة المراحل'}</button>
-        <button type="button" className="link" onClick={reload}>تحديث الحالة</button>
+        <RefreshButton onClick={reload} target="الحالة" />
         {d.configured && <button type="button" className="meta-disconnect" disabled={busy} onClick={() => setConfirm(true)}>فصل الربط</button>}
       </div>
       {confirm && <div className="meta-confirm"><p>هيتحذف مفتاح الوصول ومفتاح التوقيع ويتقفل الإرسال. الرسايل القديمة بتفضل محفوظة. ألغِ مفتاح الوصول من respond.io كمان.</p>

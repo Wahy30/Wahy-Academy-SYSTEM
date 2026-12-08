@@ -15,6 +15,7 @@ import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../.
 
 const ACTIVE_OPTIONS:FilterOption[]=[{value:'true',label:'نشط'},{value:'false',label:'مش نشط'}];
 import type { TeacherDraft, SlotDraft } from './validation';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // م٤: القايمة/الإضافة/الملف مسارات (`#/teachers`, `#/teachers/new`, `#/teachers/<id>`) مش state جوه الشاشة.
 // «مدرسيني» مش مسار لوحده: هي الصفحة نفسها لحساب صلاحيته «قراءة ملفه بس»، واسمها في الشريط «المدرسين».
 type View={kind:'list'|'create'|'mine'}|{kind:'profile';id:string};
@@ -31,7 +32,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   const current=detail.resource.status==='ready'?detail.resource.data:null, catalogs=labels.resource.status==='ready'?labels.resource.data:null;
   // شريط التحكم المشترك (C): البحث وفلتر الحالة والتحديث في الشريط على القايمة، والملف المفتوح بيظهر كسجل في المسار.
   const listFilters=<FilterSelect label="الحالة" value={active} options={ACTIVE_OPTIONS} allLabel="كل الحالات" disabled={busy} onChange={setActive}/>;
-  const listActions=<button type="button" className="link" disabled={busy} onClick={list.reload}>تحديث البيانات</button>;
+  const listActions=<RefreshButton onClick={list.reload} busy={busy} />;
   const searchCfg={label:'بحث بالاسم',value:nameInput,onChange:setNameInput,placeholder:'اكتب اسم المدرس'};
   const listMode=view.kind==='list'&&!!catalogs;
   const panel=listMode?{search:searchCfg,filters:listFilters,actions:listActions,facets:filterFacets([{id:'active',label:'الحالة',value:active,display:optionLabel(ACTIVE_OPTIONS,active),onRemove:()=>setActive('')}])}
@@ -72,7 +73,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     ]}/>}</>;})()}</>}
     {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState message={list.resource.message} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<section className="card"><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</section>}</>}
-    {(view.kind==='profile'||view.kind==='mine')&&<><button type="button" className="link" disabled={busy} onClick={()=>{setRevision(r=>r+1);detail.reload();}}>تحديث الملف</button><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
+    {(view.kind==='profile'||view.kind==='mine')&&<><RefreshButton onClick={()=>{setRevision(r=>r+1);detail.reload();}} target="الملف" busy={busy} /><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState message={detail.resource.message} retry={mutation.uncertain?review:detail.reload}/>}
     {current&&labels.resource.status==='ready'&&<TeacherProfile key={current.teacher.id+':'+revision} me={me} profile={current} labels={labels.resource.data} busy={busy} onSave={save} onSlotSave={saveSlot} onSlotDelete={deleteSlot} onSuspend={suspend}/>}</>}
   </section>;
 }

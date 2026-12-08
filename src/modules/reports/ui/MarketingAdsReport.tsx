@@ -5,6 +5,7 @@ import { ErrorState, LoadingState, MonthField, StatusBadge } from '../../../web/
 import { currentReportMonth } from './periods';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 type Count = { value: number | null; small_sample: boolean };
 type Metric = { value: number | null; small_sample: boolean; reason: string | null };
@@ -50,7 +51,7 @@ export function MarketingAdsReport() {
     <header className="reports-panel-heading"><h3>الإعلانات (أرقام إعلانية فقط)</h3><p>شهر ثابت بتوقيت القاهرة. الأسر محسوبة بتاريخ <strong>أول محادثة من الإعلان</strong>. «تكلفة الأسرة الدافعة» هنا صرف إعلاني ÷ أسر دافعة، مش تكلفة الاكتساب الكاملة.</p></header>
     <form noValidate className="reports-filter" onSubmit={apply}>
       <MonthField label="الشهر" value={draft} onChange={setDraft} />
-      <button type="submit">عرض</button><button type="button" className="link" onClick={reload}>تحديث</button>
+      <button type="submit">عرض</button><RefreshButton onClick={reload} />
     </form>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (resource.data.rows.length === 0 ? <p className="reports-note">مفيش صرف ولا محادثات من إعلانات في الشهر ده.</p> : <ListView label="مؤشرات الإعلانات للتسويق" tableLayout="responsive" rowKey={row=>row.key} columns={columns.map(col=>({...col,headerScope:'col'}))}

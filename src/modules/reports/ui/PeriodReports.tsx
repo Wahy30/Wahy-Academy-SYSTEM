@@ -14,6 +14,7 @@ import { STAGE_KEYS } from '../../../contracts/types';
 /** العينة صغيرة؟ (نفس القاعدة في شاشة التقارير وكارت الرئيسية — الرقم لازم يبقى واحد في الاتنين). */
 export const isSmallRatio=(r:{denominator:number|null;smallSample:boolean|null})=>r.smallSample===true||(r.denominator!==null&&r.denominator<5);
 export const SMALL_SAMPLE_TEXT='عينة صغيرة جداً';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 function RatioMetric({label,r}:{label:string;r:Ratio}){
   const sample=r.denominator===null||r.smallSample===null?null:{count:r.denominator,small_sample:r.smallSample};
   // QA 4 Dec 2026: نسبة على عينة ١ طلعت «4,200%» — رقم مش مفهوم. العينة الصغيرة بتتكتب صريحة بدل نسبة.
@@ -42,7 +43,7 @@ export function FunnelSummary({p}:{p:PeriodFunnel}){
 export function WeeklyReport({me}:{me:Me}){
   const data=useResource('weekly',s=>loadWeekly(me,s));
   return <><header className="reports-panel-heading"><h3>التقرير الأسبوعي</h3><p>آخر 7 أيام كاملة بتوقيت القاهرة.</p></header>
-    <button type="button" onClick={data.reload}>تحديث</button>
+    <RefreshButton onClick={data.reload} />
     <ReportResult resource={data.resource} reload={data.reload}>{r=><><Period from={r.from} to={r.to}/><FunnelSummary p={r.current}/></>}</ReportResult></>;
 }
 export function MonthlyReport({me}:{me:Me}){

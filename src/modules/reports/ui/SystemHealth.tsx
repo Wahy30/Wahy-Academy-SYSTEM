@@ -9,6 +9,7 @@ import { useResource } from '../../../web/useResource';
 import { canReadSystemHealth, loadSystemHealth, type CronSignal, type HealthStatus } from './client';
 import { NumberValue, ReportResult } from './ReportComponents';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // مقياس 7 ديسمبر (دفعة التوحيد ٢): نفس الوسم الموحّد ودرجاته الخمس — سليم أخضر · متأخر أصفر ·
 // فشل أحمر · مش معروف محايد (بلا درجة = رمادي الوسم). مفيش كلاس محلي بيلوّن الشارة بعد كده.
 const HEALTH_TONES: Record<HealthStatus, StatusTone | undefined> = { ok: 'success', stale: 'warning', failed: 'danger', unknown: undefined };
@@ -22,7 +23,7 @@ export function SystemHealth({me}:{me:Me}){
 }
 function Screen({me}:{me:Me}){
   const data=useResource('system-health',s=>loadSystemHealth(me,s));
-  return <ScreenContainer className="reports-screen" width="reading" dir="rtl"><PageHeader action={<button type="button" onClick={data.reload}>تحديث</button>}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
+  return <ScreenContainer className="reports-screen" width="reading" dir="rtl"><PageHeader action={<RefreshButton onClick={data.reload} />}><p className="reports-intro">المهام الدورية والأحداث والمهام المجدولة والأرقام اليومية. أي فشل بيطلع كمان مهمة تنبيه للإدارة.</p></PageHeader>
     <ReportResult resource={data.resource} reload={data.reload}>{r=><>
       <p className="reports-period">آخر قراءة: {formatInstant(r.asOf)}</p>
       <ListView label="المهام الدورية" rows={[{label:'كل 5 دقايق',c:r.cron.every5m},{label:'اليومي',c:r.cron.daily}]} rowKey={x=>x.label} tableLayout="plain" columns={[

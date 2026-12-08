@@ -11,6 +11,7 @@ import { loadLabels, type Label } from '../../../web/labels';
 import { useConfirm } from '../../../web/dialog';
 import { blockText, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 // مقياس 7 ديسمبر: مسودة محايد · اتوافق تيل · بتتبعت أصفر · خلصت أخضر · اتلغت أحمر.
 const BROADCAST_TONES: Record<string, 'neutral' | 'info' | 'warning' | 'success' | 'danger'> = { draft: 'neutral', approved: 'info', sending: 'warning', done: 'success', cancelled: 'danger' };
 
@@ -127,6 +128,6 @@ function BroadcastDetail({ id, approver, act, busy }: { id: string; approver: bo
     {approver && <div className="screen-actions">
       {b.status === 'draft' && <button type="button" className="primary-action" disabled={busy} onClick={async () => { if (await ask({ title: 'الموافقة وبدء الإرسال؟', body: b.segment_name, confirmLabel: 'موافقة وإرسال' })) void act('POST', url + '/approve', { expected_updated_at: b.updated_at }, 'اتوافق عليها. الإرسال بيمشي بدفعات.').then(reload); }}>موافقة وإرسال</button>}
       {(b.status === 'draft' || b.status === 'approved' || b.status === 'sending') && <button type="button" className="link" disabled={busy} onClick={() => void act('POST', url + '/cancel', {}, 'اتلغى الإرسال.').then(reload)}>إلغاء</button>}
-      <button type="button" className="link" onClick={reload}>تحديث</button></div>}
+      <RefreshButton onClick={reload} /></div>}
   </div>;
 }

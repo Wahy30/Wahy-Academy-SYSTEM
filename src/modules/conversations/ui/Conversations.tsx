@@ -9,6 +9,7 @@ import { formatInstant } from '../../../web/format';
 import { loadLabels, type Label } from '../../../web/labels';
 import { blockText, CATEGORY_LABELS, MESSAGE_STATUS, templateLabel, useAct, type Template, items } from './shared';
 import './conversations.css';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 interface InboxItem { family_id: string; parent_name: string | null; awaiting_since: string | null; escalated_at: string | null; window_24h_until: string | null; last_client_msg_at: string | null; last_body: string | null; last_direction: string | null; waiting_work_minutes: number | null }
 interface Inbox { sla_minutes: number; items: InboxItem[] }
@@ -31,7 +32,7 @@ export function Conversations({ me, onOpenFamily }: { me: Me; onOpenFamily?: (id
     <div className="screen-actions">
       <button type="button" className={view === 'awaiting' ? 'primary-action' : 'link'} onClick={() => setView('awaiting')}>مستني رد</button>
       <button type="button" className={view === 'all' ? 'primary-action' : 'link'} onClick={() => setView('all')}>كل المحادثات</button>
-      <button type="button" className="link" onClick={reload}>تحديث</button>
+      <RefreshButton onClick={reload} target="القايمة" />
     </div>
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -77,7 +78,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     <div className="screen-heading"><div><h3 id="thread-h"><NameText>{t.family.parent_name}</NameText></h3>
       {t.phone && <bdi dir="ltr" className="hint">{t.phone}</bdi>} {t.family.contact_opt_out && <StatusBadge tone="neutral">عدم التواصل</StatusBadge>}
       <p className="hint">{t.window_open ? `نافذة الرد مفتوحة لحد ${formatInstant(t.window?.window_72h_until && t.window.window_72h_until > (t.window.window_24h_until ?? '') ? t.window.window_72h_until : t.window?.window_24h_until)}` : 'نافذة الرد مقفولة: قوالب بس.'}{t.us_number && ' · رقم أمريكي: ممنوع القوالب التسويقية برّا نافذة الرد.'}</p></div>
-      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<button type="button" className="link" onClick={refresh}>تحديث</button><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
+      <div className="screen-actions">{onOpenFamily && <button type="button" className="link" onClick={() => onOpenFamily(familyId)}>فتح بطاقة الأسرة</button>}<RefreshButton onClick={refresh} target="المحادثة" /><button type="button" className="link" onClick={onClose}>قفل</button></div></div>
 
     {(t.family.priority_suggested || (writable && aiOn)) && <div className="convo-priority">
       {t.family.priority&&<span>الأولوية الحالية: {PRIORITY[t.family.priority] ?? t.family.priority}</span>}

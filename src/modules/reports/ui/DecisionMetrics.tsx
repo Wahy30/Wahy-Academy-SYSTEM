@@ -10,6 +10,7 @@ import type { SpendDayCoverage } from '../../../contracts/report-coverage';
 import { ChartFrame, CompareBars, ProgressBar } from './Charts';
 import './decisionMetrics.css';
 import { ScreenContainer } from '../../../web/ViewContainer';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 const keys = Object.keys(METRICS) as DecisionMetricKey[];
 const currencies = ['USD', 'EGP'] as const;
@@ -78,7 +79,7 @@ export function DecisionMetrics() {
   const trials = data?.attended_trials;
   const hasTrials = trials !== undefined && validValue(trials) && trials.value! >= 0;
   return <ScreenContainer className="decision-screen" width="reading" maxWidth="80rem" dir="rtl" label="لوحة القرارات">
-    <PageHeader action={<button type="button" className="link" onClick={reload}>تحديث المؤشرات</button>}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
+    <PageHeader action={<RefreshButton onClick={reload} target="المؤشرات" />}><p className="hint">اقتصاد اكتساب الأسر وقيمتها المحققة</p></PageHeader>
     <MonthField label="الشهر (بتوقيت القاهرة)" value={month} onChange={setMonth} />
     {(resource.status === 'idle' || resource.status === 'loading') && <div className="card"><LoadingState /></div>}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

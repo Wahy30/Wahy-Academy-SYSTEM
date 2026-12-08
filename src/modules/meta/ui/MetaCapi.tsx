@@ -6,6 +6,7 @@ import { ErrorState, LoadingState, StatusBadge } from '../../../web/components';
 import { formatInstant } from '../../../web/format';
 import { useAct } from '../../conversations/ui/shared';
 import './metaConnection.css';
+import { RefreshButton } from '../../../web/actions/RefreshButton';
 
 interface View {
   configured: boolean; key_available: boolean; has_token: boolean; dataset_id: string | null; waba_id: string | null; graph_version: string; test_event_code: string | null;
@@ -67,7 +68,7 @@ export function MetaCapi() {
         <button type="button" disabled={busy || !d.configured} onClick={() => void act('POST', path, { ads_only: !d.ads_only }, 'اتحفظ.')}>{d.ads_only ? 'ابعت كمان للأسر اللي مش من إعلان' : 'ابعت للأسر اللي من إعلان بس'}</button>
         {d.events.failed > 0 && <button type="button" disabled={busy} onClick={() => void act('POST', path + '/retry', {}, 'اترجعت للطابور.')}>إعادة إرسال الفاشل ({d.events.failed})</button>}
         {(['paid', 'current'] as const).map(k => <button key={k} type="button" disabled={busy || !d.has_token || !(k === 'paid' ? d.paid_audience_id : d.current_audience_id)} onClick={() => void act('POST', `${path}/audiences/${k}/sync`, {}, 'بدأت المزامنة.')}>تحديث {AUD[k]}</button>)}
-        <button type="button" className="link" onClick={reload}>تحديث الحالة</button>
+        <RefreshButton onClick={reload} target="الحالة" />
         {d.has_token && <button type="button" className="meta-disconnect" disabled={busy} onClick={() => setConfirm(true)}>فصل الربط</button>}
       </div>
       {confirm && <div className="meta-confirm"><p>هيتحذف مفتاح الوصول ويتقفل الإرسال. السجل بيفضل محفوظ. الغي مفتاح الوصول من Business Manager كمان.</p>

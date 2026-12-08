@@ -110,6 +110,17 @@
 }
 
 
+/* بين ٦٤٠ و١٠٠٠: ٧ أعمدة مش بتدخل، فاللي مش أساسي بيتنقل لـ«تفاصيل» — قاعدة واحدة في الكومبوننت، مفيش شاشة بتتلمس.
+   (قياس 8 ديسمبر 2026 على شكل شاشة الحصص: الجدول محتاج ٩٥٦px والحاوية ٧٥١ عند ٧٦٨، فعمود «الوقت» بيتفعّص ٨٩px والنص بيتكسر كلمة في سطر.) */
+@media (max-width: 999px) {
+  .screen-table-scroll:not(.no-cards) td[data-more], .screen-table-scroll:not(.no-cards) thead th[data-more] { display: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more { display: block; padding: .1rem .5rem .2rem; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details > summary { cursor: pointer; color: var(--brand); font-size: .8rem; font-weight: 600; list-style: none; }
+  .screen-table-scroll:not(.no-cards) td.lv-more details[open] > summary { margin-block-end: .25rem; }
+}
+/* القيمة المضمّنة (تاريخ/رقم/اسم لاتيني) ما تتكسرش جوه نفسها — التكسير كلمة في سطر بيخلي العمود الزمني أطول عمود في الجدول. */
+.screen-table-scroll td bdi { white-space: nowrap; }
+
 .billing-scroll .screen-table-scroll { border: 0; box-shadow: none; border-radius: 0; }
 
 :is(.screen-table-scroll, .billing-scroll, .import-scroll) table { box-shadow: none; border-radius: 0; overflow: visible; }

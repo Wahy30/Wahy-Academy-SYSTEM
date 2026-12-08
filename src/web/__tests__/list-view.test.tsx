@@ -172,9 +172,9 @@ it('the list exposes a keyboard-focusable scrollport only while measured content
   await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.getAttribute('role')).toBe('region');expect(box.tabIndex).toBe(0);expect(host.querySelector('.lv-scroll-hint')?.textContent).toContain('باقي الأعمدة');expect(box.querySelectorAll('thead th')).toHaveLength(2);expect(box.querySelectorAll('tbody td')).toHaveLength(4);
   width=600;await act(async()=>window.dispatchEvent(new Event('resize')));expect(box.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('.lv-scroll-hint')).toBeNull();
 });
-it('خلية «تفاصيل» مش بتتولد فوق ٦٤٠px: الأعمدة كلها ظاهرة كأعمدة، فمفيش عمود زيادة في الـDOM',async()=>{
-  // قياس 7 ديسمبر 2026: عند ٧٦٨ النموذج المرن طلع ٩٦.٣px مقابل ٣٨.٣px لأن خلية «تفاصيل» كانت بتظهر كعمود.
-  // العلاج رندر شرطي مش إخفاء بـCSS (قرار 8 ديسمبر 2026) — فالتست بيشوف الـDOM مش الستايل.
+it('خلية «تفاصيل» مش بتتولد فوق ١٠٠٠px: الأعمدة كلها ظاهرة كأعمدة، فمفيش عمود زيادة في الـDOM',async()=>{
+  // تحت ١٠٠٠px الأعمدة اللي مش أساسية بتتنقل لـ«تفاصيل» بدل ما تتعرض كأعمدة (قرار 8 ديسمبر 2026)، وفوقها مفيش خلية زيادة.
+  // الرندر شرطي مش إخفاء بـCSS — فالتست بيشوف الـDOM مش الستايل.
   const cols=[{key:'a',label:'أ',render:(r:Row)=>r.name},{key:'b',label:'ب',render:(r:Row)=>r.amount},{key:'c',label:'ج',render:(r:Row)=>r.id}];
   const realMM=window.matchMedia;
   try{

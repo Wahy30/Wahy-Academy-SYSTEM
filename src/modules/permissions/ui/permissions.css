@@ -15,9 +15,13 @@
 .perm-check { display: inline-flex; margin: 0; }
 .perm-cell select { font-size: .68rem; padding: 0 .2rem; min-height: 24px; }
 .perm-changed { display: inline-block; margin-inline-start: .3rem; font-size: .62rem; font-weight: 700; color: var(--brand); }
-.perm-reset { display: block; font-size: .66rem; }
+/* شريط الأدوار: صف لكل دور وزرار إرجاع واحد. الإرجاع بيمس الدور كله، فمكانه هنا مش في رأس كل جدول
+   (الزرار القديم في ١٨ جدول كان بيغيّر خانات برة الجدول اللي هو واقف فيه — قياس ٨ ديسمبر ٢٠٢٦). */
+.perm-roles-list { list-style: none; margin: 0; padding: 0; display: grid; gap: .35rem; }
+.perm-roles-list li { display: flex; align-items: baseline; gap: .6rem; flex-wrap: wrap; }
+.perm-roles-name { min-width: 5.5rem; font-weight: 700; }
+.perm-reset-role { font-size: .8rem; }
 /* «افتراضي» لكل خلية (قرار 6 ديسمبر): بترجّع الخلية لوحدها من غير ما ترجّع الدور كله. */
 .perm-cell-default { display: inline-block; margin-inline-start: .2rem; font-size: .62rem; padding: 0; }
 .perm-lock { display: block; font-size: .62rem; font-weight: 400; color: var(--muted); white-space: normal; line-height: 1.4; margin-top: .15rem; max-width: 12rem; }
 .perm-cell-warn { font-size: .62rem; margin-inline-start: .15rem; cursor: help; }
-.perm-noeffect { margin: 0; }

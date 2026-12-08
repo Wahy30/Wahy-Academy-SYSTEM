@@ -9,6 +9,7 @@ import { useToolbar } from '../../../web/shell/ControlPanel';
 import { PERMISSION_AREA, PERMISSION_LABELS, PERMISSIONS, PERMISSIONS_NO_EFFECT, PERMISSION_LOCKS, PERMISSION_NO_EFFECT_REASON, PERMISSION_WARNINGS, ROLE_GRANTS, type Permission, type Scope } from '../../../contracts/permissions';
 import { ROLES, type Role } from '../../../contracts/types';
 import { FormNotices, type FormNoticeTone } from '../../../web/form';
+import { useConfirm } from '../../../web/dialog';
 import './permissions.css';
 
 type Grants = Partial<Record<Permission, Scope | null>>;
@@ -19,6 +20,14 @@ const SCOPES: Scope[] = ['all', 'own', 'team', 'active_only'];
 // معرّف سطر سبب المفتاح المقفول: الكنترول المعطّل بيشاور عليه بـaria-describedby، فالسبب
 // بيتقال مع الحقل نفسه لقارئ الشاشة بدل ما يفضل نص في رأس العمود بس.
 const reasonId = (p: Permission) => 'perm-reason-' + p;
+// أثر إرجاع الدور للافتراضي: كام خانة هتتغير قيمتها وكام مجال — بيتحسب من نفس مقارنة «الفعّال»،
+// لأن الإرجاع بيفضّي استثناءات الدور كله، مش الجدول اللي المستخدم واقف فيه.
+const resetImpact = (cur: Grants, def: Grants) => {
+  const keys = new Set<string>([...Object.keys(cur), ...Object.keys(def)]);
+  const changed = [...keys].filter(k => eff(cur, def, k as Permission) !== (def[k as Permission] ?? null));
+  const areas = new Set(changed.map(k => PERMISSION_AREA[k as Permission] ?? 'أخرى'));
+  return { cells: changed.length, areas: areas.size };
+};
 const sorted = (g: Grants) => Object.keys(g).sort().map(k => [k, g[k as Permission]]);
 // القيمة الفعّالة: مفتاح موجود = قيمته (وnull معناها ممنوع)، مفتاح غايب = الافتراضي.
 const eff = (g: Grants, d: Grants, p: Permission): Scope | null => (p in g ? g[p] ?? null : d[p] ?? null);
@@ -36,6 +45,7 @@ export function Permissions({ me }: { me: Me }) {
   const [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [readOnly, setReadOnly] = useState(false);
   // نغمة الإشعار جزء من معناه: «جارٍ الحفظ» معلومة، و«اتحفظ» نجاح، ونص الخطأ خطر — كلهم نفس الشريط المشترك.
   const [flashTone, setFlashTone] = useState<FormNoticeTone>('info');
+  const confirm = useConfirm();
   const say = (text: string, tone: FormNoticeTone) => { setFlash(text); setFlashTone(tone); };
 
   // لو الـAPI لسه مش منشور (الفرع ده قبل الدمج) الشاشة بتفضل تعرض مصفوفة الكود نفسها للقراءة،
@@ -93,6 +103,17 @@ export function Permissions({ me }: { me: Me }) {
   };
 
   const canEdit = me.user.role === 'owner' && !readOnly;
+  // الإرجاع إجراء على الدور كله (بيلمس ١٨ جدول)، فبيتأكد بالأرقام قبل ما ينفّذ — والحوار من المكوّن المشترك.
+  const askReset = async (r: Role) => {
+    if (!view || !current) return;
+    const { cells, areas } = resetImpact(current[r] ?? {}, view.defaults[r] ?? {});
+    const ok = await confirm.ask({
+      title: 'إرجاع دور ' + ROLE_LABEL[r] + ' للافتراضي',
+      body: <p>هيتغيّر <b>{cells}</b> {cells === 1 ? 'خانة' : 'خانات'} في <b>{areas}</b> {areas === 1 ? 'مجال' : 'مجالات'} عبر الجداول كلها — ده بيلغي كل استثناءات الدور، مش الجدول اللي قدامك بس. تكمل؟</p>,
+      confirmLabel: 'إرجاع للافتراضي',
+    });
+    if (ok) resetRole(r);
+  };
   useToolbar({
     actions: canEdit ? <>
       <button type="button" className="primary-action" disabled={busy || !dirty.length} onClick={() => void save()}>حفظ التغييرات{dirty.length ? ' (' + dirty.length + ')' : ''}</button>
@@ -127,6 +148,20 @@ export function Permissions({ me }: { me: Me }) {
       readOnly ? { key: 'readonly', content: 'الشاشة دي بتعرض مصفوفة الكود الافتراضية. الحفظ والاستثناءات بيتفعّلوا بعد نشر الـAPI (الفرع لسه ما اتدمجش).', tone: 'warning' as const, role: 'note' as const } : null,
       dirty.length > 0 ? { key: 'dirty', content: 'فيه تعديلات مش متحفظة على: ' + dirty.map(r => ROLE_LABEL[r]).join('، ') + '.', tone: 'warning' as const, role: 'status' as const } : null,
     ]} />
+    <section className="card perm-roles" aria-label="أدوار الصلاحيات">
+      <h3>أدوار الصلاحيات</h3>
+      <ul className="perm-roles-list">
+        {ROLES.map(r => {
+          const impact = resetImpact(current[r] ?? {}, view.defaults[r] ?? {});
+          return <li key={r}>
+            <span className="perm-roles-name">{ROLE_LABEL[r]}</span>
+            {impact.cells > 0 && canEdit
+              ? <button type="button" className="link perm-reset-role" disabled={busy} onClick={() => void askReset(r)}>إرجاع دور {ROLE_LABEL[r]} للافتراضي</button>
+              : <span className="hint">{impact.cells > 0 ? 'عليه استثناءات محفوظة — الإرجاع للمالك.' : 'زي الافتراضي — مفيش استثناء بيفرق.'}</span>}
+          </li>;
+        })}
+      </ul>
+    </section>
     {areas.map(area => {
       const perms = visible.filter(p => (PERMISSION_AREA[p] ?? 'أخرى') === area);
       if (!perms.length) return null;
@@ -137,13 +172,10 @@ export function Permissions({ me }: { me: Me }) {
                   {!dead.has(p) && !PERMISSION_LOCKS[p] && PERMISSION_WARNINGS[p] && <span className="perm-lock perm-warn" role="note" title={PERMISSION_WARNINGS[p]}>⚠️ أثر جزئي: جزء من الصلاحية دي لسه مقفول بالسيرفر</span>}</th>)}</tr></thead>
           <tbody>{roles.map(r => {
             const isDefault = sameEff(current[r] ?? {}, view.defaults[r] ?? {}, view.defaults[r] ?? {});
-            // زرار «إعادة تعيين» بيظهر لما يكون فيه استثناء محفوظ للدور، حتى لو قيمته زي الافتراضي.
-            const hasOverride = Object.keys(current[r] ?? {}).length > 0;
             return <tr key={r}>
               <th scope="row" className="perm-role-col">
                 <span>{ROLE_LABEL[r]}</span>
                 {!isDefault && <span className="perm-changed" title="مختلف عن الافتراضي">معدّل</span>}
-                {canEdit && hasOverride && <button type="button" className="link perm-reset" disabled={busy} aria-label={'إعادة تعيين دور ' + ROLE_LABEL[r] + ' للافتراضي'} onClick={() => resetRole(r)}>إعادة تعيين للافتراضي</button>}
               </th>
               {perms.map(p => {
                 // الأساس نسخة كودكس (checkbox + النطاق + ⚠️ للمفتاح نصف-المقيد)، والقيمة المعروضة فعّالة
@@ -175,5 +207,6 @@ export function Permissions({ me }: { me: Me }) {
     })}
     {noEffect.length > 0 && <FormNotices label="مفاتيح بلا أثر" items={[{ key: 'noeffect', content: 'المفاتيح المعلّمة «مش فعّال» معلنة في العقد بس السيرفر مش بيقراها على أي مسار فعلي، فمش بتتقاس ولا بتتعدّل: ' + noEffect.map(p => PERMISSION_LABELS[p] + ' (' + p + ')').join('، ') + '.', tone: 'warning' as const, role: 'note' as const }]} />}
     <p className="hint">الافتراضي هو مصفوفة الكود نفسها؛ «معدّل» معناه إن الدور ده مختلف عن الافتراضي، و«إعادة تعيين للافتراضي» بترجّعه للمصفوفة الأصلية. الحفظ بيطبّق على الـAPI مش على الواجهة بس.{view.updated_at ? ' آخر تعديل: ' + new Date(view.updated_at).toLocaleString('ar-EG') : ''}</p>
+    {confirm.node}
   </ScreenContainer>;
 }

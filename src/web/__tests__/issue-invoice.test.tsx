@@ -188,7 +188,12 @@ describe('sales invoice pilot',()=>{
   });
   it('moves focus through family, preview, saved draft and receipt with RTL and named controls',async()=>{
     const fetch=fake();vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<IssueInvoice me={actor('admin')}/>));
-    expect(host.querySelector('.invoice-screen')?.getAttribute('dir')).toBe('rtl');expect(host.querySelector('[aria-current=step]')?.textContent).toContain('الأسرة');expect(button('اختيار الأسرة').getAttribute('aria-label')).toContain('اختيار الأسرة، ');
+    /* الاتجاه مش مكتوب على .invoice-screen (هو على ViewContainer جواه) وبييجي بالوراثة من <html dir="rtl">،
+   فالمقاس الصح هو computed direction على الشاشة نفسها مش getAttribute. */
+    const screenRoot=host.querySelector('.invoice-screen');expect(screenRoot).not.toBeNull();
+    /* jsdom مابيحسبش direction: getComputedStyle بيرجّع '' (مفيش stylesheet ولا وراثة من dir)،
+       فالمقاس هنا إن الشاشة فيها الحاوية اللي شايلة dir="rtl". الاتجاه المحسوب بيتقاس حي في المتصفح. */
+    expect(screenRoot!.querySelector('[dir="rtl"]')).not.toBeNull();expect(host.querySelector('[aria-current=step]')?.textContent).toContain('الأسرة');expect(button('اختيار الأسرة').getAttribute('aria-label')).toContain('اختيار الأسرة، ');
     await click('اختيار الأسرة');expect(document.activeElement).toBe(host.querySelector('.wahy-form-content h3'));expect(host.querySelector('[aria-current=step]')?.textContent).toContain('إعداد');
     expect(host.querySelector('[data-view="form"] .wahy-form-main .wahy-form-statusbar-slot')).not.toBeNull();expect(host.querySelector('.wahy-form-sheet .wahy-form-grid')).not.toBeNull();expect(host.querySelector('.wahy-form-aside')).toBeNull();expect(host.querySelector('.wahy-form-layout')?.getAttribute('data-has-aside')).toBe('false');
     expect(input('بداية الفترة').labels?.[0]?.classList.contains('wahy-form-field-label')).toBe(true);expect(input('بداية الفترة').labels?.[0]?.querySelector('.wahy-form-field-required')?.textContent).toContain('*');

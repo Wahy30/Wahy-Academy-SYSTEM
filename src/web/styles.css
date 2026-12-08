@@ -297,6 +297,9 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .task-workspace select,.task-workspace input { box-sizing:border-box; width:100%; min-width:0; max-width:100%; }
 .task-workspace button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .task-workspace .card .screen-actions,.task-pagination { margin-block-start:1rem; }
+/* ٨ ديسمبر ٢٠٢٦: مهمة فات موعدها بعشرة أيام كانت شكلها زي مهمة النهاردة. علامة حمراء جانب الموعد وعداد فوق القايمة. */
+.task-overdue { display:inline-block; margin-inline-start:.45rem; padding:.05rem .5rem; border-radius:999px; background:var(--danger-soft); color:var(--danger); font-size:.78rem; font-weight:600; white-space:nowrap; }
+.task-overdue-note { color:var(--danger); font-size:.88rem; font-weight:600; margin:.25rem 0 .5rem; }
 .task-workspace .screen-heading h3,.task-workspace .sales-form h3 { margin:0; }
 .task-field-group { display:grid; gap:.65rem; min-width:0; }
 .task-cadence { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4.25rem),1fr)); gap:.5rem; }

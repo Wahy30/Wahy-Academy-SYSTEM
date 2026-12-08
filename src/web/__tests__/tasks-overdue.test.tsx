@@ -1,0 +1,39 @@
+// ٨ ديسمبر ٢٠٢٦: مهمتين من ٢٨ و٣٠ نوفمبر لسه «مفتوحة» على ٨ ديسمبر، والقايمة كانت بتعرض الحالة والموعد في عمودين
+// من غير أي علامة إن الموعد فات. المهمة اللي فات موعدها بقت معلّمة «متأخرة» وليها عدّاد فوق القايمة.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Me } from '../api';
+import { ROLE_GRANTS } from '../../contracts/permissions';
+import { Tasks } from '../../modules/tasks/ui/Tasks';
+
+const me: Me = { user: { id: 'fictional-owner', name: 'اسم تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: false }, permissions: Object.keys(ROLE_GRANTS.owner) };
+const response = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
+const row = (n: number, due_at: string, status: 'open' | 'done' = 'open') => ({ id: '01ARZ3NDEKTSV4RRFFQ69G5F' + 'ABCDEFGHJK'[n] + 'A', scope: 'system', family_id: null, teacher_id: null, subscription_id: null, type_key: 'system_alert', due_at, assignee_id: 'role:coordinator', status, version: 1 });
+
+describe('قائمة المهام: المهمة اللي فات موعدها بتبان', () => {
+  let host: HTMLDivElement, root: Root;
+  beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+  afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+  const render = async (rows: unknown[]) => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => url.includes('/tasks') ? response({ rows, next_cursor: null, total: rows.length }) : response({ error: { code: 'not_found' } })));
+    await act(async () => root.render(<Tasks me={me} onOpen={() => {}} onCreate={() => {}} onBack={() => {}} onOpenFamily={() => {}} />));
+    await act(async () => {});
+  };
+
+  it('an open task past its due date is marked «متأخرة» and counted above the list', async () => {
+    await render([row(1, '2026-11-28T10:00:00.000Z'), row(2, '2027-06-01T10:00:00.000Z')]);
+    const marks = host.querySelectorAll('[data-overdue]');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]!.textContent).toBe('متأخرة');
+    expect(host.querySelector('[data-overdue-count]')?.textContent).toContain('1 مهمة فات موعدها');
+    const firstDue = host.querySelector('table[aria-label="قائمة المهام"] tbody tr td');
+    expect(firstDue?.textContent).toContain('متأخرة');
+  });
+
+  it('a future task and a completed past task are not marked', async () => {
+    await render([row(1, '2027-06-01T10:00:00.000Z'), row(2, '2026-11-28T10:00:00.000Z', 'done')]);
+    expect(host.querySelectorAll('[data-overdue]')).toHaveLength(0);
+    expect(host.querySelector('[data-overdue-count]')).toBeNull();
+  });
+});

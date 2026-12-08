@@ -22,6 +22,10 @@ const unavailable='مش متاح';
 // TASKS.md:181 — reference cadence only, not fabricated family-specific dates or history.
 const FOLLOWUP_DAYS=['1','3','7','14','30'] as const;
 const due=(value:string)=>formatInstant(value);
+/** ٨ ديسمبر ٢٠٢٦: مهمة مفتوحة فات موعدها كانت شكلها زي مهمة النهاردة — الحالة والموعد في عمودين ومحدش بيربطهم.
+ *  «مفتوحة» مالها حالة «مستنية حد» في الموديل (open/done/cancelled بس)، فالمهمة المفتوحة اللي فات موعدها متأخرة فعلاً. */
+const isOverdue=(row:TaskView)=>row.status==='open'&&Date.parse(row.due_at)<Date.now();
+const OverdueChip=()=><span className="task-overdue" data-overdue>متأخرة</span>;
 const assignee=(row:TaskView,me:Me)=>row.assignee_id===me.user.id?'أنا':row.assignee_id==='role:coordinator'?'طابور التنسيق':row.assignee_id==='role:admin'?'طابور الإدارة':row.assignee_id?(row.assignee_name??'مسؤول محدد'):unavailable;
 // Gemini 150: اسم الأسرة ظاهر في القائمة والتفاصيل؛ «أسرة بدون اسم» زي قائمة الأسر، و«غير مرتبطة بأسرة» لمهمة مدرس أو نظام (D2 — المعيار غياب الربط scope مش غياب الاسم، رِلي المنسق 2:41:30 م).
 const familyName=(row:TaskView)=>row.family_name??(row.scope==='family'?'أسرة بدون اسم':'مش مرتبطة بأسرة');
@@ -30,7 +34,7 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
   if(!rows.length)return <EmptyState/>;
   return <ListView label="قائمة المهام" rows={rows} rowKey={row=>row.id} tableLayout="responsive" columns={[
       // التاريخ أول عمود (طلب أحمد 7 ديسمبر). الترتيب فاضل بالموعد الأقرب/المتأخر الأول زي أنشطة أودو — دي قايمة شغل.
-      { key:'due', label:'الموعد (القاهرة)', render:row=><>{due(row.due_at)}</> },
+      { key:'due', label:'الموعد (القاهرة)', render:row=><>{due(row.due_at)}{isOverdue(row)&&<OverdueChip/>}</> },
       { key:'task', label:'المهمة', render:row=><>{onOpen?<button type="button" className="link" onClick={()=>onOpen(row.id)}>{taskLabel(row)}</button>:taskLabel(row)}</> },
       { key:'family', label:'الأسرة', render:row=><>{familyName(row)}</> },
       { key:'scope', label:'النطاق', render:row=><>{scopeLabels[row.scope]??unavailable}</> },
@@ -55,7 +59,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
   ]);
   const actions=<>{canWriteTasks(me)&&<button className="primary-action" type="button" onClick={onCreate}>مهمة جديدة</button>}<RefreshButton onClick={reload} target="المهام" /></>;
   // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
-  const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0;
+  const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0,late=resource.status==='ready'?resource.data.rows.filter(isOverdue).length:0;
   const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,from:loaded?offset+1:0,to:offset+loaded,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,{id:next,offset:offset+loaded}])}:undefined;
   const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
   return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
@@ -63,6 +67,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
     {resource.status==='ready'&&<>
       {/* الإجمالي بقى في ندّافة الشريط («١-٨٠ من ٢٣١») — سطر تاني بنفس الرقم كان بيبقى رقمين لنفس الحاجة. */}
+      {late>0&&<p className="task-overdue-note" role="status" data-overdue-count>فيه {late.toLocaleString('ar-EG-u-nu-latn')} مهمة فات موعدها في الصفحة دي ومحتاجة حد يتحرّك فيها.</p>}
       <TaskTable rows={resource.data.rows} me={me} onOpen={onOpen}/>
       {!registered&&cursorPager&&<CursorPager {...cursorPager} className="screen-actions task-pagination" previousClassName="link" reasonPrefix="tasks"/>}
     </>}
@@ -102,7 +107,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
           <dl className="sales-details">
             <div><dt>الأسرة</dt><dd>{familyName(row)}</dd></div>
             <div><dt>النطاق</dt><dd>{scopeLabels[row.scope]}</dd></div>
-            <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}</dd></div>
+            <div><dt>الموعد (القاهرة)</dt><dd>{due(row.due_at)}{isOverdue(row)&&<OverdueChip/>}</dd></div>
             <div><dt>المسؤول</dt><dd>{assignee(row,me)}</dd></div>
           </dl>
           {isUlid(row.family_id)&&canOpenPage(me,'families')&&<div className="task-family-link">

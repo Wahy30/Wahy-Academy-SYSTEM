@@ -26,11 +26,16 @@ it('reloads users on 409 and sends the fresh version on explicit retry', async (
   });
   vi.stubGlobal('fetch', fetchMock);
   // عقد مرحلة D: التأكيد بقى حوار في الشاشة (مش window.confirm) — الاختبار بيدوس زرار التأكيد جوه الحوار.
-  const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف')!;
+  // ٨ ديسمبر ٢٠٢٦: إجراءات الصف بقت جوه قائمة «⋯» (`details.row-menu`)، والزرار اسمه «إيقاف الحساب»
+  // (نفس اسم زرار التأكيد في الحوار) مش «إيقاف». الاختبار بيفتح القائمة زي المستخدم قبل ما يدوس.
+  const openRowMenu = () => host.querySelector<HTMLElement>('tbody details.row-menu > summary')!.click();
+  const toggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find((b) => b.textContent === 'إيقاف الحساب')!;
   const confirmToggle = () => Array.from(host.querySelectorAll<HTMLButtonElement>('dialog button')).find((b) => b.textContent === 'إيقاف الحساب')!;
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
     expect(reads).toBe(1);
+    await act(async () => openRowMenu());
+    expect(toggle()).toBeDefined();
     await act(async () => toggle().click());
     expect(patches).toHaveLength(0); // مفيش PATCH قبل التأكيد
     await act(async () => confirmToggle().click());

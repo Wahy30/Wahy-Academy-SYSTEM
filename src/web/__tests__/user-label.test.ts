@@ -30,6 +30,7 @@ it('البديل لو اسم المستخدم فاضي: الإيميل، وبع�
 it('شاشة المستخدمين: التأكيدات بتقرا من userLabel، والاسم الخام فضل في منتقي الدور بس', () => {
   const src = readFileSync(`${process.cwd()}/src/modules/core/ui/Users.tsx`, 'utf8');
   expect(src).toMatch(/userLabel/);
-  const raw = src.match(/\$\{u\.name\}/g) ?? [];
+  // الحوار بيستخدم `roleEditUser.name` — نفس الموضع الوحيد المسموح (منتقي الدور)، فالعدّ بيشمل الاسمين.
+  const raw = src.match(/\$\{(?:u|roleEditUser)\.name\}/g) ?? [];
   expect(raw).toHaveLength(1);
 });

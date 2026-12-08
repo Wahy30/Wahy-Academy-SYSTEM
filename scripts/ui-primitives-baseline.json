@@ -1,20 +1,20 @@
 {
   "note": "سقف البدائيات المكتوبة بإيد برّه src/web/ui. بينزل بس (node scripts/ui-primitives-report.mjs --update بيرفض أي زيادة). الهدف صفر في كل بند.",
   "max": {
-    "raw_button": 6,
-    "raw_panel": 3,
-    "raw_state_text": 1,
+    "raw_button": 0,
+    "raw_panel": 0,
+    "raw_state_text": 0,
     "raw_tabs": 0,
     "primitive_defs": 0,
-    "deep_ui_import": 11
+    "deep_ui_import": 0
   },
   "files": {
-    "raw_button": 4,
-    "raw_panel": 3,
-    "raw_state_text": 1,
+    "raw_button": 0,
+    "raw_panel": 0,
+    "raw_state_text": 0,
     "raw_tabs": 0,
     "primitive_defs": 0,
-    "deep_ui_import": 4
+    "deep_ui_import": 0
   },
   "max_state_text_exceptions": 12,
   "state_text_exceptions": [

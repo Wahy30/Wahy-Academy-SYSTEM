@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, errorText } from '../../../web/api';
 import { PasswordField, TextField } from '../../../web/form';
-import { ActionButton, LinkButton } from '../../../web/ui/actions';
+import { ActionButton, LinkButton, LoadingState, Panel } from '../../../web/ui';
 
 type Step = 'password' | 'totp' | 'enroll' | 'reset' | 'forgot';
 type Next = { next: 'done' | 'totp' | 'enroll' };
@@ -84,7 +84,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
 
   return (
     <div className="login">
-      <form noValidate className="card login-card" onSubmit={submit}>
+      <Panel as="form" variant="card" className="login-card" noValidate onSubmit={submit}>
         <img src="/logo-96.png" alt="أكاديمية وحي" className="logo" width="96" height="94" />
         <h1>سيستم وحي</h1>
         {step === 'password' && (
@@ -105,7 +105,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
                 <p className="hint">المفتاح بيظهر مرة واحدة بس. متبعتهوش لحد.</p>
               </>
             ) : (
-              <p>جارٍ التجهيز…</p>
+              <LoadingState variant="text" label="جارٍ التجهيز…" />
             )}
           </div>
         )}
@@ -126,9 +126,9 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
           <TextField label="الكود من تطبيق التحقق (6 أرقام)" inputMode="numeric" autoComplete="one-time-code" pattern="\d{6}" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, ''))} required dir="ltr" />
         )}
         {error && <p className="error">{error}</p>}
-        <button type="submit" disabled={busy || (step === 'forgot' && forgotSent)}>
-          {step === 'password' ? 'دخول' : step === 'reset' && done ? 'رجوع للدخول' : step === 'forgot' ? 'ابعتلي كود استعادة' : 'تأكيد'}
-        </button>
+        <ActionButton type="submit" shape="legacy" disabled={busy || (step === 'forgot' && forgotSent)} label={
+          step === 'password' ? 'دخول' : step === 'reset' && done ? 'رجوع للدخول' : step === 'forgot' ? 'ابعتلي كود استعادة' : 'تأكيد'
+        } />
         {step === 'password' && (
           <>
             <LinkButton type="button" onClick={() => { setError(null); setForgotSent(false); setStep('forgot'); }}>
@@ -149,7 +149,7 @@ export function Login({ onDone, resetLink, onLeave }: { onDone: () => void; rese
             رجوع للدخول
           </>} onClick={() => { setError(null); setStep('password'); }} />
         )}
-      </form>
+      </Panel>
     </div>
   );
 }

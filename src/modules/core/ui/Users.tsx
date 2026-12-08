@@ -2,14 +2,12 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, errorText, HttpError, isStaleConflict, ROLE_LABELS, type Role } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { userLabel } from '../../../web/labels';
-import { EmptyState, ErrorState, LabelSelect, NameText, PageHeader, StatusBadge } from '../../../web/ui/components';
+import { ActionButton, Dialog, EmptyState, ErrorState, LabelSelect, LOCAL_ACTION, NameText, PageHeader, StatusBadge, useConfirm } from '../../../web/ui';
 import { FilterSelect, filterFacets } from '../../../web/control-panel/FilterControls';
 import { useToolbar } from '../../../web/shell/ControlPanel';
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions';
 import { ListView } from '../../../web/list/ListView';
 import { RowMenu } from '../../../web/list/RowMenu';
 import { TextField } from '../../../web/form/TextField';
-import { useConfirm } from '../../../web/ui/dialog';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 interface User {
@@ -204,6 +202,9 @@ export function Users({ meId }: { meId: string }) {
     ]),
   }, JSON.stringify([q, roleFilter, stateFilter, users.length]));
 
+  // محرر الدور بقى حوار (`Dialog` المشترك) بدل `<select>` جوه خلية الجدول — نفس السلوك بالحرف:
+  // الفتحة مدخل هيستوري واحد، والاختيار بيتطبق فورًا والقفل بعدها. الشكل بس اللي اتغيّر.
+  const roleEditUser = roleEdit.open ? users.find((u) => u.id === roleEdit.open && u.id !== meId) ?? null : null;
   return (
     <section>
       <PageHeader>{'حساب لكل فرد، ومفيش حساب مشترك. التحقق بخطوتين إجباري للمالك والإدارة والمحاسب.'}</PageHeader>
@@ -229,14 +230,8 @@ export function Users({ meId }: { meId: string }) {
                 <span><ActionButton action={LOCAL_ACTION} tone="utility" label="ضيف الإيميل" onClick={() => { setEmailDraft({ id: u.id, value: '' }); emailEdit.openPanel(u.id); }} /><span className="hint">مطلوب لاستعادة كلمة السر</span></span>
               ))}</>},
         {key:'role',label:'الدور',headerClassName:'lv-sticky-end',cellClassName:'lv-sticky-end',render:u=><>
-                {roleEdit.open === u.id && u.id !== meId ? (
-                  <LabelSelect bare autoFocus label={`دور المستخدم: ${u.name}`} allowEmpty={false} value={u.role} disabled={patching || needsReload} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => { roleEdit.closePanel(); void patch(u, { role: v as Role }); }} onBlur={() => roleEdit.closePanel()} />
-                ) : (
-                  <>
-                    {ROLE_LABELS[u.role]}{' '}
-                    {u.id !== meId && <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" className="row-link" label="تغيير" onClick={() => roleEdit.openPanel(u.id)} />}
-                  </>
-                )}
+                {ROLE_LABELS[u.role]}{' '}
+                {u.id !== meId && <ActionButton action={{ visible: true, allowed: !(patching || needsReload), reason: 'فيه تحديث شغال، استنى لما يخلص.' }} busy={patching} tone="utility" className="row-link" label="تغيير" onClick={() => roleEdit.openPanel(u.id)} />}
               </>},
         {key:'mfa',label:'التحقق بخطوتين',render:u=><>{u.totp_enabled ? 'مفعّل' : u.mfa_exempt ? 'معفى على الستيدج' : u.mfa_required ? 'مطلوب أول دخول' : 'مش مفعّل'}</>},
         {key:'status',label:'الحالة',cellClassName:'cell-nowrap',render:u=><StatusBadge tone={u.active ? 'success' : 'danger'}>{u.active ? 'نشط' : 'موقوف'}</StatusBadge>},
@@ -258,8 +253,13 @@ export function Users({ meId }: { meId: string }) {
         <TextField label="الإيميل" inputRef={fieldRefs.email} type="email" placeholder="الإيميل" dir="ltr" invalid={invalid('email')} error={fieldError('email')} value={form.email} onChange={(v) => setForm({ ...form, email: v })} required />
         <LabelSelect label="الدور" ariaLabel="دور المستخدم الجديد" allowEmpty={false} value={form.role} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => setForm({ ...form, role: v as Role })} />
         <TextField label="كلمة سر مؤقتة" inputRef={fieldRefs.password} type="password" placeholder="كلمة سر مؤقتة" dir="ltr" autoComplete="new-password" minLength={10} invalid={invalid('password')} error={fieldError('password')} value={form.password} onChange={(v) => setForm({ ...form, password: v })} required />
-        <button type="submit" disabled={creating}>إضافة</button>
+        <ActionButton type="submit" shape="legacy" disabled={creating} label="إضافة" />
       </form>
+      {roleEditUser && (
+        <Dialog title={`دور ${userLabel(roleEditUser)}`} onClose={() => roleEdit.closePanel()} busy={patching || needsReload}>
+          <LabelSelect autoFocus label="الدور الجديد" ariaLabel={`دور المستخدم: ${roleEditUser.name}`} allowEmpty={false} value={roleEditUser.role} disabled={patching || needsReload} options={ROLES.map((r) => ({ key: r, label: ROLE_LABELS[r] }))} onChange={(v) => { roleEdit.closePanel(); void patch(roleEditUser, { role: v as Role }); }} />
+        </Dialog>
+      )}
       {confirmNode}
     </section>
   );

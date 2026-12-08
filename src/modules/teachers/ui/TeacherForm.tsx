@@ -1,12 +1,10 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { ErrorState, LabelSelect, LoadingState } from '../../../web/ui/components';
+import { ActionButton, ErrorState, LabelSelect, LoadingState, LinkButton, Panel, useConfirm } from '../../../web/ui';
 import { CheckField, TextField } from '../../../web/form';
 import { useResource } from '../../../web/useResource';
-import { useConfirm } from '../../../web/ui/dialog';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherMissing, TEACHER_FIELD_LABELS, TEACHER_FIELD_MESSAGES, type TeacherDraft } from './validation';
-import { LinkButton } from '../../../web/ui/actions';
 export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
   const [draft,setDraft]=useState(()=>teacherDraft(original)),[invalid,setInvalid]=useState(false);
   // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
@@ -18,7 +16,7 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
   const update=<K extends keyof TeacherDraft,>(k:K,v:TeacherDraft[K])=>setDraft(d=>({...d,[k]:v}));
   const toggle=(k:'subjects'|'languages',v:string)=>update(k,draft[k].includes(v)?draft[k].filter(x=>x!==v):[...draft[k],v]);
   async function submit(e:FormEvent){e.preventDefault();if(busy)return;if(missing.length){setInvalid(true);document.getElementById('teacher-'+missing[0])?.focus();return;}if(!teacherBody(draft,original,staff,canLink)){setInvalid(true);return;}if(original&&original.user_id!==null&&draft.user_id!==original.user_id&&!(await ask({title:draft.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;if(original&&draft.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;onSave(draft,staff);}
-  return <form className="card coordination-form" onSubmit={e=>void submit(e)} noValidate><h3>{original?'تعديل ملف المدرس':'إضافة مدرس'}</h3>{confirmNode}
+  return <Panel as="form" variant="card" className="coordination-form" onSubmit={e=>void submit(e)} noValidate><h3>{original?'تعديل ملف المدرس':'إضافة مدرس'}</h3>{confirmNode}
     {invalid&&<ErrorState message={missing.length?'فيه خانات لازم تتملى قبل الحفظ: '+missing.map(k=>TEACHER_FIELD_LABELS[k]).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <fieldset disabled={busy}><TextField label="اسم المدرس" id="teacher-name" required maxLength={120} invalid={!!fieldMessage('name')} error={fieldMessage('name')} value={draft.name} onChange={v=>update('name',v)}/>
     <LabelSelect id="teacher-gender" label="النوع" required value={draft.gender} options={labels.teacher_genders} message={fieldMessage('gender')} onChange={v=>update('gender',v)}/>
@@ -32,5 +30,5 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
     {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
-    </fieldset><div className="screen-actions"><button className="primary-action" disabled={busy} type="submit">حفظ الملف</button><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></form>;
+    </fieldset><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ الملف" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
 }

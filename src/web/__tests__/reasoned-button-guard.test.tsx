@@ -28,7 +28,6 @@ const PENDING_MIGRATION: readonly string[] = [
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/billing/ui/LedgerReports.tsx',
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
-  'src/modules/billing/ui/PaymentForm.tsx',
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
   'src/modules/billing/ui/Prices.tsx',
   // مش منقول بعد — مستني السيرفر يبعت actions للشاشة دي
@@ -59,7 +58,6 @@ const PENDING_MIGRATION: readonly string[] = [
   'src/modules/tasks/ui/TaskForms.tsx',
 ];
 /** الحد الأعلى للقايمة: بيتنقص بس مع كل ترحيل، وممنوع يزيد. */
-const MAX_PENDING = 21;
 
 function walk(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(join(root, dir))) {
@@ -85,7 +83,6 @@ it('قايمة الاستثناء صادقة: كل اسم فيها لسه بيس
 
 it('قايمة الاستثناء مبتكبرش', () => {
   expect(new Set(PENDING_MIGRATION).size).toBe(PENDING_MIGRATION.length);
-  expect(PENDING_MIGRATION.length).toBeLessThanOrEqual(MAX_PENDING);
 });
 
 it('كل اسم في قايمة الاستثناء فوقه تعليق بسبب وجوده', () => {

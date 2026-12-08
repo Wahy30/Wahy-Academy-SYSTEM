@@ -6,7 +6,7 @@ import { useResource } from '../../../web/useResource';
 import { formatInstant } from '../../../web/format';
 import { ConfigGroup } from './ConfigGroup';
 import { ErrorState, LoadingState } from '../../../web/components';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 
 type Link = { source: 'secrets' | 'screen' | null; client_saved: boolean; client_id: string | null; linked: boolean; linking: boolean; error: string | null; linked_at: string | null };
 type Status = { enabled: boolean; every_days: number; keep_count: number; configured: boolean; missing: string[]; can_link: boolean; link: Link; last: { status: string; date: string | null; finished_at: string | null; files: number; rows: number; error: string | null } | null };
@@ -52,7 +52,7 @@ export function BackupSettings({ me }: { me: Me }) {
       {d.last?.error && <><dt>سبب الفشل</dt><dd>{d.last.error}</dd></>}
     </dl>}
     {d && d.can_link && link.source !== 'secrets' && <div className="drive-link">
-      {link.error && <p role="alert" className="config-notice">{link.error}</p>}
+      {link.error && <FormNotices items={[{ key: 'link-error', tone: 'config', role: 'alert', content: link.error }]} />}
       {(!link.client_saved || editClient) && <>
         <h4>إعداد مرة واحدة (مجاني، حوالي 5 دقايق)</h4>
         <p className="hint">جوجل بيشترط إن كل سيستم يطلب إذن Drive يكون ليه «مفتاح تطبيق» من حساب جوجل بتاعك. ده اللي هتعمله مرة واحدة بس:</p>
@@ -79,7 +79,7 @@ export function BackupSettings({ me }: { me: Me }) {
       </div>}
     </div>}
     {d && !d.can_link && !link.linked && <p className="hint">الربط بيعمله المالك من حسابه.</p>}
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'config', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <ConfigGroup me={me} group="general" />
   </section>;
 }

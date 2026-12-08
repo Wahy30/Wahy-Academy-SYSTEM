@@ -131,13 +131,7 @@
     {
       "path": "src/modules/core/ui/BackupSettings.tsx",
       "legacy": 1,
-      "alerts": 1,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
-      "path": "src/modules/core/ui/ConfigGroup.tsx",
-      "legacy": 0,
-      "alerts": 1,
+      "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {

@@ -4,7 +4,7 @@ import { useResource } from '../../../web/useResource';
 import { ResourceResult } from '../../../web/components';
 import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
 import '../../../shared/ui/config.css';
-import { TextField } from '../../../web/form';
+import { FormNotices, TextField } from '../../../web/form';
 import { LabelSelect } from '../../../web/components';
 
 type Kind = 'bps' | 'money' | 'mode' | 'scope' | 'int' | 'toggle';
@@ -67,7 +67,7 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   if (!canEditFinanceSettings(me)) return null;
   return <>
-    {notice && <p role={notice.ok ? 'status' : 'alert'} className="config-notice">{notice.text}</p>}
+    {notice && <FormNotices items={[{ key: 'notice', tone: 'config', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <ResourceResult resource={resource} reload={reload}>{items=><div className="config-settings">{[...items].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
       <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>}</ResourceResult>
   </>;
@@ -84,7 +84,7 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
     <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
       <div className="config-fields">{input}<TextField label="السبب" value={reason} maxLength={200} onChange={setReason} /></div>
-      <div className="config-footer">{tried && problem && <p role="alert" className="config-notice">{problem}</p>}<button type="submit" disabled={busy}>حفظ</button></div>
+      <div className="config-footer">{tried && problem && <FormNotices items={[{ key: 'problem', tone: 'config', role: 'alert', content: problem }]} />}<button type="submit" disabled={busy}>حفظ</button></div>
     </fieldset>
   </form>;
 }

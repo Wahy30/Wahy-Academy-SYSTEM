@@ -103,3 +103,26 @@ it('الشاشات الذهبية المتحوّلة مبقتش فيها .report
     expect(src, `${f} لسه فيها .reports-notice`).not.toContain('reports-notice');
   }
 });
+
+// درجة `config`: نقل حرفي لـ`.config-notice` (styles.css:326 + config.css:14). الفرق عن neutral:
+// الهامش 1rem على العنصر نفسه مش على الحاوية، والنصف قطر --radius مش 12px، والخلفية --surface-2.
+// مقيس جوه صف flex (.config-footer) كمان: PSNR = ∞ — فـConfigGroup:87 اتحوّل ومحتاجش استثناء.
+it('form.css: درجة config بتحمل أرقام .config-notice بالحرف', () => {
+  const rule = css().split('\n').find(l => l.startsWith('.wahy-form-notice[data-tone=config]'))!;
+  expect(rule, 'مفيش قاعدة config في form.css').toBeTruthy();
+  for (const [decl, why] of [
+    ['padding: 1rem', 'حشو .config-notice'],
+    ['margin-block: 1rem', 'الهامش على العنصر نفسه — عكس neutral اللي بيحمله على الحاوية'],
+    ['border: 1px solid var(--border)', 'الحد من styles.css:326'],
+    ['border-radius: var(--radius)', 'نصف القطر --radius مش 12px'],
+    ['background: var(--surface-2)', 'الخلفية من styles.css:326'],
+    ['font-size: inherit', 'مش .86rem بتاع الدرجة الأساسية'],
+  ] as [string, string][]) expect(rule!, `درجة config ناقصة "${decl}" — ${why}`).toContain(decl);
+});
+
+it('شاشات الإعدادات مبقتش فيها .config-notice مكتوب بالإيد', () => {
+  for (const f of ['modules/core/ui/ConfigGroup.tsx', 'modules/core/ui/BackupSettings.tsx']) {
+    const src = readFileSync(new NodeURL(`../../${f}`, import.meta.url), 'utf8');
+    expect(src, `${f} لسه فيها .config-notice`).not.toContain('config-notice');
+  }
+});

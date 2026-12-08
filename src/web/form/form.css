@@ -249,6 +249,11 @@
    خلفية color-mix(gold-soft 45%, surface) · لون --gold-dark · خط .9rem · هامش 0. */
 .wahy-form-notice[data-tone=reports] { display: block; padding: .85rem 1rem; margin: 0; border: 0; border-inline-start: 3px solid var(--gold); border-radius: 8px; background: color-mix(in srgb, var(--gold-soft) 45%, var(--c-surface)); color: var(--gold-dark); font-size: .9rem; line-height: inherit; }
 
+
+/* درجة `config`: نقل حرفي لشكل `.config-notice` (styles.css:326 + config.css:14).
+   مقيس: خلفية --surface-2 · حد 1px --border · نصف قطر --radius · حشو 1rem ·
+   هامش 1rem على العنصر نفسه (مش على الحاوية زي neutral) · overflow-wrap: anywhere. */
+.wahy-form-notice[data-tone=config] { display: block; padding: 1rem; margin-block: 1rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); color: inherit; font-size: inherit; line-height: inherit; }
 /* ---------- الحقل اللي عليه عنصر في آخره (٨ ديسمبر ٢٠٢٦) ---------- */
 /* زرار «إظهار» حقل كلمة السر: الحقل بيحجز مساحة الزرار، والحقل نفسه LTR فآخر النص على اليمين —
    النص بيفضل متحاذي مع باقي الحقول، والزرار في المساحة الفاضية من غير ما يغطّي حاجة. */

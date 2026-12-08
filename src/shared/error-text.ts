@@ -110,7 +110,7 @@ export function registeredText(code: string): string | undefined {
   if (Object.prototype.hasOwnProperty.call(ERROR_CODE_TEXT, code)) return ERROR_CODE_TEXT[code as ApiErrorCode];
   return reasonText(code);
 }
-export type ServerMessageRow = { match: string; text: string };
+export type ServerMessageRow = { match: string | readonly string[]; text: string };
 export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   // الـ٩ اللي جت من القياس — اللي منها متأكد في الكود بس
   unauthorized_login_required: { match: 'login required', text: SESSION_TEXT },
@@ -133,12 +133,59 @@ export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {
   validation_invalid_spend_account_or_month: { match: 'invalid spend account or Cairo month', text: 'الحساب أو شهر المصروف مش مقبول. اختار حساب من القايمة وشهر من نفس السنة المالية وجرّب تاني.' },
   validation_invalid_staff_payroll_fields: { match: 'invalid staff payroll request fields', text: 'بيانات طلب المرتب فيها خانة غلط أو ناقصة. راجع الموظف والمبلغ والشهر، وصحّح الخانة المعلّمة قبل الحفظ.' },
   conflict_expense_payment_exceeds_outstanding: { match: 'expense payment exceeds outstanding', text: 'المبلغ أكبر من المتبقي على البند ده. قلّل المبلغ للمتبقي أو سجّل الباقي في بند تاني.' },
+  // ===== نصوص معتمدة ٨ ديسمبر ٢٠٢٦ (قايمة الـ١١٦: كل رسالة ليها نص عربي واحد بغض النظر عن الشاشة) =====
+  server_teacher_not_found: { match: 'teacher not found', text: 'المدرس مش موجود، غالبًا اتمسح ملفه أو اتوقف. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_report_not_found: { match: 'report not found', text: 'التقرير مش موجود، غالبًا اتمسح أو اتعالج. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_template_not_found: { match: 'template not found', text: 'القالب اللي بتستخدمه مش موجود أو متوقف. حمّل الصفحة تاني واختار قالب مكتوب جنبه «مفعّل». لو مفيش ولا واحد، كلّم المالك يفعّل قالب.' },
+  server_import_session_not_found: { match: 'import session not found', text: 'جلسة الاستيراد مش موجودة، غالبًا انتهت. ابدأ استيراد جديد من نفس المكان. لو مش لاقي مكان الاستيراد، كلّم المالك.' },
+  server_users_only: { match: 'users only', text: 'الإجراء ده بيتعمل من حساب مستخدم داخل النظام بس، مش من حساب آلي. سجّل دخول بحسابك وبعدها جرّب تاني.' },
+  server_child_not_found: { match: 'child not found', text: 'الطفل مش موجود في الأسرة دي، غالبًا اتمسح أو اتنقل. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_subscription_not_found: { match: 'subscription not found', text: 'الاشتراك مش موجود، غالبًا اتمسح أو اتدمجت الأسرة. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_invoice_issuance_requires_human_administration: { match: 'invoice issuance requires human administration', text: 'إصدار الفاتورة بيتعمل من حساب المالك أو الأدمن بس. خلّي المالك أو الأدمن يصدرها.' },
+  server_ledger_read_requires_billing_readledger: { match: 'ledger read requires billing.readLedger', text: 'عرض دفتر الحسابات محتاج صلاحية «قراءة الدفتر». اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_price_unavailable: { match: 'price unavailable', text: 'السعر اللي بتأكّد عليه مش موجود أو اتغيّر. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_link_not_found: { match: 'link not found', text: 'رابط الدفع مش موجود، غالبًا اتمسح أو انتهت صلاحيته. اعمل رابط دفع جديد لنفس الفاتورة. لو مش لاقي الزرار، كلّم المالك.' },
+  server_internal_error: { match: 'internal error', text: 'حصل خطأ مش متوقع في النظام، والعملية مش مضمون إنها اتسجلت. راجع العملية قبل ما تحاول تاني، ولو بتتكرر كلّم الإدارة.' },
+  server_invoice_notes_require_the_notes_permission: { match: 'invoice notes require the notes permission', text: 'إضافة ملاحظات على الفاتورة محتاجة صلاحية الملاحظات. اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_review_requires_the_billing_review_permission: { match: 'review requires the billing review permission', text: 'مراجعة الفواتير محتاجة صلاحية «مراجعة الحسابات». اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_package_unavailable: { match: 'package unavailable', text: 'الباقة مش موجودة أو متوقفة. حمّل الصفحة تاني واختار باقة مكتوب جنبها «مفعّلة». لو مفيش ولا واحدة، كلّم المالك.' },
+  server_staff_payroll_administration_required: { match: 'staff payroll administration required', text: 'مرتبات العاملين محتاجة صلاحية الإدارة. اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_staff_payroll_read_required: { match: 'staff payroll read required', text: 'عرض مرتبات العاملين محتاج صلاحية القراءة. اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_message_not_found: { match: 'message not found', text: 'الرسالة مش موجودة، غالبًا اتمسحت. حمّل الصفحة تاني. لو لسه مش لاقيها، افتحها من مكانها في النظام.' },
+  server_2fa_is_not_configured_on_the_server: { match: '2FA is not configured on the server', text: 'التحقق الثنائي مش مفعّل، فالحساب أقل حماية. كلّم مسؤول النظام يفعّله من إعدادات الأمان.' },
+  server_body_must_be_exactly_value_expected_value_reason: { match: 'body must be exactly {value, expected_value, reason}', text: 'حصل خطأ داخلي في الطلب، ومفيش حاجة اتغيرت. حمّل الصفحة تاني وجرّب. لو بتتكرر كلّم مسؤول النظام.' },
+  server_unknown_or_non_editable_setting: { match: ['unknown or non-editable setting', 'unknown or non-editable config key'], text: 'الإعداد ده مش موجود أو مش قابل للتعديل من هنا. افتح شاشة الإعدادات واختار إعداد قابل للتعديل.' },
+  server_integration_key_unavailable: { match: 'integration key unavailable', text: 'الربط مش متاح لأن مفتاح التشفير مش مظبوط. ده إعداد عند مسؤول النظام مش في حسابك، فكلّم مسؤول النظام.' },
+  server_administration_required: { match: 'administration required', text: 'الإجراء ده محتاج صلاحية إدارة. اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_synthetic_old_chats_are_local_only: { match: 'synthetic old chats are local only', text: 'توليد المحادثات التجريبية مش متاح على النظام ده. لو محتاج محادثات تجريبية، كلّم مسؤول النظام.' },
+  server_consent_not_found: { match: 'consent not found', text: 'سجل الموافقة مش موجود، غالبًا اتمسح أو اتحدّث من حد تاني. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_referral_ask_not_found: { match: 'referral ask not found', text: 'طلب الترشيح مش موجود، غالبًا اتعالج أو اتمسح. حمّل الصفحة تاني وشوف حالته. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_contact_not_found: { match: 'contact not found', text: 'وسيلة الاتصال مش موجودة، غالبًا اتمسحت. حمّل الصفحة تاني. لو لسه مش لاقيها، افتحها من مكانها في النظام.' },
+  server_needs_families_phones_read: { match: 'needs families.phones.read', text: 'عرض أرقام التليفونات محتاج صلاحية «قراءة تليفونات الأسر». اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_phone_search_needs_families_phones_read: { match: 'phone search needs families.phones.read', text: 'البحث برقم التليفون محتاج صلاحية «قراءة تليفونات الأسر». اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_referral_not_found: { match: 'referral not found', text: 'الترشيح مش موجود، غالبًا اتمسح أو اتلغى. حمّل الصفحة تاني. لو لسه مش لاقيه، افتحه من مكانه في النظام.' },
+  server_role_cannot_run_the_backfill: { match: 'role cannot run the backfill', text: 'تعبئة البيانات القديمة مش متاحة لدور حسابك. كلّم المالك يشغّلها.' },
+  server_unexpected_query: { match: 'unexpected query', text: 'حصل خطأ داخلي في الطلب، ومفيش حاجة اتغيرت. حمّل الصفحة تاني وجرّب. لو بتتكرر كلّم مسؤول النظام.' },
+  server_payment_links_require_a_staff_user: { match: 'payment links require a staff user', text: 'إنشاء روابط الدفع بيتعمل من حساب موظف مخوّل، مش من حساب آلي. سجّل دخول بحساب موظف وبعدها اعمل الرابط.' },
+  server_family_id_must_be_a_string: { match: 'family_id must be a string', text: 'رقم الأسرة وصل بشكل غلط، فالعملية ماتنفذتش. حمّل الصفحة تاني واختار الأسرة تاني. لو بتتكرر كلّم مسؤول النظام.' },
+  server_no_fake_staging_family_example_com_example_test_: { match: 'no fake staging family (example.com / example.test) found', text: 'مفيش أسرة تجريبية بالنطاق ده على النظام. كلّم مسؤول النظام لو محتاج بيانات تجريبية.' },
+  server_cutoff_must_be_a_valid_utc_iso_instant: { match: 'cutoff must be a valid UTC ISO instant', text: 'تاريخ القطع مش بصيغة صحيحة. اختار التاريخ من الحقل تاني وجرّب.' },
+  server_weekly_report_accepts_no_query_parameters: { match: 'weekly report accepts no query parameters', text: 'حصل خطأ داخلي في الطلب، ومفيش حاجة اتغيرت. حمّل الصفحة تاني وجرّب. لو بتتكرر كلّم مسؤول النظام.' },
+  server_invalid_system_health_query: { match: 'invalid system health query', text: 'حصل خطأ داخلي في الطلب، ومفيش حاجة اتغيرت. حمّل الصفحة تاني وجرّب. لو بتتكرر كلّم مسؤول النظام.' },
+  server_lesson_not_found: { match: 'lesson not found', text: 'الحصة مش موجودة، غالبًا اتمسحت أو اتأجلت. حمّل الصفحة تاني. لو لسه مش لاقيها، افتحها من مكانها في النظام.' },
+  server_invalid_task_query: { match: ['invalid task query', 'invalid tasks query'], text: 'فلتر المهام فيه قيمة مش مقبولة. افتح شاشة المهام تاني واختار من الفلاتر المتاحة.' },
+  server_task_administration_required: { match: 'task administration required', text: 'إدارة المهام محتاجة صلاحية إدارية. اطلبها من المالك من مكان الصلاحيات في النظام.' },
+  server_availability_not_found: { match: 'availability not found', text: 'فترة الإتاحة مش موجودة، غالبًا اتمسحت من حد تاني. حمّل الصفحة تاني. لو لسه مش لاقيها، افتحها من مكانها في النظام.' },
+  server_trial_not_found: { match: 'trial not found', text: 'التجربة مش موجودة، غالبًا اتمسحت أو اتحجزت من حد تاني. حمّل الصفحة تاني. لو لسه مش لاقيها، افتحها من مكانها في النظام.' },
+  server_invalid_json_or_utf_8: { match: 'invalid JSON or UTF-8', text: 'البيانات الجاية مش مقروءة، فالعملية ماتنفذتش. حمّل الصفحة تاني وأعد المحاولة.' },
+  server_service_token_cannot_administer_user_accounts: { match: 'service token cannot administer user accounts', text: 'إدارة حسابات المستخدمين مش بتتعمل من حساب آلي. سجّل دخول بحساب المالك أو الأدمن.' },
 };
 /** رسائل آخرها بيتغيّر (زي «family merged into <id>») — بتتطابق بالبادئة قبل الرجوع لكود الخطأ. */
 const SERVER_MESSAGE_PREFIX: ReadonlyArray<readonly [string, string]> = [
   ['family merged into ', 'الأسرة دي مدمجة في أسرة تانية، فالسجل ده اتحوّل. افتح الأسرة الجديدة من قايمة الأسر.'],
 ];
-const EXACT_LOOKUP: ReadonlyMap<string, string> = new Map(Object.values(SERVER_MESSAGE_TEXT).map((r) => [r.match, r.text]));
+const matchesOf = (row: ServerMessageRow): readonly string[] => typeof row.match === 'string' ? [row.match] : row.match;
+const EXACT_LOOKUP: ReadonlyMap<string, string> = new Map(Object.values(SERVER_MESSAGE_TEXT).flatMap((r) => matchesOf(r).map((m) => [m, r.text] as const)));
 /** نص عربي لرسالة سيرفر إنجليزية معروفة، أو undefined لو مش في الجدول (وقتها كود الخطأ بيتكلم). */
 export function serverMessageText(message: unknown): string | undefined {
   if (typeof message !== 'string') return undefined;

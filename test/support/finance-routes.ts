@@ -32,7 +32,7 @@ export async function expectError(snapshot: () => Promise<unknown>, f: () => Pro
   // قرار أحمد 4 Dec 2026: عقد جسم الخطأ بقى { code, reason?, field?, message } و`message` = نص السبب العربي من مصدر واحد
   // (src/shared/reason-text.ts). التفصيل الإنجليزي اللي بيتبعت لـApiError بيتسجل في السجل (logRejected) ومبيظهرش للمستخدم،
   // فالتست بيتأكد إنه **مش** ظاهر في الجسم — من غير ما نكتب النص العربي بالحرف هنا.
-  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string } }>();
+  const before = await snapshot(), r = await f(), j = await r.json<{ error?: { code: string; message: string; reason?: string; field?: string; details?: { detail?: string } } }>();
   const err = j.error!;
   expect({ status: r.status, j }).toMatchObject({ status, j: { error: { ...(code ? { code } : {}) } } });
   if (err.reason !== undefined) {
@@ -52,7 +52,13 @@ export async function expectError(snapshot: () => Promise<unknown>, f: () => Pro
       expect(err.message).toMatch(/[\u0600-\u06FF]/); expect(err.message).toMatch(/[0-9\u0660-\u0669]/);
     }
   }
-  else if (message !== undefined) expect(err.message).toBe(message);
+  else if (message !== undefined) {
+    if (/[\u0600-\u06FF]/.test(message)) expect(err.message).toBe(message);
+    else {
+      expect(err.message).toMatch(/[\u0600-\u06FF]/);
+      expect((j.error as { details?: { detail?: string } }).details?.detail).toBe(message);
+    }
+  }
   if (message !== undefined && err.reason !== undefined) expect(err.message).not.toBe(message);
   expect(Object.keys(j)).toEqual(['error']);
   expect(await snapshot()).toEqual(before);

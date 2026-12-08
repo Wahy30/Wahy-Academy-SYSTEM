@@ -106,9 +106,27 @@ describe('رسائل السيرفر الإنجليزية', () => {
   it('كل صف: نص السيرفر موجود، والنص العربي عربي ومفيهوش حروف إنجليزية', () => {
     for (const [key, row] of Object.entries(SERVER_MESSAGE_TEXT)) {
       expect(key).toMatch(/^[a-z][a-z0-9_]*$/);
-      expect(row.match.trim()).toBe(row.match);
-      expect(row.match).not.toMatch(/[\u0600-\u06FF]/);
+      const matches = typeof row.match === 'string' ? [row.match] : row.match;
+      expect(matches.length).toBeGreaterThan(0);
+      for (const m of matches) { expect(m.trim()).toBe(m); expect(m).not.toMatch(/[\u0600-\u06FF]/); }
       expect(row.text).not.toMatch(/[A-Za-z]/);
+    }
+  });
+  it('صف واحد بنص عربي واحد بيغطي رسالتين إنجليزيتين متطابقتين في المعنى', () => {
+    const pairs: ReadonlyArray<readonly [string, string]> = [
+      ['unknown or non-editable setting', 'unknown or non-editable config key'],
+      ['invalid task query', 'invalid tasks query'],
+    ];
+    for (const [a, b] of pairs) {
+      const ta = serverMessageText(a), tb = serverMessageText(b);
+      expect(ta).toBeDefined();
+      expect(tb).toBe(ta);
+      const holders = Object.entries(SERVER_MESSAGE_TEXT).filter(([, r]) => {
+        const ms = typeof r.match === 'string' ? [r.match] : r.match;
+        return ms.includes(a) || ms.includes(b);
+      });
+      expect(holders).toHaveLength(1);
+      expect(holders[0][1].match).toHaveLength(2);
     }
   });
   it('الرسالة المعروفة بتغلب نص الكود: login required على 401', () => {

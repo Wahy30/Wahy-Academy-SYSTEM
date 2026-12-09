@@ -58,3 +58,17 @@ Verify first open, repeated hide/reopen, no refetch on resize while already open
 - Statusbar: a white full-width band with a bottom border; states are chevrons pointing to the next state (left in RTL); actions are compact buttons. Mobile sheet below 476px is unchanged.
 - Sheet: centred on the grey sheet background, capped at 1140px, with Odoo's soft shadow. Aside (>=1260px container): a white column with a dividing line from the control panel to the bottom; chatter loses its card chrome, its two kinds read as flat tabs, and its list grows with the page. Stacked chatter (<1260px) keeps the card.
 - CSS only plus one data attribute: no permission, route, data or behaviour change.
+
+## التحقق الموحّد ورسايل الخطأ (٨ ديسمبر ٢٠٢٦)
+
+قاعدة أحمد: «حاجة مركزية تسمع في السيستم كله» — أي خانة إجبارية بتمر عليها، والخطأ بيبان قدام الموظف من غير ما ينزل أو يطلع في الصفحة. ومفيش نص رسالة جوه أي شاشة.
+
+- `messages.ts` — كتالوج الرسايل الوحيد، والرسالة بتتحرك **باسم القاعدة** مش باسم الشاشة: `requiredText` / `requiredSelect` / `requiredDate` (حسب `kind`)، `maxLength`، `choiceSingle`، `choiceMulti`، `wholeNumber`، `numberRange`، و`formRejected` لقاعدة عمل رفضت البيانات بعد ما الخانات عدّت. الليبل بيتحقن زي ما هو مكتوب على الشاشة، والأرقام بأرقام عربية. شاشة جديدة بتحتاج رسالة = مفتاح جديد هنا، مش نص في الشاشة.
+- `validation.ts` — العقد: `FieldSpec { name, label, required?, kind?, live?, id?, rule? }` → `{ valid, errors: [{ name, label, id, message }] }`، بنفس ترتيب الخانات، ورسالة واحدة لكل خانة (الخانة الإجبارية الفاضية بتاخد رسالة الإجبار بس وقاعدتها مابتشتغلش). نقي: مفيش React ولا DOM.
+- `focus.ts` — `focusField(id)`: فوكس + `scrollIntoView({block:'nearest'})` + إبراز مؤقت. الإزاحة عن الشريط الثابت من `--shell-bar-h`/`--cp-h` في CSS، مش أرقام في JS.
+- `FormErrorSummary.tsx` — ملخص فوق الفورم: عنوان من الكتالوج وسطر لكل خانة ناقصة بينطّ لها ويفوكسها. الرسم مش هنا: التنبيه بيرسمه `FormNotices` بعنصر واحد `role="alert"` (منطقة تنبيه واحدة في الصفحة)، والملخص بيجمّع المحتوى بس. مابيسحبش الفوكس، بيظهر بس لما فيه أخطاء.
+- `useValidatedForm.ts` — الربط: `<form onSubmit={form.onSubmit}>` + `<FormErrorSummary {...form.summary}/>` + `{...form.field('name')}` على كل حقل. الشاشة مابتعملش تحقق ولا فوكس ولا نص رسالة.
+- `RequiredMark` (في `FormField.tsx`) — النجمة من مكان واحد. `FormField` بيعلن `RequiredMarkContext` حوالين أطفاله، فأي حقل بيرسم نجمته بنفسه وهو جوّه `FormField` بيسيب الرسم له — مستحيل تطلع نجمتين.
+- **ترتيب الحفظ:** التحقق بيشتغل على أول ضغطة حفظ؛ قبلها مفيش أخطاء إلا القواعد المعلّمة `live` (زي الحد الأقصى للطول) فبتظهر والخانة لسه بتتكتب. بعد أول محاولة النتيجة بتتحسب من القيم الحالية كل مرة، فالرسالة بتختفي أول ما الخانة تتصلّح. الفوكس بيروح لأول خانة غلط، والملخص فوق بيفضل تنبيه بيتقري.
+- **أول شاشة على العقد:** `src/modules/teachers/ui/TeacherForm.tsx`. كتالوج الليبلات والرسايل اللي كان في `teachers/ui/validation.ts` اتشال.
+- **اللي لسه:** `DateField` و`CairoDateTimeField` في `src/web/components.tsx` لسه من غير نجمة (باتش تاني بيملكهم). لما يتضافوا بيستخدموا `RequiredMark` زي الباقي، والـcontext بيمنع التكرار.

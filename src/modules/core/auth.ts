@@ -14,6 +14,7 @@ import { base32Encode, otpauthUri, verifyTotp } from '../../shared/totp';
 import { ulid } from '../../shared/ulid';
 import { readJsonObject } from '../../shared/body';
 import { TEACHER_LOGIN_ALLOWED_SQL, TEACHER_SESSION_VALID_SQL } from '../teachers/queries';
+import { arabicDigits } from '../../shared/digits';
 
 /** 2FA إجباري للأدوار دي (CLAUDE.md §١١). اختياري للباقي. */
 export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountant']; // المحاسب بيمسك فلوس، فبيدخل بنفس تشديد الإدارة
@@ -191,9 +192,7 @@ export function auditFailure(tx: Tx, keys: string[], reason: string) {
 }
 
 /** ٨ ديسمبر ٢٠٢٦: مدة القفل بتتكتب بأرقام عربية وكلمة عربية صح — «٥ دقايق» مش «5 دقيقة». */
-const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
-const arNum = (n: number) => String(n).replace(/\d/g, (d) => AR_DIGITS[Number(d)]!);
-const minutesText = (n: number) => `${arNum(n)} ${n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : 'دقايق'}`;
+const minutesText = (n: number) => `${arabicDigits(n)} ${n === 1 ? 'دقيقة' : n === 2 ? 'دقيقتين' : 'دقايق'}`;
 
 export async function assertNotLocked(db: D1Database, keys: string[], now: Date, accountKey?: string) {
   const marks = keys.map((_, i) => `?${i + 2}`).join(',');

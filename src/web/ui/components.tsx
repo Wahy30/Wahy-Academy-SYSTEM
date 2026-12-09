@@ -17,6 +17,7 @@ import { reasonTextWithParams } from '../../shared/reason-text';
 import type { ApiErrorReason } from '../../contracts/api';
 import { formatDate } from '../format';
 import { usePageTitle } from '../page-title';
+import { RequiredMark } from '../form/FormField';
 
 export function PermissionGate({ me, permission, children }: { me: Me; permission: Permission; children: ReactNode }) {
   return can(me, permission) ? <>{children}</> : null;
@@ -205,8 +206,10 @@ export function LabelSelect({ label, value, options, onChange, required, disable
   // allowEmpty={false}: للاختيار اللي له قيمة افتراضية ومطلوب (زي دور المستخدم) — الخيار الفاضي بيسيب الفورم يبعت قيمة مالهاش معنى.
   // bare: الحقل جوه خلية الجدول، فبيتعرض الـselect لوحده والليبل بيبقى aria-label.
   const select = <select ref={selectRef} id={id} value={value} required={required} disabled={disabled} autoFocus={autoFocus} onBlur={onBlur} aria-label={ariaLabel ?? (bare ? label : undefined)} aria-invalid={message || invalid ? true : undefined} aria-describedby={describedBy} title={title} onChange={e => onChange(e.target.value)}>{allowEmpty && <option value="">{emptyLabel}</option>}{options.map(o => <option key={o.key} value={o.key} disabled={o.disabled} dir={o.dir} title={o.reason ?? undefined}>{o.label}</option>)}</select>;
+  // النجمة من `RequiredMark` (٨ ديسمبر ٢٠٢٦): مكان واحد بيرسمها، وبتختفي لوحدها لو الحقل جوّه FormField.
+  // الوضع `bare` مابيرسمش ليبل أصلًا (الليبل عنوان عمود الجدول)، فمفيش مكان لنجمة جنبه.
   if (bare) return <>{select}{message && <span className="field-error">{message}</span>}</>;
-  return <label className={className}>{label}{select}{message && <span className="field-error">{message}</span>}</label>;
+  return <label className={className}>{label}{required && <RequiredMark />}{select}{message && <span className="field-error">{message}</span>}</label>;
 }
 /** حقل تاريخ ووقت موحّد بتوقيت القاهرة (قرار المنسق 3:31 م): شكل واحد في كل الشاشات بدل حقول native متفرقة. */
 export function CairoDateTimeField({ label, value, onChange, disabled, required }: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean }) {
@@ -240,7 +243,7 @@ export const toIso = (text: string) => {
   const iso = `${m[3]}-${m[2]}-${m[1]}`;
   return realDate(iso) ? iso : '';
 };
-export function DateField({ label, value, onChange, min, max, required, disabled, readOnly, name, id, bare, invalid, withTime, describedBy, onBoundIssue }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; name?: string; id?: string; bare?: boolean; invalid?: boolean; withTime?: boolean; describedBy?: string; onBoundIssue?: (issue: string | null) => void }) {
+export function DateField({ label, value, onChange, min, max, required, disabled, readOnly, name, id, bare, invalid, error, withTime, describedBy, onBoundIssue }: { label: string; value: string; onChange: (isoDate: string) => void; min?: string; max?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; name?: string; id?: string; bare?: boolean; invalid?: boolean; /** رسالة الخطأ اللي بتيجي من عقد الفورم (`form.field('x').error`) — نفس اللي بيحصل في `TextField`. */ error?: string; withTime?: boolean; describedBy?: string; onBoundIssue?: (issue: string | null) => void }) {
   // قرار ٨ ديسمبر ٢٠٢٦ (أحمد): تقويم الجهاز الأصلي بدل الكتابة اليدوية — النظام بيرسمه أحسن، وصيانته علينا للأبد لو رسمناه بإيدنا.
   // الشكل زي TextField (.field-shell) عشان ما يبقاش شكل تالت في الشاشة، وفوقه أيقونة تقويم ومسح.
   // data-date-field هوك ثابت للسيلكتورات والتستات: نص الواجهة والـplaceholder بيتغيّروا، الهوك بيقعد.
@@ -251,6 +254,8 @@ export function DateField({ label, value, onChange, min, max, required, disabled
   const fieldId = id ?? auto;
   const [boundIssue, setBoundIssue] = useState<string | null>(null);
   const issueId = fieldId + '-bound';
+  // معرّف رسالة العقد: الحقل بيوصف نفسه بيها، والشاشة مابترسمهاش بنفسها.
+  const errorId = fieldId + '-error';
   // الحقل اللي فيه وقت بياخد «يوم + ساعة»، وmin/max بيتكتبوا يوم بس — فالمقارنة على اليوم.
   const dayOf = (v: string) => (withTime ? v.slice(0, 10) : v);
   // النطاق يوم دايمًا حتى لو جاله وقت من برّه: أول ١٠ حروف هي اليوم، والباقي مش بيفرق في المقارنة.
@@ -318,8 +323,8 @@ export function DateField({ label, value, onChange, min, max, required, disabled
   const input = <span className="field-shell date-field" ref={wrapRef}>
     <button ref={triggerRef} type="button" id={fieldId} className="date-field-trigger" data-date-field="" aria-label={label}
       aria-haspopup="dialog" aria-expanded={open} aria-required={required || undefined}
-      aria-invalid={invalid || boundIssue ? true : undefined}
-      aria-describedby={[boundIssue ? issueId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined}
+      aria-invalid={invalid || boundIssue || error ? true : undefined}
+      aria-describedby={[boundIssue ? issueId : '', error ? errorId : '', describedBy ?? ''].filter(Boolean).join(' ') || undefined}
       disabled={disabled} onClick={() => { if (!readOnly) setOpen((prev) => !prev); }}>
       <span className={dayValue ? 'date-field-value' : 'date-field-value is-empty'} dir={dayValue ? 'ltr' : undefined}>{dayValue ? dmy(dayValue) : 'يوم/شهر/سنة'}</span>
       <svg className="date-field-icon" aria-hidden="true" focusable="false" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
@@ -332,8 +337,13 @@ export function DateField({ label, value, onChange, min, max, required, disabled
       onPick={(day) => { if (!day) { report(null); onChange(''); close(true); return; } change(withTime ? `${day}T${timeValue || '00:00'}` : day); close(true); }}
       onClose={close} />, document.body) : null}
   </span>;
-  const message = boundIssue ? <span className="field-error" id={issueId} role="alert">{boundIssue}</span> : null;
-  return bare ? <>{input}{message}</> : <label>{label}{input}{message}</label>;
+  const message = <>
+    {/* مشكلة النطاق خطأ خانة زي أي خطأ تاني: تحت الحقل وبـaria-describedby. مفيش `role="alert"` هنا
+        عشان منطقة التنبيه الوحيدة في الصفحة تفضل ملخص الفورم. */}
+    {boundIssue ? <span className="field-error" id={issueId}>{boundIssue}</span> : null}
+    {error ? <span className="field-error" id={errorId}>{error}</span> : null}
+  </>;
+  return bare ? <>{input}{message}</> : <label>{label}{required && <RequiredMark />}{input}{message}</label>;
 }
 
 /** «2026-11» ← «نوفمبر 2026». نفس قاعدة `arabicMonthText` في shared/arabic، وبتتعرّف هنا كمان عشان الشاشات
@@ -367,10 +377,10 @@ export function ResourceResult<T>({resource,reload,children,wrapError,wrapLoadin
 }
 /** Local wall-clock fields; no timezone conversion or validation is performed here. Domain owns sentinels and validation. */
 export function WeekdaySelect({label,value,onChange,placeholder='اختار',emptyValue='',required}:{label:string;value:string|number;onChange:(value:string)=>void;placeholder?:string;emptyValue?:string|number;required?:boolean}){
-  return <label>{label}<select value={value} required={required} onChange={e=>onChange(e.target.value)}><option value={emptyValue}>{placeholder}</option>{WEEKDAYS.map((day,i)=><option key={i} value={i}>{day}</option>)}</select></label>;
+  return <label>{label}{required && <RequiredMark />}<select value={value} required={required} onChange={e=>onChange(e.target.value)}><option value={emptyValue}>{placeholder}</option>{WEEKDAYS.map((day,i)=><option key={i} value={i}>{day}</option>)}</select></label>;
 }
 export function LocalStartTimeField({label,value,onChange,required,dir}:{label:string;value:string;onChange:(value:string)=>void;required?:boolean;dir?:'ltr'|'rtl'|'auto'}){
-  return <label>{label}<input type="time" step={60} required={required} dir={dir} value={value} onChange={e=>onChange(e.target.value)}/></label>;
+  return <label>{label}{required && <RequiredMark />}<input type="time" step={60} required={required} dir={dir} value={value} onChange={e=>onChange(e.target.value)}/></label>;
 }
 
 /** Controlled section navigation. Callers own allowed choices and screen state; not a record Notebook. */

@@ -1,5 +1,5 @@
 import { ActionButton, DateField, EmptyState, ErrorState, LabelSelect, LoadingState, LOCAL_ACTION, MutationError, Panel, SearchSelect, StatusNotice, ltrIsolate } from '../../../web/ui';
-import { FormErrorSummary, TextArea, errorForId, useValidatedForm } from '../../../web/form';
+import { FormErrorSummary, TextArea, errorForId, useValidatedForm, validateFields } from '../../../web/form';
 import { phaseRules } from '../../../shared/phase-rules';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
@@ -10,7 +10,7 @@ import { moneyText } from '../../../shared/ui/money';
 import { bookingClash, bookingFamily, bookingPackages, bookingPrice, bookingSnapshot, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
 import { teacherChoices } from '../../../shared/teacher-choice';
 import { labelFor, WEEKDAYS } from '../../../web/labels';
-import { bookingBlockReason, bookingDraft, bookingPlan, canBackdateEntry, eligibleFamily, lessonsText, sameSlots } from './validation';
+import { bookingBlockReason, bookingDraft, bookingPlan, canBackdateEntry, sameSlots } from './validation';
 import { bookingFields, bookingScheduleProblem } from './booking-fields';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
@@ -107,12 +107,9 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old,new Date(),canBackdateEntry(me)):null;
   // 9 ديسمبر 2026: الخانات بقت على عقد الحقول — الوصف في `booking-fields.ts`، والشاشة بتربط بس.
   // مفيش `invalid` ولا فوكس مكتوب هنا: الملخص وفوكس أول خانة غلط مسؤولية `useValidatedForm`.
-  const form=useValidatedForm(
-    bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me)}),
-    draft,
-    values=>{void doSave(values);},
-    bookingScheduleProblem(draft,slotsNeeded),
-  );
+  const specs=bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me)});
+  const problems=bookingScheduleProblem(draft,slotsNeeded);
+  const form=useValidatedForm(specs,draft,values=>{void doSave(values);},problems);
   // الحفظ بيمشي بس بعد ما العقد يقبل الخانات؛ الفحص التاني (الخطة/السعة) مش خانة ناقصة، سببه في سطر التعطيل.
   async function doSave(values:BookingDraft=draft):Promise<boolean>{if(!allowed||!plan||!family||!teacher||!pkg||capacity.resource.status!=='ready')return false;const result=await mutation.run(values,family,teacher,pkg,old);if(result){onSaved(result.subscription,result.capacity);return true;}return false;}
   if(saveRef)saveRef.current=doSave;
@@ -124,15 +121,14 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح — والخطوة لازم تكون
   // موجودة على الشاشة فعلًا (D4): الزر بيتـرسم بنفس `lock.review` اللي النص بيوعد بيه.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
+  // 9 ديسمبر 2026 (قرار المالك): الخانة الناقصة ليها مصدر واحد — العقد والملخص.
+  // الزرار بقى شغال والضغطة بتطلّع كل الخانات الناقصة مرة واحدة (بدل ما كان مقفول وبيقول سبب واحد في المرة).
+  // السطر ده بقى للموانع اللي مش خانات: قفل الطور، فحص السعة، والبيانات المحمّلة اللي مش متطابقة.
+  const fieldsOk=validateFields(specs,draft,problems).valid;
   const blockReason=lock.message?lock.message
-    :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
-    :!draft.teacher_id?'اختار المدرس.'
-    :!draft.package_id?'اختار الباقة.'
-    :slotsNeeded>0&&draft.schedules.length!==slotsNeeded?(draft.schedules.length===0?`لسه ما ضفتش مواعيد. الباقة دي ليها ${lessonsText(slotsNeeded)} في الأسبوع.`:`ضيف ${lessonsText(slotsNeeded-draft.schedules.length)}. الباقة دي ليها ${lessonsText(slotsNeeded)} في الأسبوع، وضفت ${draft.schedules.length}.`)
-    :capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
-    :capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
-    :family&&!eligibleFamily(family)?'الأسرة دي مش مؤهلة للحجز: مفيش أطفال مسجلين أو أوقفت التواصل.'
-    :!plan?bookingBlockReason(draft,{family,teacher,pkg,today:todayInCairo(),canBackdate:canBackdateEntry(me)},old)
+    :teacher&&capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
+    :teacher&&capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
+    :fieldsOk&&!plan?bookingBlockReason(draft,{family,teacher,pkg,today:todayInCairo(),canBackdate:canBackdateEntry(me)},old)
     :null;
   return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'اشتراك جديد'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form noValidate className="subscription-booking-form" onSubmit={form.onSubmit}><FormErrorSummary {...form.summary}/><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)} bindings={{family:form.field('family_id'),child:form.field('child_id')}} onOpenFamily={onOpenFamily}/>
@@ -144,7 +140,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {clashes.resource.status==='ready'&&clashes.resource.data.map(c=><StatusNotice key={`${c.slot}-${c.side}`} tone="warning" text={clashText(c,teacher?.name??null)}/>)}
     {!old&&<><DateField label="تاريخ البداية (القاهرة)" id={form.field('start_date').id} required={form.field('start_date').required} error={form.field('start_date').error} min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={v=>update('start_date',v)}/><DateField label="تاريخ النهاية (اختياري)" id={form.field('end_date').id} error={form.field('end_date').error} min={draft.start_date||undefined} value={draft.end_date} disabled={locked} onChange={v=>update('end_date',v)}/><p className="hint">النهاية غير شاملة: مفيش حصة هتتولد يوم النهاية أو بعده. سيبه فاضي لو الاشتراك مفتوح.</p>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<TextArea label="سبب الإدخال بأثر رجعي (إلزامي)" id={form.field('backdate_reason').id} required={form.field('backdate_reason').required} error={form.field('backdate_reason').error} value={draft.backdate_reason} disabled={locked} reason={locked ? 'الاشتراك متقفل — افتحه للتعديل.' : null} maxLength={300} onChange={v=>update('backdate_reason',v)} help="الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك."/>}<LabelSelect label="عملة الاشتراك (محتاجة تأكيد المالك)" emptyLabel="اختار العملة بنفسك" id={form.field('currency').id} required={form.field('currency').required} message={form.field('currency').message} value={draft.currency} disabled={locked} onChange={v=>update('currency',v)} options={CURRENCIES.map(c=>({key:c,label:c}))}/>{seeMoney(me)&&price.resource.status==='ready'&&(price.resource.data?<p className="hint">السعر من قائمة الأسعار: <span className="money" dir="ltr">{moneyText(price.resource.data.amount,price.resource.data.currency)}</span> · ساري من {formatDate(price.resource.data.effective_from)}</p>:<EmptyState message="مفيش سعر ساري للباقة دي بالعملة دي من تاريخ البداية. الفاتورة هتوقف لحد ما السعر يتحدد في قائمة الأسعار."/>)}</>}
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
-    <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} slotErrors={draft.schedules.map((_,i)=>errorForId(form.result,`booking-slot-weekday-${i}`)?.message??errorForId(form.result,`booking-slot-start-${i}`)?.message)} groupMessage={errorForId(form.result,'booking-slot-0')?.message} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
+    <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} slotErrors={draft.schedules.map((_,i)=>errorForId(form.result,`booking-slot-weekday-${i}`)?.message??errorForId(form.result,`booking-slot-start-${i}`)?.message)} groupMessage={errorForId(form.result,'booking-slot-0')?.message} tzBinding={form.field('tz')} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} binding={form.field('override_reason')} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     <MutationError state={mutation.error}/>

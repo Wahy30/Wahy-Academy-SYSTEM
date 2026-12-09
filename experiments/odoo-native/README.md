@@ -18,10 +18,16 @@ The integration suite sends the bridge requests to the regular Worker routes in 
 
 Run locally: `npx vitest run test/odoo-native-teacher.test.ts`.
 
+## Standalone strict CSP probe
+
+Run `CHROME_BIN=/path/to/chrome node experiments/odoo-native/owl-csp.test.mjs /path/to/pinned/odoo` after `npm ci`. The loopback server serves the literal Pages policy from `public/_headers` in both browser passes. The test bundles the pinned FormCompiler's dependency closure and uses the stock module loader to register the pinned Owl. Native FormCompiler successfully turns a fixed form layout into QWeb. The subsequent runtime template path, `useViewCompiler → xml → App.getTemplate`, hits an enforced browser CSP violation. The very same compiler output, translated into a static template factory in the build process, renders Arabic text under the original CSP. Neither browser pass needs Python or PostgreSQL. The sample has no field widget and uses only fixture record flags, so this establishes the compiler boundary, not a standalone FormRenderer or WebClient. The 46-module compiler-only bundle excludes the complete web client, SCSS, localization assets and mail.
+
+The upstream FormRenderer constructs a template identifier from the view XML at runtime. Precompiling the shipped static templates using the existing ControlPanel Vite plugin cannot cover this path. A finite set of resolved form variants with build-time code generation can work for a fixed view, but runtime view inheritance, context-dependent variants, lazy bundles and extension code need explicit support. A renderer integration in the shipped application requires a new ADR under ADR 0001. See [runtime and staging decision](RUNTIME.md).
+
 ## Next decision gates
 
 - Join the separate HOOT and Worker proofs with an authenticated browser-to-Worker test.
-- Measure complete dependency/asset closure, test strict CSP (native Odoo dynamically compiles XML using Owl; current Wahy forbids eval), establish static asset delivery and compatible session/view services without Python/PG in the deployed architecture.
+- Evaluate the complete dependency and asset closure, establish static asset delivery, and provide compatible session/view services without Python/PG in the deployed architecture.
 - Test pager, navigation, relational fields, chatter, responsive UI, and urgent save policies. Do not silently enable unload writes or translate arbitrary ORM methods into privileged requests.
 - Only then compare cost and maintenance to the current React architecture; do not merge the spike or deploy automatically.
 

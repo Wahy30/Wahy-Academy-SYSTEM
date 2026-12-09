@@ -70,6 +70,12 @@ jobs:
           grep -F 'WAHY_NATIVE_FORM_SAVE_OK' odoo-native-spike.log
           grep -F 'WAHY_NATIVE_FORM_DISCARD_OK' odoo-native-spike.log
           grep -F '[HOOT] Test suite succeeded' odoo-native-spike.log
+      - name: Install locked dependencies for the standalone CSP probe
+        run: npm ci
+      - name: Verify pinned native form compilation under Wahy's CSP
+        env:
+          CHROME_BIN: google-chrome
+        run: node experiments/odoo-native/owl-csp.test.mjs upstream-odoo
       - uses: actions/upload-artifact@v4
         if: always()
         with:

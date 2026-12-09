@@ -1,4 +1,7 @@
 import { act, type ReactNode } from 'react';
+import { openSearchOptions } from '../../../../web/__tests__/helpers/search-select';
+import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
+import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
@@ -65,33 +68,33 @@ describe('historical package picker and form: independent display and resolution
   beforeEach(()=>{vi.useFakeTimers({toFake:['Date']});vi.setSystemTime(bookingNow);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.useRealTimers();});
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
-  const options=()=>Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='الباقة')?.querySelector('select')?.options;
-  const values=()=>Array.from(options()??[]).map(o=>o.value);
-  const current=()=>Array.from(options()??[]).filter(o=>o.textContent?.includes('الباقة الحالية'));
+  const options=()=>openSearchOptions(host,'الباقة');
+  const values=async()=>(await options()).map(o=>o.value);
+  const current=async()=>(await options()).filter(o=>o.textContent.includes('الباقة الحالية'));
   const picker=(currentPackageId?:string,packages:Package[]=catalog)=><PackagePicker packages={packages} currentPackageId={currentPackageId} value={currentPackageId??''} labels={subLabels.packages} disabled={false} onChange={vi.fn()}/>;
-  it('hides_inactive_packages_in_create_picker_even_if_loader_returns_them',async()=>{await render(picker());expect(values()).toEqual(['',otherPackage.id]);expect(current()).toHaveLength(0);});
+  it('hides_inactive_packages_in_create_picker_even_if_loader_returns_them',async()=>{await render(picker());expect(await values()).toEqual([otherPackage.id]);expect(await current()).toHaveLength(0);});
   it('shows_only_current_inactive_package_on_change_even_if_loader_returns_others',async()=>{
-    await render(picker(old.package!.id));expect(values()).toEqual(['',inactive.id,otherPackage.id]);expect(current()).toHaveLength(1);expect(current()[0]?.value).toBe(inactive.id);expect(current()[0]?.textContent).toContain('غير نشطة');expect(host.textContent).not.toContain(String(price.amount));
+    await render(picker(old.package!.id));expect(await values()).toEqual([inactive.id,otherPackage.id]);expect(await current()).toHaveLength(1);expect((await current())[0]?.value).toBe(inactive.id);expect((await current())[0]?.textContent).toContain('غير نشطة');expect(host.textContent).not.toContain(String(price.amount));
   });
   it('current_active_option_is_labelled_without_duplicate_entry',async()=>{
-    await render(picker(old.package!.id,[pkg,otherPackage,unrelatedInactive]));expect(values()).toEqual(['',pkg.id,otherPackage.id]);expect(current()).toHaveLength(1);expect(current()[0]?.value).toBe(pkg.id);expect(current()[0]?.textContent).not.toContain('غير نشطة');
+    await render(picker(old.package!.id,[pkg,otherPackage,unrelatedInactive]));expect(await values()).toEqual([pkg.id,otherPackage.id]);expect(await current()).toHaveLength(1);expect((await current())[0]?.value).toBe(pkg.id);expect((await current())[0]?.textContent).not.toContain('غير نشطة');
   });
-  it('picker_does_not_invent_an_option_for_missing_current_id',async()=>{await render(picker(old.package!.id,[otherPackage,unrelatedInactive]));expect(values()).toEqual(['',otherPackage.id]);expect(current()).toHaveLength(0);});
+  it('picker_does_not_invent_an_option_for_missing_current_id',async()=>{await render(picker(old.package!.id,[otherPackage,unrelatedInactive]));expect(await values()).toEqual([otherPackage.id]);expect(await current()).toHaveLength(0);});
   function form(original?:Subscription){
     vi.spyOn(client,'bookingFamilies').mockResolvedValue({families:[{id:family.id,parent_name:family.parent_name}],next_cursor:null});
     vi.spyOn(client,'bookingFamily').mockResolvedValue(family);vi.spyOn(client,'bookingTeachers').mockResolvedValue([teacher,otherTeacher]);vi.spyOn(client,'getBookingCapacity').mockResolvedValue(capacity);
     return <SubscriptionForm me={actor} old={original} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()}/>;
   }
   const changeButton=()=>Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='تأكيد تغيير الاشتراك');
-  async function changeTeacher(){const el=Array.from(host.querySelectorAll('label')).find(l=>l.firstChild?.textContent==='المدرس')?.querySelector('select');expect(el).toBeDefined();await act(async()=>{el!.value=otherTeacher.id;el!.dispatchEvent(new Event('change',{bubbles:true}));});}
+  async function changeTeacher(){const el=fieldByLabel<HTMLInputElement>(host,'المدرس','input');expect(el).not.toBeNull();await chooseSearchOption(host,el!,otherTeacher.id);}
   it('form_resolves_current_inactive_from_full_server_catalog',async()=>{
-    transport({packages:catalog});await render(form(old));expect(values()).toEqual(['',inactive.id,otherPackage.id]);expect(current()[0]?.value).toBe(inactive.id);expect(changeButton()?.disabled).toBe(true);
+    transport({packages:catalog});await render(form(old));expect(await values()).toEqual([inactive.id,otherPackage.id]);expect((await current())[0]?.value).toBe(inactive.id);expect(changeButton()?.disabled).toBe(true);
     await changeTeacher();expect(changeButton()?.disabled).toBe(false);expect(host.textContent).not.toContain(String(price.amount));
   });
-  it('extra_current_option_is_not_offered_on_create',async()=>{transport({packages:catalog});await render(form());expect(values()).toEqual(['',otherPackage.id]);expect(current()).toHaveLength(0);});
-  it('form_current_active_is_not_added_twice',async()=>{transport({packages:[pkg,otherPackage,unrelatedInactive]});await render(form(old));expect(values()).toEqual(['',pkg.id,otherPackage.id]);expect(current()).toHaveLength(1);});
+  it('extra_current_option_is_not_offered_on_create',async()=>{transport({packages:catalog});await render(form());expect(await values()).toEqual([otherPackage.id]);expect(await current()).toHaveLength(0);});
+  it('form_current_active_is_not_added_twice',async()=>{transport({packages:[pkg,otherPackage,unrelatedInactive]});await render(form(old));expect(await values()).toEqual([pkg.id,otherPackage.id]);expect(await current()).toHaveLength(1);});
   it('form_missing_current_from_server_has_no_extra_option_or_valid_change',async()=>{
-    transport({packages:[otherPackage,unrelatedInactive]});await render(form(old));expect(values()).toEqual(['',otherPackage.id]);expect(current()).toHaveLength(0);
+    transport({packages:[otherPackage,unrelatedInactive]});await render(form(old));expect(await values()).toEqual([otherPackage.id]);expect(await current()).toHaveLength(0);
     await changeTeacher();expect(changeButton()?.disabled).toBe(true);
   });
 });

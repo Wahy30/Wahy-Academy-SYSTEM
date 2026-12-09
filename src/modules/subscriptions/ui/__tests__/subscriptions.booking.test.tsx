@@ -1,5 +1,5 @@
 import { act, type ReactNode } from 'react';
-import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
+import { chooseSearchOption, openSearchOptions, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -195,7 +195,7 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it('package picker excludes inactive option independently of client',async()=>{
     await render(<PackagePicker packages={[pkg,{...otherPackage,active:false}]} value="" labels={subLabels.packages} disabled={false} onChange={vi.fn()}/>);
-    expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(['',pkg.id]);
+    expect((await openSearchOptions(host,'الباقة')).map(o=>o.value)).toEqual([pkg.id]);
   });
   it('capacity display renders exact numbers and flags without recomputing',async()=>{
     await render(<CapacityWarning capacity={{...capacity,percent:101.7,warn_percent:83,near_limit:false,at_limit:false}}/>);

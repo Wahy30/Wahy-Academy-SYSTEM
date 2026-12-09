@@ -1,4 +1,4 @@
-import { Panel, PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable, DateField, ActionButton, FormSection } from '../../../web/ui';
+import { Panel, PageHeader, EmptyState, LabelSelect, SearchSelect, StatusBadge, DataTable, DateField, ActionButton, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useRef, useState, type ReactNode } from 'react';
@@ -99,7 +99,7 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
     : null;
   return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
     <FormSection legend="سعر جديد"><div className="billing-fields">
-      <LabelSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
+      <SearchSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
       <TextField label="السعر الشهري" inputMode="decimal" dir="ltr" value={amount} onChange={setAmount} placeholder="0.00" invalid={amount !== '' && minor === null} />
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />

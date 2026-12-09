@@ -7,7 +7,7 @@ import { LOTS_SQL } from './invoice-page';
 import type { Currency } from '../../contracts/types';
 import { isUlid } from '../../shared/ulid';
 import { FAMILY_AND_MERGED_SQL, familyNameStates } from '../families/queries';
-import type { Ctx } from './service';
+import { requireScope, type Ctx } from './service';
 
 // نفس تعريفات التسوية المستخدمة في قايمة الفواتير (queries.ts): الكاش = تخصيصات مش معكوسة،
 // والمُسوّى = كاش + تخفيض دين إشعار دائن مؤكد + رصيد دائن مطبّق.
@@ -87,6 +87,10 @@ const POSTED_ON = (alias: string) => "(SELECT MIN(j.posting_date) FROM journal_e
 export interface StatementRange { from: string | null; to: string | null }
 
 export async function readFamilyStatement(ctx: Ctx, familyId: string, range: StatementRange = { from: null, to: null }): Promise<FamilyStatement> {
+  // WAHY-QA-009 (٩ ديسمبر ٢٠٢٦): الكشف كان بيرجّع ٢٠٠ لأي أسرة لحساب دوره مبيعات، بينما إخوته
+  // (/billing/invoices و/billing/payments و/billing/payment-requests) بيرجّعوا ٤٠٣ لنفس الحساب — الحاجز كان في الواجهة بس.
+  // الحارس هنا هو حارس الإخوات بالحرف (نفس الدالة ونفس الصلاحية): مفيش صلاحية جديدة ومفيش منطق نطاق مخترع للكشف.
+  requireScope(ctx.auth, 'billing.read');
   if (!isUlid(familyId)) throw new ApiError('validation', 'family id must be a ULID', 'field_invalid_format', 'family_id');
   for (const [key, value] of [['from', range.from], ['to', range.to]] as const) {
     if (value !== null && !isDay(value)) throw new ApiError('validation', 'date must be YYYY-MM-DD', 'field_invalid_format', key);

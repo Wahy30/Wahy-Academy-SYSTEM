@@ -353,7 +353,10 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 label:has(> input[type=checkbox]), label:has(> input[type=radio]) { display: inline-flex; flex-direction: row; align-items: center; gap: .5rem; flex: 0 0 auto; align-self: center; }
 .screen-filters label:has(> input[type=number]) { flex: 0 1 8rem; }
 .config-panel.config-form fieldset, .billing-panel.billing-form fieldset { border: 0; padding: 0; margin: 0; }
-.config-panel.config-form legend, .billing-panel.billing-form legend { font-size: 1.1rem; padding: 0; margin-bottom: .75rem; }
+/* الليجند جوّه بانل الإعدادات/الفوترة بياخد شكله من الكومبوننت: `FormSection` بيرندر
+   `<legend class="wahy-form-section-legend">` و`form-section.css` بتحمل الحشو والهامش والمقاس
+   (`--heading-panel-size` = ١٨.٠٨px). القاعدة الشاشية اللي كانت هنا (1.1rem = ١٧.٦px) كانت بتغلب
+   الكومبوننت بالخصوصية (0,2,1 قدام 0,1,0) وتكسّر سكيل العناوين، فاتشالت ٩ ديسمبر ٢٠٢٦. */
 main table { box-shadow: 0 0 0 1px var(--border), var(--shadow-sm); border-radius: var(--radius-lg); overflow: hidden; }
 button.ref-link { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .74rem !important; font-weight: 600 !important; letter-spacing: .01em; padding: .2rem .45rem !important; min-height: 28px !important; background: var(--surface-2); border: 1px solid var(--border) !important; color: var(--brand); white-space: normal; word-break: break-all; max-width: 15rem; }
 button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important; border-color: var(--c-paid-fg) !important; }

@@ -6,9 +6,21 @@ import { sha256Hex } from '../src/shared/crypto';
 import { ulid } from '../src/shared/ulid';
 import { codeFor, loginFull, PW, resetAuth, seedUser, send, wrongCode } from './support/auth-harness';
 import { count } from './support/harness';
-import { IP_RATE_LIMIT, RATE_LIMIT } from '../src/modules/core/auth';
+import { IP_RATE_LIMIT, RATE_LIMIT, ipKey } from '../src/modules/core/auth';
 
 beforeEach(resetAuth);
+
+/** ٩ ديسمبر ٢٠٢٦: زرع دلو الـIP مباشرة عشان التست ما يستهلكش ٥٠ هاش PBKDF2. */
+const ipBucketKey = (ip: string) => ipKey(new Request('https://test.local/api/auth/login', { headers: { 'CF-Connecting-IP': ip } }));
+async function seedIpBucket(ip: string, failCount: number) {
+  const at = new Date().toISOString();
+  await env.DB.prepare(
+    `INSERT INTO login_attempts (id, key_hash, fail_count, first_fail_at, locked_until, created_at, created_by, updated_at)
+     VALUES (?1, ?2, ?3, ?4, NULL, ?4, 'system', ?4)`,
+  ).bind(ulid(), await ipBucketKey(ip), failCount, at).run();
+}
+const ipFailCount = async (ip: string) =>
+  (await env.DB.prepare('SELECT fail_count FROM login_attempts WHERE key_hash = ?1').bind(await ipBucketKey(ip)).first<{ fail_count: number }>())?.fail_count ?? 0;
 
 describe('الدخول — الكوكي والجلسة', () => {
   it('مدرس (2FA اختياري ومش مفعل) بيدخل بكلمة السر بس، والكوكي HttpOnly + Secure + SameSite=Lax + __Host-', async () => {
@@ -186,11 +198,33 @@ describe('rate limit — الحساب بيتقفل بعد محاولات غلط�
     expect(r.cookie).toBeNull();
   });
 
+  // ٩ ديسمبر ٢٠٢٦: كان لوب ٥٠ محاولة HTTP — ٥٠ هاش PBKDF2. على رانر مشغول ده عدّى ١٥ ثانية
+  // (job 148212971464: أول طلب ١٠:٠٩:٢٧٫٨٥، الحجب ١٠:٠٩:٤٤٫٧٨) والتست وقع timeout مش غلط.
+  // الدلو بيتزرع على ٤٩ (حد العتبة −١) والمسار الكامل بيفضل مغطى بثلاث طلبات.
   it('محاولات غلط كتير من نفس الـ IP على يوزرات مختلفة ← الـ IP يتقفل (وحد الحساب مايتأثرش)', async () => {
     const other = await seedUser('sales');
-    for (let i = 0; i < IP_RATE_LIMIT.maxFails; i++) await send('POST', '/auth/login', { body: { username: `ghost_${i}`, password: 'wrong-password-x' }, ip: '192.0.2.50' });
-    expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.50' })).status).toBe(429);
+    // المحاولة رقم ٥٠ (٤٩ مزروعة + واحدة غلط) بتعدّي وبتفشل 401 — الحد لسه ما اتعداش.
+    await seedIpBucket('192.0.2.50', IP_RATE_LIMIT.maxFails - 1);
+    expect((await send('POST', '/auth/login', { body: { username: 'ghost_tail', password: 'wrong-password-x' }, ip: '192.0.2.50' })).status).toBe(401);
+    expect(await ipFailCount('192.0.2.50')).toBe(IP_RATE_LIMIT.maxFails);
+    // اللي بعدها مقفولة على الشبكة، حتى بكلمة سر صح.
+    const blocked = await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.50' });
+    expect(blocked.status).toBe(429);
+    expect(blocked.json).toMatchObject({ error: { code: 'rate_limited', reason: 'too_many_attempts' } });
+    expect(blocked.cookie).toBeNull();
+    // ونفس الحساب من شبكة تانية بيدخل: القفل على الشبكة مش على الحساب.
     expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.51' })).status).toBe(200);
+  });
+
+  // ٩ ديسمبر ٢٠٢٦: «العدّاد بيزيد مع كل محاولة» من غير ٥٠ هاش — ٣ محاولات وقراءة العداد من الدي بي.
+  it('كل محاولة غلط بتزيد عدّاد الـ IP بواحد، والـ IP التاني مايتأثرش', async () => {
+    const other = await seedUser('sales');
+    for (let i = 0; i < 3; i++) {
+      expect((await send('POST', '/auth/login', { body: { username: `ghost_inc_${i}`, password: 'wrong-password-x' }, ip: '192.0.2.70' })).status).toBe(401);
+      expect(await ipFailCount('192.0.2.70')).toBe(i + 1);
+    }
+    expect(await ipFailCount('192.0.2.71')).toBe(0);
+    expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.71' })).status).toBe(200);
   });
 
   it('٤ غلط وبعدين صح ← العداد بيتصفر', async () => {

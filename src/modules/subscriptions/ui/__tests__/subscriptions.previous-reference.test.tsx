@@ -48,3 +48,21 @@ describe('الاشتراك السابق', () => {
     expect(text).not.toContain(PREV_ID);
   });
 });
+
+describe('استثناء حد الساعات في التفاصيل', () => {
+  it('بيظهر بالسبب والاسم والتاريخ لما يكون موجود', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => teachers()));
+    await act(async () => root.render(<SubscriptionDetail me={me()} subscription={{ ...sub, capacity_override: { reason_key: 'temporary_coverage', by: 'QA admin', at: '2026-12-09T10:00:00.000Z' } }} labels={subLabels} family={null} />));
+    const text = host.textContent ?? '';
+    expect(text).toContain('استثناء حد الساعات');
+    expect(text).toContain('تغطية مؤقتة');
+    expect(text).toContain('بواسطة QA admin');
+    expect(text).not.toContain('temporary_coverage');
+  });
+
+  it('مبيظهرش خالص لما مفيش استثناء', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => teachers()));
+    await act(async () => root.render(<SubscriptionDetail me={me()} subscription={{ ...sub, capacity_override: null }} labels={subLabels} family={null} />));
+    expect(host.textContent ?? '').not.toContain('استثناء حد الساعات');
+  });
+});

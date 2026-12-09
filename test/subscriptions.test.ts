@@ -428,6 +428,16 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect(overloaded.status).toBe(200);
     expect(overloaded.json).toEqual({teacher_id:t,used_minutes:240,max_minutes:200,percent:120,warn_percent:90,near_limit:true,at_limit:true});
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_reason_key') = 'temporary_coverage'")).toBe(1);
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء بيتقرا من سجل المراجعة وقت العرض — مفيش عمود ومفيش backfill.
+    const withOverride = await req('GET', `/subscriptions/${ok.json.subscription.id}`, 'owner');
+    expect(withOverride.status).toBe(200);
+    expect(withOverride.json.subscription.capacity_override).toMatchObject({ reason_key: 'temporary_coverage' });
+    expect(withOverride.json.subscription.capacity_override.by).toBeTruthy();
+    expect(typeof withOverride.json.subscription.capacity_override.at).toBe('string');
+    // اشتراك من غير استثناء: الصف مش بيرجع خالص.
+    const withoutOverride = await req('GET', `/subscriptions/${s1.json.subscription.id}`, 'owner');
+    expect(withoutOverride.status).toBe(200);
+    expect(withoutOverride.json.subscription.capacity_override).toBeUndefined();
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity'")).toBe(1);
   });

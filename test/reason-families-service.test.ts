@@ -10,17 +10,18 @@ const hit = async (method: string, path: string, body?: unknown, role: string | 
 };
 const reason = (r: { json: any }) => r.json?.error?.reason;
 
-it('أكتر من ١٠٠ عائلة في طلب واحد ← invalid_limit', async () => {
+// ٩ ديسمبر ٢٠٢٦: قايمة معرّفات أطول من المسموح ليها كودها (ids_list_too_long)، مش كود «الحد» الرقمي.
+it('أكتر من ١٠٠ عائلة في طلب واحد ← ids_list_too_long', async () => {
   const ids = Array.from({ length: 101 }, (_, i) => 'f_' + i).join(',');
   const r = await hit('GET', '/families/names?ids=' + ids);
   expect(r.status).toBe(400);
-  expect(reason(r)).toBe('invalid_limit');
+  expect(reason(r)).toBe('ids_list_too_long');
 });
 
-it('معرّف فيه حروف مش مسموحة ← invalid_limit', async () => {
+it('معرّف فيه حروف مش مسموحة ← ids_list_too_long (نفس حارس القايمة)', async () => {
   const r = await hit('GET', '/families/names?ids=' + encodeURIComponent('f_1,!bad'));
   expect(r.status).toBe(400);
-  expect(reason(r)).toBe('invalid_limit');
+  expect(reason(r)).toBe('ids_list_too_long');
 });
 
 it('بحث أرقام من غير صلاحية الأرقام ← not_permitted', async () => {

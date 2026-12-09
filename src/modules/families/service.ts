@@ -92,11 +92,11 @@ const firstWord = (v: unknown): string | null => {
 };
 /** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
 export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
-  if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', REASON_TEXT.invalid_limit, 'invalid_limit');
+  if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', REASON_TEXT.ids_list_too_long, 'ids_list_too_long');
   // An explicitly empty batch has no names to resolve; keep the response envelope and route authorization.
   if (rawIds !== undefined && rawIds.trim() === '') return { names: {} };
   const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
-  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', REASON_TEXT.invalid_limit, 'invalid_limit');
+  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', REASON_TEXT.ids_list_too_long, 'ids_list_too_long');
   // Null-prototype maps: ids like "__proto__" are plain keys, never the object prototype.
   const names = new Map<string, { parent_name: string | null; children: Map<string, string> }>();
   const render = () => ({ names: Object.fromEntries([...names].map(([id, v]) => [id, { parent_name: v.parent_name, children: Object.fromEntries(v.children) }])) });

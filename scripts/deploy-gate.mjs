@@ -77,7 +77,9 @@ for (const guard of GUARDS) {
 
 // تقرير الطبقات مش بوابة على الزيادة (قرار أحمد ٩:١١: الزيادة من تحويل على كومبوننت مشترك مقبولة)،
 // بس بيفضل بوابة على فشل تشغيله، وطباعة المجاميع جزء من كل تقرير نشر.
-const layering = spawnSync(process.execPath, [join(root, 'scripts', 'layering-report.mjs')], { cwd: root, encoding: 'utf8' });
+// ٩ ديسمبر ٢٠٢٦: كان بيتشغّل من غير --check، والـCI بيشغّله بـ--check (layering.yml).
+// من غير --check السكربت بيطبع المجاميع ومابيفشلش على تدهور — يعني بوابة محلية أضعف من الـCI.
+const layering = spawnSync(process.execPath, [join(root, 'scripts', 'layering-report.mjs'), '--check'], { cwd: root, encoding: 'utf8' });
 const layeringCode = layering.status === null ? 1 : layering.status;
 console.log(`layering-report exit=${layeringCode}`);
 const totals = `${layering.stdout ?? ''}${layering.stderr ?? ''}`

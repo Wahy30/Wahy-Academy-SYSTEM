@@ -49,7 +49,9 @@ function DetailLoader({me,id,labels,onChange,onLifecycle}:{me:Me;id:string;label
   const detail=useResource(id,s=>getSubscription(me,id,s));
   const sub=detail.resource.status==='ready'?detail.resource.data:null;
   const family=useResource(sub&&readFamilyNames(me)?sub.family_id:null,s=>familyNames(me,sub!.family_id,s));
-  if(detail.resource.status==='error')return <ErrorState code={detail.resource.code} read network={detail.resource.network} retry={detail.reload}/>;
+  // ٩ ديسمبر ٢٠٢٦ (QA): لينك فيه معرّف مش بتاع اشتراك كان بيرجع ٤٠٠/٤٠٤ ويتعرض كخطأ عام «مش قادر أعرض
+  // البيانات». القراءة بمعرّف واحد: أي ٤٠٠/٤٠٤ معناها إن الرابط مش بيشاور على سجل — بنقولها بالكلام.
+  if(detail.resource.status==='error'){const code=detail.resource.code==='validation'||detail.resource.code==='not_found'?'not_found':detail.resource.code;return <ErrorState code={code} read network={detail.resource.network} retry={detail.reload}/>;}
   if(!sub)return <LoadingState/>;
   return <><SubscriptionDetail me={me} subscription={sub} labels={labels} family={family.resource.status==='ready'?family.resource.data:null} familyPending={family.resource.status==='loading'}/><SubscriptionActions me={me} subscription={sub} onChange={()=>onChange(sub)} onLifecycle={kind=>onLifecycle(sub,kind)}/></>;
 }

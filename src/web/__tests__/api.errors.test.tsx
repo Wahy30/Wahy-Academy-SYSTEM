@@ -73,11 +73,11 @@ describe('fixed API errors', () => {
     expect(formatInstant('2027-02-20T10:30:00.000Z', undefined, 'لسه ما اتدفعتش')).toContain('20 فبراير 2027');
     expect(formatDate(undefined, 'مش محدد')).toBe('مش محدد');
     expect(formatDate('2027-02-20', 'مش محدد')).toBe('20 فبراير 2027');
-    expect(formatDate('2027-02-30', '')).toBe('');
+    expect(formatDate('2027-02-30', '')).toBe('تاريخ غير صحيح');
     // Gemini 123: شكل تاريخ واحد في كل مكان — «20 فبراير 2027»
     expect(formatDate('2027-02-20')).toBe('20 فبراير 2027');
     expect(formatInstant('2027-02-20T10:30:00.000Z')).toContain('20 فبراير 2027');
-    expect(formatDate('not-a-date')).toBe('');
+    expect(formatDate('not-a-date')).toBe('تاريخ غير صحيح');
   });
   it('rejects_duplicate_catalog_keys', async () => {
     const label = { key: 'new_conversation', label: 'تجريبي', default_label: 'تجريبي', customized: true };

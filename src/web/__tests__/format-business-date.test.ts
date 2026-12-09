@@ -26,8 +26,8 @@ describe('تاريخ العمل من غير ساعة', () => {
     expect(formatInstant('2026-12-07T13:45:00.000Z')).toContain('3:45');
   });
 
-  it('فاضي أو مش تاريخ → فاضي، والشاشة هي اللي بتكتب الكلمة', () => {
+  it('فاضي → فاضي، وقيمة موجودة مش تاريخ → «تاريخ غير صحيح»', () => {
     expect(formatBusinessDate(null)).toBe('');
-    expect(formatBusinessDate('abc')).toBe('');
+    expect(formatBusinessDate('abc')).toBe('تاريخ غير صحيح');
   });
 });

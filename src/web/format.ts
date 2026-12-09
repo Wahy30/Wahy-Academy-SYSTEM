@@ -15,10 +15,17 @@ export function formatInstantShort(value: string | null | undefined, tz = CAIRO_
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value)); }
   catch { return fallback; }
 }
+/**
+ * قرار أحمد ٩ ديسمبر ٢٠٢٦: القيمة الغايبة غير القيمة المكسورة.
+ * الغايبة → fallback بتاع الشاشة. الموجودة ومش تاريخ صحيح → «تاريخ غير صحيح»، عشان عيب الداتا يبان
+ * وميتدفنش ورا خانة فاضية، والموظف ماياخدش قرار على رقم ناقص وهو فاكره مش مسجل.
+ */
+export const INVALID_DATE_TEXT = 'تاريخ غير صحيح';
 export function formatDate(value: string | null | undefined, fallback = ''): string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
+  if (!value) return fallback;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return INVALID_DATE_TEXT;
   const date = new Date(value + 'T00:00:00.000Z');
-  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
+  if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return INVALID_DATE_TEXT;
   return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: 'UTC', dateStyle: 'long' }).format(date);
 }
 /**
@@ -31,7 +38,7 @@ export function formatDate(value: string | null | undefined, fallback = ''): str
 export function formatBusinessDate(value: string | null | undefined, fallback = ''): string {
   if (!value) return fallback;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value, fallback);
-  if (!isInstant(value)) return fallback;
+  if (!isInstant(value)) return INVALID_DATE_TEXT;
   return formatDate(cairoDay(value), fallback);
 }
 /** يوم القاهرة (YYYY-MM-DD) من لحظة UTC — أي عرض لتاريخ دفعة/حركة لازم يعدّي من هنا، مش `slice(0, 10)`. */

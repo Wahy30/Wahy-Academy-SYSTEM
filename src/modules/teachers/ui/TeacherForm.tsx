@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
-import { ActionButton, ErrorState, LabelSelect, LoadingState, LinkButton, Panel, useConfirm, SectionTitle } from '../../../web/ui';
+import { ActionButton, ErrorState, LabelSelect, SearchSelect, LoadingState, LinkButton, Panel, useConfirm, SectionTitle } from '../../../web/ui';
 import { CheckField, TextField } from '../../../web/form';
 import { FormSection } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
@@ -26,7 +26,7 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     <TextField label="الحد الأسبوعي بالدقائق" id="teacher-max_weekly_minutes" type="number" required min={1} max={10080} step={1} invalid={!!fieldMessage('max_weekly_minutes')} error={fieldMessage('max_weekly_minutes')} value={draft.max_weekly_minutes} onChange={v=>update('max_weekly_minutes',v)}/>
     <CheckField ariaLabel="نشط" label="نشط" checked={draft.active} onChange={v=>update('active',v)}/>
     {original&&original.active!==draft.active&&<p className="hint">{draft.active?'التفعيل بيرفع تعليق الحساب المرتبط بس، لو فيه. الجلسات القديمة المعلقة مش بترجع.':'الإيقاف العادي ممكن يترفض لو فيه حجوزات. استخدم تعليق الطوارئ للضرورة بس.'}</p>}
-    {canLink&&<>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}<LabelSelect label="حساب المدرس" value={draft.user_id??''} disabled={resource.status!=='ready'} emptyLabel="بدون حساب" options={[...(original?.user_id&&!staff.some(u=>u.id===original.user_id)?[{key:original.user_id,label:'الحساب المرتبط حاليًا'}]:[]),...staff.map(u=>({key:u.id,label:u.name}))]} onChange={v=>update('user_id',v||null)} /></>}
+    {canLink&&<>{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}<SearchSelect label="حساب المدرس" value={draft.user_id??''} disabled={resource.status!=='ready'} emptyLabel="بدون حساب" options={[...(original?.user_id&&!staff.some(u=>u.id===original.user_id)?[{key:original.user_id,label:'الحساب المرتبط حاليًا'}]:[]),...staff.map(u=>({key:u.id,label:u.name}))]} onChange={v=>update('user_id',v||null)} /></>}
     {!canLink&&<p className="hint">اختيار حساب جديد للمالك فقط. {original?.user_id?'الملف مرتبط بحساب.':'الملف غير مرتبط بحساب.'}</p>}
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}

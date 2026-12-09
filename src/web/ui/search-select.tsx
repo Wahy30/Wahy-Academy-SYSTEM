@@ -49,7 +49,7 @@ const failureOf = (error: unknown): Failure => {
 /** المطابقة: جزئية في أي موضع بعد التطبيع. الفاضي = كل حاجة. */
 const matches = (label: string, needle: string) => needle === '' || browserSearchKey(label).includes(needle);
 
-export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, required, disabled, id, message, help, className, autoFocus, ariaLabel }: {
+export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel }: {
   label: string;
   value: string;
   onChange: (key: string) => void;
@@ -64,6 +64,8 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   moreLabel?: string;
   /** اسم القيمة المختارة لما تكون مش في القايمة المحمّلة (سجل قديم مثلًا) — بيمنع ظهور الكود في الحقل. */
   selectedLabel?: string | null;
+  /** false = الحقل مفيهوش «مسح الاختيار» (زي `LabelSelect allowEmpty={false}`): القيمة لازم تفضل مختارة. */
+  allowEmpty?: boolean;
   required?: boolean;
   disabled?: boolean;
   id?: string;
@@ -179,7 +181,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
 
   // «مسح الاختيار» جوه القايمة مش جوه الحقل: زرار جوه الحقل بيغيّر شكل الـDOM لما يظهر،
   // والحقل بيتعمل من جديد ويفقد الفوكس وسط الكتابة (اختبار الكيبورد كشفها).
-  const clear = value
+  const clear = value && allowEmpty
     ? <ActionButton tone="utility" className="search-select-clear" ariaLabel="مسح الاختيار" onClick={() => { onChange(''); setQuery(''); }} label={<>مسح الاختيار</>} />
     : null;
 

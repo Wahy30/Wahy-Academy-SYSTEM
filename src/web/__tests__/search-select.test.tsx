@@ -85,3 +85,15 @@ it('a server search is called with what was typed, not with the whole list', asy
   expect(shown(page.host)).toEqual(['أسرة سلمى']);
   await page.close();
 });
+
+it('allowEmpty={false} hides the clear action, default keeps it', async () => {
+  const options = [{ key: 'a', label: 'أحمد علي' }];
+  const kept = await mount(<SearchSelect label="الاسم" value="a" onChange={() => {}} options={options} />);
+  await act(async () => kept.box.focus());
+  expect(kept.host.querySelector('.search-select-clear')).not.toBeNull();
+  await kept.close();
+  const fixed = await mount(<SearchSelect label="الاسم" value="a" allowEmpty={false} onChange={() => {}} options={options} />);
+  await act(async () => fixed.box.focus());
+  expect(fixed.host.querySelector('.search-select-clear')).toBeNull();
+  await fixed.close();
+});

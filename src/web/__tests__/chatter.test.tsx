@@ -141,7 +141,7 @@ it('عمود الشاتر مستقل: ارتفاعه من الشاشة، وال�
 it('صفحة الفاتورة ومحرر المسودة الاتنين بيركّبوا عمود الشاتر المركزي', () => {
   const page = readFileSync(new NodeURL('../../modules/billing/ui/invoice/InvoicePageScreen.tsx', import.meta.url), 'utf8');
   const editor = readFileSync(new NodeURL('../../modules/billing/ui/invoice/IssueInvoice.tsx', import.meta.url), 'utf8');
-  expect(page).toMatch(/<FormViewLayout[\s\S]*?aside=\{data && doc && canReadChatter\(me,[^)]*\) && <aside><Chatter/);
+  expect(page).toMatch(/<FormViewLayout[\s\S]*?aside=\{data && doc && canReadChatter\(me,[^)]*\) && <ChatterAside/);
   expect(page).toMatch(/entityType=\{isDraft \? 'invoice_draft' : 'invoice'\}/);
   expect(editor).toMatch(/<FormViewLayout[\s\S]*?aside=\{chatterDraftId&&canReadChatter\(me,'invoice_draft'\)/);
   expect(editor).toMatch(/entityType="invoice_draft"/);
@@ -311,4 +311,24 @@ it('read-only and revoked record grants hide editing and remove timeline without
   await render(<Chatter me={actor} entityType="invoice" entityId="fixture"/>);await type('fixture draft');
   await render(<Chatter me={readOnly} entityType="invoice" entityId="fixture"/>);expect(host.textContent).toContain('تعليق قديم على الفاتورة');expect(host.querySelector('.chatter-composer,.chatter-delete')).toBeNull();
   const n=calls.length;await render(<Chatter me={{...readOnly,permissions:['chatter.read']}} entityType="invoice" entityId="fixture"/>);expect(host.querySelector('.chatter')).toBeNull();expect(calls).toHaveLength(n);expect(calls.every(c=>c.method==='GET')).toBe(true);
+});
+
+
+it('legacy invoice notes do not hide central system diffs; only exact audit IDs deduplicate', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => json({ rows: [
+    { id: 'audit:a1', kind: 'system', body: 'حدث مركزي', author: 'user:fake', author_name: 'موظف تجريبي', created_at: '2026-12-07T10:00:00Z', meta: [{field:'status',label:'الحالة',from:'مسودة',to:'صادرة'}] },
+    { id: 's2', kind: 'system', body: 'حدث مستقل', author: 'system', author_name: null, created_at: '2026-12-07T09:00:00Z', meta: null },
+  ], next: null })));
+  await render(<ChatterAside presentation="always" me={me()} entityType="invoice" entityId="inv-1" extra={[
+    {id:'a1',at:'2026-12-07T10:00:00Z',text:'نسخة قديمة من الحدث',note:false},
+    {id:'n1',at:'2026-12-07T08:00:00Z',text:'ملاحظة قديمة محفوظة',note:true},
+    {id:'a2',at:'2026-12-07T09:00:00Z',text:'حدث قديم بدون مقابل مركزي',note:false},
+  ]}/>);
+  expect(host.textContent).toContain('من مسودة إلى صادرة');
+  expect(host.textContent).toContain('حدث مستقل');
+  expect(host.textContent).toContain('ملاحظة قديمة محفوظة');
+  expect(host.textContent).toContain('حدث قديم بدون مقابل مركزي');
+  expect(host.textContent).not.toContain('نسخة قديمة من الحدث');
+  expect(host.querySelectorAll('aside .chatter')).toHaveLength(1);
+  expect(host.querySelector('.record-aside-toggle')).toBeNull();
 });

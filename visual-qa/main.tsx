@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import '@fontsource/cairo/400.css';
 import '@fontsource/cairo/500.css';
 import '@fontsource/cairo/600.css';
@@ -12,6 +12,8 @@ import { PanelHost } from '../src/web/shell/ControlPanel';
 import { PageTitleProvider } from '../src/web/page-title';
 import { NoticeProvider } from '../src/web/ui';
 import { useFlushChrome } from '../src/web/form/pageChrome';
+import { NavGuardProvider, useNavGuard } from '../src/web/nav-guard';
+import { Teachers } from '../src/modules/teachers/ui/Teachers';
 import { TeacherForm } from '../src/modules/teachers/ui/TeacherForm';
 import type { TeacherLabels } from '../src/modules/teachers/ui/client';
 import { Staff } from '../src/modules/billing/ui/Staff';
@@ -23,8 +25,10 @@ const INVOICE_ID = '01JABCDEFGHJKMNPQRSTVW1234';
 const FAMILY_ID = '01JFAMABCDEFGHJKMNPQRSTVWX';
 const params = new URLSearchParams(window.location.search);
 const state = params.get('state') === 'draft' ? 'draft' : 'issued';
-const page = params.get('screen') === 'staff' ? 'staff' : params.get('screen') === 'teacher' ? 'teachers' : 'billing';
-const familyId = page === 'billing' ? INVOICE_ID : page === 'teachers' ? 'new' : undefined;
+const page = params.get('screen') === 'staff' ? 'staff' : ['teacher','teacher-record'].includes(params.get('screen') ?? '') ? 'teachers' : 'billing';
+const existingTeacher = params.get('screen') === 'teacher-record';
+const TEACHER_ID = 'fixture-teacher';
+const familyId = page === 'billing' ? INVOICE_ID : page === 'teachers' ? existingTeacher ? TEACHER_ID : 'new' : undefined;
 const permissions = [
   'billing.read', 'billing.recordPayment', 'billing.notes', 'payroll.read', 'payroll.manage',
   'families.read', 'families.write', 'teachers.read', 'teachers.write',
@@ -81,17 +85,44 @@ const draftPage = {
   balances: null, payments: [], credit_notes: [], chatter: [], notes: [],
 };
 
-function json(payload: unknown) {
+let teacherRecord = {id:TEACHER_ID,user_id:null,name:'مدرس تجريبي',gender:'male',subjects:[] as string[],languages:[] as string[],max_weekly_minutes:600,active:true,updated_at:'2026-12-01T00:00:00.000Z'};
+let fixtureWrites = 0;
+function json(payload: unknown, status = 200) {
   return new Response(JSON.stringify(payload), {
-    status: 200,
+    status,
     headers: { 'content-type': 'application/json; charset=utf-8' },
   });
 }
 
-// Deterministic, read-only fixture API. No credentials, secrets, or production data are used.
-window.fetch = (async (input: RequestInfo | URL) => {
+// Deterministic in-memory fixture API. Only the synthetic teacher may be written.
+// No credentials, secrets, or production data are used.
+window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const raw = input instanceof Request ? input.url : String(input);
   const url = new URL(raw, window.location.origin);
+  // Production loadLabels batches simultaneous catalogs into a single request.
+  // Serve the real wire contract in both production and development modes.
+  if (url.pathname.endsWith('/settings/labels')) {
+    const names = (url.searchParams.get('catalogs') ?? '').split(',').filter(Boolean);
+    if (!names.length || names.some(name => !Object.hasOwn(teacherLabels, name))) return json({error:{code:'validation'}},400);
+    return json({catalogs:Object.fromEntries(names.map(name=>[name,teacherLabels[name as keyof TeacherLabels]]))});
+  }
+  if (url.pathname.includes('/settings/labels/')) {
+    const name = url.pathname.split('/').at(-1) ?? '';
+    if (!Object.hasOwn(teacherLabels,name)) return json({error:{code:'not_found'}},404);
+    return json({labels:teacherLabels[name as keyof TeacherLabels]});
+  }
+  if (url.pathname.endsWith('/teachers/' + TEACHER_ID + '/suspensions')) return json([]);
+  if (url.pathname.endsWith('/teachers/' + TEACHER_ID)) {
+    if (init?.method === 'PATCH') {
+      fixtureWrites++;
+      const body = JSON.parse(String(init.body));
+      window.dispatchEvent(new Event('fixture-teacher-write'));
+      if (params.get('reject') === 'conflict' || body.expected_updated_at !== teacherRecord.updated_at) return json({error:{code:'conflict'}},409);
+      teacherRecord = {...teacherRecord,name:body.name,gender:body.gender,subjects:body.subjects,languages:body.languages,max_weekly_minutes:body.max_weekly_minutes,active:body.active,updated_at:'2026-12-01T00:01:00.000Z'};
+    }
+    return json({teacher:teacherRecord,availability:[]});
+  }
+  if (url.pathname.endsWith('/teachers')) return json({teachers:[teacherRecord]});
   if (url.pathname.endsWith('/billing/departments')) return json({ departments: [{code:'administration', label_ar:'الإدارة', active:1}, {code:'sales', label_ar:'المبيعات', active:1}] });
   if (url.pathname.endsWith('/billing/staff-members')) {
     const sales = url.searchParams.get('department') === 'sales';
@@ -119,6 +150,22 @@ function TeacherFixture() {
   </>;
 }
 
+function ExistingTeacherFixture() {
+  const nav = useNavGuard();
+  const [record,setRecord] = useState<string|undefined>(TEACHER_ID);
+  const [writes,setWrites] = useState(fixtureWrites);
+  useEffect(()=>{
+    const sync=()=>setWrites(fixtureWrites);
+    window.addEventListener('fixture-teacher-write',sync);
+    return ()=>window.removeEventListener('fixture-teacher-write',sync);
+  },[]);
+  return <>
+    <Teachers me={me} record={record} onOpen={id=>nav.ask(()=>setRecord(id))} onCreate={()=>nav.ask(()=>setRecord('new'))} onBack={()=>nav.ask(()=>setRecord(undefined))}/>
+    <output data-testid="fixture-save-count">{writes}</output>
+    <output data-testid="fixture-route">{record ?? 'list'}</output>
+  </>;
+}
+
 function VisualApp() {
   const flush = useFlushChrome();
   const navigate = () => {};
@@ -129,7 +176,7 @@ function VisualApp() {
         <main data-chrome={flush ? 'flush' : undefined}>
           <PageTitleProvider route={routeLabel(page, {})}>
             <NoticeProvider>
-              {page === 'teachers' ? <TeacherFixture /> : page === 'staff' ? <Staff me={me} /> : <InvoicePageScreen
+              {page === 'teachers' ? existingTeacher ? <ExistingTeacherFixture /> : <TeacherFixture /> : page === 'staff' ? <Staff me={me} /> : <InvoicePageScreen
                 me={me}
                 id={INVOICE_ID}
                 onClose={navigate}
@@ -147,4 +194,4 @@ function VisualApp() {
 
 const root = document.getElementById('visual-qa-root');
 if (!root) throw new Error('Visual QA root element is missing');
-createRoot(root).render(<VisualApp />);
+createRoot(root).render(<NavGuardProvider><VisualApp /></NavGuardProvider>);

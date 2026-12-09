@@ -7,14 +7,16 @@ import { accessKey } from '../../../web/access';
 import { Chatter,canReadChatter,type ChatterExtra } from './Chatter';
 
 const WIDE = '(min-width: 1024px)';
-type Props = { me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string };
+export { canReadChatter, type ChatterExtra } from './Chatter';
+type Props = { me: Me; entityType: string; entityId: string; extra?: ChatterExtra[]; title?: string; emptyHint?: string; presentation?: 'collapsible' | 'always'; refreshVersion?: number };
 
 export function ChatterAside(props: Props) {
   // The permission boundary owns no hooks; losing read access unmounts all record data.
   if(!canReadChatter(props.me,props.entityType))return null;
+  if(props.presentation==='always')return <aside><Chatter {...props}/></aside>;
   return <ReadableAside key={JSON.stringify([props.me.user.id,accessKey(props.me),props.entityType,props.entityId])} {...props} />;
 }
-function ReadableAside({ me, entityType, entityId, extra, title }: Props) {
+function ReadableAside({ me, entityType, entityId, extra, title, emptyHint, refreshVersion: externalVersion = 0 }: Props) {
   const panelId = useId();
   const [{ wide, open, visited, refreshVersion }, setView] = useState(() => {
     const wide = typeof window !== 'undefined' && !!window.matchMedia?.(WIDE).matches;
@@ -36,7 +38,7 @@ function ReadableAside({ me, entityType, entityId, extra, title }: Props) {
       {show ? 'إخفاء سجل التغييرات والملاحظات' : 'سجل التغييرات والملاحظات'}
     </>} />}
     <div id={panelId} hidden={!show} style={show ? undefined : { display: 'none' }}>
-      {(visited || show) && <Chatter me={me} entityType={entityType} entityId={entityId} extra={extra} visible={show} refreshVersion={refreshVersion} {...(title ? { title } : {})} />}
+      {(visited || show) && <Chatter me={me} entityType={entityType} entityId={entityId} extra={extra} visible={show} refreshVersion={refreshVersion + externalVersion} emptyHint={emptyHint} {...(title ? { title } : {})} />}
     </div>
   </aside>;
 }

@@ -148,4 +148,42 @@ describe('teacher form missing fields (B8-16)',()=>{
     await vi.waitFor(()=>expect(go).toHaveBeenCalledTimes(1));
     expect(host.querySelector('.unsaved-prompt')).toBeNull();
   });
+
+  it('existing ordinary record auto-saves on leaving only after an acknowledgement',async()=>{
+    const go=vi.fn();let finish!:(r:RecordSaveResult)=>void;
+    const save=vi.fn(()=>new Promise<RecordSaveResult>(resolve=>{finish=resolve;}));
+    const original={id:'T1',user_id:null,name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],active:true,max_weekly_minutes:600,updated_at:'2026-12-01T00:00:00Z'};
+    function Fixture(){
+      const nav=useNavGuard();
+      return <><TeacherForm guardOnLeave me={me} labels={labels} original={original} busy={false} onSave={save} onCancel={()=>{}}/>
+        <button type="button" onClick={()=>nav.ask(go)}>انتقل</button></>;
+    }
+    await act(async()=>root.render(<NavGuardProvider><Fixture/></NavGuardProvider>));
+    await set('teacher-name','اسم جديد');await click('انتقل');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(save.mock.calls[0]).toBeDefined();
+    expect(go).not.toHaveBeenCalled();
+    await act(async()=>finish({saved:true}));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(host.querySelector('.unsaved-prompt')).toBeNull();
+  });
+
+  it('existing sensitive change never auto-saves or offers bypass of its manual confirmation',async()=>{
+    const go=vi.fn(),save=vi.fn();
+    const original={id:'T1',user_id:null,name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],active:true,max_weekly_minutes:600,updated_at:'2026-12-01T00:00:00Z'};
+    function Fixture(){
+      const nav=useNavGuard();
+      return <><TeacherForm guardOnLeave me={me} labels={labels} original={original} busy={false} onSave={save} onCancel={()=>{}}/>
+        <button type="button" onClick={()=>nav.ask(go)}>انتقل</button></>;
+    }
+    await act(async()=>root.render(<NavGuardProvider><Fixture/></NavGuardProvider>));
+    const active=host.querySelector<HTMLInputElement>('input[aria-label="نشط"]')!;
+    expect(active).not.toBeNull();await act(async()=>active.click());
+    await click('انتقل');
+    expect(save).not.toHaveBeenCalled();
+    expect(go).not.toHaveBeenCalled();
+    expect(host.querySelector('.unsaved-prompt')).not.toBeNull();
+    expect([...host.querySelectorAll('button')].some(b=>b.textContent==='حفظ وانتقال')).toBe(false);
+    await click('فضل هنا');expect(active.checked).toBe(false);
+  });
 });

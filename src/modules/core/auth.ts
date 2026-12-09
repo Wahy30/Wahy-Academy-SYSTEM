@@ -296,7 +296,11 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
   }
   await assertNotLocked(c.env.DB, keys, now, keys[1]);
   // ٨ ديسمبر ٢٠٢٦: الحجز الذري قبل التحقق — الحد على الحساب ٥ وعلى الشبكة ٥٠، والرفض بيحصل قبل أي فحص لكلمة السر.
-  if (c.req.path.endsWith('/auth/login')) {
+  // ٩ ديسمبر ٢٠٢٦: كان على `/auth/login` بس. مسار الـ2FA بيزوّد العداد **بعد** الفحص، فقياس ٣٠ طلب متوازي
+  // على `/auth/2fa/verify` طلّع ٣٠ تخمين بصفر رفض. دلوقتي الحجز قبل التحقق على كل مسار بيستهلك كود.
+  // ‏(enroll/confirm بره الحجز عن قصد: تسجيل جهاز جديد مش تخمين على حساب موجود، وفشل الجلسة مش تخمين كود.)
+  const codeCheck = c.req.path.endsWith('/auth/login') || c.req.path.endsWith('/auth/2fa/verify');
+  if (codeCheck) {
     const verdict = await reserveAttempt(c.env.DB, [
       { key: keys[0]!, policy: IP_RATE_LIMIT, account: false },
       ...(keys[1] ? [{ key: keys[1], policy: RATE_LIMIT, account: true }] : []),
@@ -412,8 +416,9 @@ function markLogin(tx: Tx, userId: string, now: Date) {
 }
 
 async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: string): Promise<never> {
-  recordFailure(c.var.tx, [await usernameKey(user.username)], now, reason);
-  recordFailure(c.var.tx, [await ipKey(c.req.raw)], now, reason, IP_RATE_LIMIT);
+  // ٩ ديسمبر ٢٠٢٦: المحاولة اتحجزت في الجارد قبل فحص الكود، فمفيش زيادة تانية هنا — تدقيق بس.
+  auditFailure(c.var.tx, [await usernameKey(user.username)], reason);
+  auditFailure(c.var.tx, [await ipKey(c.req.raw)], reason);
   await c.var.tx.commit();
   throw new ApiError('unauthorized', REASON_TEXT.totp_code_invalid, 'totp_code_invalid');
 }

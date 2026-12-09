@@ -13,7 +13,7 @@ const values = (name) => argv.flatMap((a, i) => (a === name && argv[i + 1] ? [ar
 const baselinePath = values('--baseline')[0] ?? 'scripts/known-failures.json';
 const resultArgs = values('--results');
 const dryRun = flag('--dry-run');
-const requireResults = flag('--require-results');
+// ٩ ديسمبر ٢٠٢٦: `--require-results` بقى سلوك دايم — العلم لسه بيتقبل وبيتجاهل (صفر نتايج بيفشل).
 const noFixedNote = flag('--no-fixed-note');
 const expectResults = Number(values('--expect-results')[0] ?? 0);
 const receiptPath = values('--write-receipt')[0] ?? null;
@@ -58,7 +58,7 @@ function collectResultFiles(args) {
   return [...new Set(out)];
 }
 
-const resultsDir = process.env.SUITE_RESULTS_DIR ?? '.suite-results';
+const resultsDir = process.env.SUITE_RESULTS_DIR ?? 'reports';
 const resultFiles = collectResultFiles(resultArgs.length ? resultArgs : [resultsDir]);
 
 if (dryRun) {
@@ -72,10 +72,10 @@ if (expectResults && resultFiles.length < expectResults) {
   fail(`لاقيت ${resultFiles.length} ملف نتايج بس، والمتوقع ${expectResults} — شارد مكملش أو مقراش نتايجه.`);
 }
 
+// ٩ ديسمبر ٢٠٢٦: صفر ملفات نتايج = فشل، مش «مفيش حكم».
+// البوابة اللي بتقبل صفر ملفات بتطلع خضرا وهي مشافتش حاجة — وده أخطر من الأحمر.
 if (resultFiles.length === 0) {
-  if (requireResults) fail(`no test result files found (looked in ${resultArgs.length ? resultArgs.join(', ') : resultsDir}). شغّل السويت بـ--reporter=json --outputFile قبل البوابة.`);
-  console.log('known-failures-gate: مفيش نتايج — مفيش حكم (استخدم --require-results عشان تفشل).');
-  process.exit(0);
+  fail(`مفيش ملف نتايج واحد (دوّرت في ${resultArgs.length ? resultArgs.join(', ') : resultsDir}) — صفر نتايج = البوابة حمرا. نزّل آرتيفاكتس السويت (reports/) أو حدّد --results.`);
 }
 
 const norm = (p) => {

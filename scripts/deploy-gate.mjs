@@ -17,8 +17,11 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-// نتايج السويت اللي بوابة الفاشل المعروف بتقراها (افتراضيًا مجلد artifacts المنزّل من CI).
-const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'suite-results');
+// نتايج السويت اللي بوابة الفاشل المعروف بتقراها — نفس المجلد اللي الـworkflows بتكتب فيه.
+// ٩ ديسمبر ٢٠٢٦: الافتراضي كان `suite-results`، وده كان مجلد آرتيفاكتس الـworkflow اللي اتحذف
+// (Tests (sharded)). البايبلاين الحالي (Full tests / Full suite) بيكتب في `reports/`،
+// فالافتراضي بقى `reports` عشان البوابة تقرا اللي البايبلاين بيكتبه فعلًا.
+const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'reports');
 const receiptFile = join(resultsDir, 'known-failures.receipt.json');
 
 const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard'];
@@ -89,7 +92,7 @@ if (knownCode !== 0) {
   console.log(`known-failures-gate exit=${knownCode}`);
   if (knownOut) console.log(knownOut.split('\n').slice(-14).join('\n'));
   if (!existsSync(receiptFile)) {
-    console.log(`مفيش إيصال بوابة في ${resultsDir} — نزّل artifacts الـ48 شارد من CI (أو حط KNOWN_FAILURES_RESULTS) وشغّل البوابة الأول.`);
+    console.log(`مفيش إيصال بوابة في ${resultsDir} — نزّل آرتيفاكتس الشاردز من CI (مجلد reports) أو حط KNOWN_FAILURES_RESULTS، وشغّل البوابة الأول.`);
   }
   failed++;
 } else {

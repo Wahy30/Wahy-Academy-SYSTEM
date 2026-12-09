@@ -1,4 +1,4 @@
-import { Panel, ErrorState, LoadingState, SectionTitle } from '../../../web/ui';
+import { Panel, ErrorState, LoadingState, SectionTitle, DetailList, DetailItem } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { ListView } from '../../../web/list/ListView';
 import { formatInstant } from '../../../web/format';
@@ -19,13 +19,7 @@ export function SuspensionHistory({me,teacherId,active,labels}:{me:Me;teacherId:
   const rows=resource.data,last=rows[0];
   if(!last)return active?null:<Panel><SectionTitle>سجل تعليق الطوارئ</SectionTitle><p className="hint">الملف مش نشط، ومفيش تعليق مسجل. كمّل بيانات التعليق من «تعديل الملف» أو راجع الإدارة.</p></Panel>;
   return <Panel><SectionTitle>سجل تعليق الطوارئ</SectionTitle>
-    {!active&&<dl className="coordination-details">
-      <dt>سبب التعليق</dt><dd><ReasonText s={last} labels={labels}/></dd>
-      <dt>الملاحظة</dt><dd>{last.note??'مش متاح'}</dd>
-      <dt>اللي عمله</dt><dd>{last.actor_name??'الإدارة'}</dd>
-      <dt>وقت التعليق</dt><dd>{formatInstant(last.at)}</dd>
-      <dt>حالة التعليق</dt><dd>{last.lifted_at?'اتشال في '+formatInstant(last.lifted_at):'لسه شغال'}</dd>
-    </dl>}
+    {!active&&<DetailList variant="boxed" baseClassName=""><DetailItem label="سبب التعليق"><ReasonText s={last} labels={labels}/></DetailItem><DetailItem label="الملاحظة">{last.note??'مش متاح'}</DetailItem><DetailItem label="اللي عمله">{last.actor_name??'الإدارة'}</DetailItem><DetailItem label="وقت التعليق">{formatInstant(last.at)}</DetailItem><DetailItem label="حالة التعليق">{last.lifted_at?'اتشال في '+formatInstant(last.lifted_at):'لسه شغال'}</DetailItem></DetailList>}
     {(rows.length>1||active)&&<ListView label="سجل تعليقات الطوارئ" rows={rows} rowKey={row=>row.id} tableLayout="responsive" columns={[
       { key: 'at', label: 'وقت التعليق', render: row => formatInstant(row.at) },
       { key: 'reason', label: 'السبب', render: row => <ReasonText s={row} labels={labels}/> },

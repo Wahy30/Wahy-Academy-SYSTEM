@@ -2,7 +2,7 @@
 import { act, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { usePanelHistory } from '../use-panel-history';
+import { markRoutePop, usePanelHistory } from '../use-panel-history';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { host = document.createElement('div'); document.body.appendChild(host); root = createRoot(host); });
@@ -62,5 +62,36 @@ describe('usePanelHistory', () => {
     await render(<Harness />);
     await pop();
     expect(text()).toBe('مقفول');
+  });
+  it('does not treat a route-owned pop as a local close after the shell restores the URL', async () => {
+    let blocked = 0;
+    function DirtyPanel() {
+      const panel = usePanelHistory(undefined, { isDirty: () => true, onBlocked: () => { blocked++; } });
+      return <button onClick={() => panel.openPanel('edit')}>{panel.open ?? 'closed'}</button>;
+    }
+    await render(<DirtyPanel />);
+    await act(async () => host.querySelector('button')!.click());
+    const evt = new PopStateEvent('popstate');
+    markRoutePop(evt);
+    await act(async () => window.dispatchEvent(evt));
+    expect(host.textContent).toBe('edit');
+    expect(blocked).toBe(0);
+    await pop();
+    expect(blocked).toBe(1);
+    expect((window.history.state as {panel?: string}).panel).toBe('edit');
+    expect(host.textContent).toBe('edit');
+  });
+
+  it('does not consume a different URL as a panel-local history event', async () => {
+    const before = window.location.href;
+    try {
+      await render(<Harness />);
+      await act(async () => host.querySelector('button')!.click());
+      window.history.replaceState(null, '', '#/unrelated-route');
+      await pop();
+      expect(text()).toBe('البانل مفتوح: row-1');
+    } finally {
+      window.history.replaceState(null, '', before);
+    }
   });
 });

@@ -51,7 +51,7 @@ type PageData = (DraftDoc extends never ? never : { draft: DraftDoc } | IssuedDo
 };
 
 // P10-تكملة: كاتب الملاحظة بالاسم؛ معرّف خام ممنوع.
-const noteAuthor = (c: { created_by_name?: string | null; created_by?: string }): string => c.created_by_name ?? (c.created_by ? 'مستخدم غير معروف' : 'النظام');
+const noteAuthor = (c: { created_by_name?: string | null; created_by?: string }): string => c.created_by_name ?? (c.created_by ? 'مستخدم مش معروف' : 'النظام');
 // تسمية السجل في المسار: رقم الفاتورة الحقيقي زي ما هو من الخادم، أو «مسودة» للمسودة —
 // مفيش أرقام فواتير مشتقة، ومفيش معرّف خام في المسار.
 export const invoiceRecordLabel = (isDraft: boolean, reference: string | null): string => isDraft ? 'مسودة' : (reference ?? noInvoiceReference);
@@ -237,7 +237,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
       {/* قرار أحمد 7 ديسمبر 2026 (8:39 م): **شريط الحالة هو المكان الوحيد لحالة المستند. العنوان هوية.
           الشريط المايل حالة التسوية.** صف الشارات جوه المستند (بادج «صادرة» + «تمت المراجعة») اتشال:
           الحالة موجودة في شريط الحالة فوق، والمراجعة في سطرها «اتراجعت في …» تحت. */}
-      {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم غير معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
+      {!isDraft && data?.review && <p className="hint" role="status">اتراجعت في {formatInstant(data.review.reviewed_at)} — {data.review.reviewer_name ?? 'مستخدم مش معروف'}{data.review.note ? ' · ' + data.review.note : ''}</p>}
       <FormGrid items={[
         { key: 'period', span: 6, content: <FormField label="الفترة">{ltrIsolate(formatDate(doc.period_start, 'مش متاح'))} إلى {ltrIsolate(formatDate(doc.period_end, 'مش متاح'))}</FormField> },
         { key: 'due', span: 6, content: <FormField label="تاريخ الاستحقاق">{formatDate(doc.due_date, 'مش متاح')}</FormField> },

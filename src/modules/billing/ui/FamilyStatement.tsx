@@ -142,7 +142,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
             // المسودة لسه مالهاش رقم ولا تخفيض دين ولا رصيد — الرقم بيتولد وقت التأكيد.
             { key: 'debt_reduction', label: 'تخفيض الدين', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.debt_reduction} currency={n.currency} /> : <UnavailableInline />}</> },
             { key: 'credit_amount', label: 'رصيد دائن', render: (n) => <>{n.status === 'confirmed' ? <Money amount={n.credit_amount} currency={n.currency} /> : <UnavailableInline />}</> },
-            { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge tone={n.status === 'confirmed' ? 'success' : n.status === 'void' ? 'danger' : 'neutral'}>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغية' : 'مسودة'}</StatusBadge></> },
+            { key: 'status', label: 'الحالة', render: (n) => <><StatusBadge tone={n.status === 'confirmed' ? 'success' : n.status === 'void' ? 'danger' : 'neutral'}>{n.status === 'confirmed' ? 'مؤكدة' : n.status === 'void' ? 'ملغاة' : 'مسودة'}</StatusBadge></> },
           ]} />}
         <h4>المرتجعات</h4>
         {d.refunds.length === 0 ? <EmptyState message={`مفيش مرتجعات مسجلة.`} /> : <ListView label="مرتجعات الأسرة" rows={d.refunds} rowKey={r => r.id} tableLayout="responsive" tableAdapter={Table} columns={[

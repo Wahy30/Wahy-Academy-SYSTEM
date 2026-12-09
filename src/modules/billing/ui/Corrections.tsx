@@ -79,7 +79,7 @@ function OverdueSection({ me }: { me: Me }) {
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
   return <Panel variant="billing" aria-labelledby="overdue-h">
-    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة مفتوحة أو مدفوعة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
+    <header className="billing-panel-heading"><div><h3 id="overdue-h">الفواتير المتأخرة</h3><p className="hint">فاتورة غير مسددة أو مسددة جزئيًا وعدى ميعادها والمهلة. المهلة من «إعدادات الحسابات».</p></div>
       <div className="screen-actions"><LabelSelect label="العملة" value={currency} allowEmpty={false} options={[{ key: 'USD', label: 'USD' }, { key: 'EGP', label: 'EGP' }]} onChange={(v) => setCurrency(v as Currency)} />
         <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || resource.status !== 'ready' || !resource.data.invoices.some((i) => !i.marked)) }} onClick={() => void mark()} label={<>سجّل المتأخرات وطلّع مهام المتابعة</>} /></div></header>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
@@ -237,10 +237,10 @@ function CreditNoteSection({ me }: { me: Me }) {
     : amount <= 0 ? 'المبلغ لازم يكون أكبر من صفر.'
     : amount > (data?.creditable ?? 0) ? 'المبلغ أكبر من الفاضل على الفاتورة.'
     : null;
-  const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'تمّ إنشاء مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
-  const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مدفوعة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
+  const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'اتعملت مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
+  const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مسددة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
-  return <Panel variant="billing" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مدفوع بيتشال من الدين، والجزء المدفوع بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
+  return <Panel variant="billing" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مسدد بيتشال من الدين، والجزء المسدد بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
     <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><FormSection legend="الفاتورة">
       <div className="billing-fields"><TextField label="رقم الفاتورة" dir="ltr" value={id} onChange={(v) => { setId(v); setData(null); setNotice(null); }} placeholder="INV/2026/00161" />
         <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !id.trim()) }} className="billing-secondary" onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')} label={<>هات بيانات الفاتورة</>} /></div></div>

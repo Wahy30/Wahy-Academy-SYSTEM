@@ -156,5 +156,5 @@ function PayForm({me,row,onDone}:{me:Me;row:PayrollRow;onDone:()=>void}){
     <p className="hint">سجّل المبلغ اللي اتصرف فعلًا للمدرس. السيستم مبيحولش فلوس. المتبقي: <Money amount={row.outstanding} currency={row.currency}/></p>
     {error&&<ErrorState message={error}/>}{ok&&<p role="status">اتسجل الصرف.</p>}
     <div className="payroll-fields"><TextField label={`المبلغ (${row.currency})`} required inputMode="decimal" dir="ltr" value={amount} disabled={mutation.uncertain} onChange={v=>{setAmount(v);setOk(false);}} placeholder="0.00"/><DateField label="تاريخ الصرف" required max={today} min={row.posting_date??undefined} value={day} disabled={mutation.uncertain} onChange={setDay}/></div>
-    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!valid) }} type="submit" className="primary-action" label={<>{mutation.uncertain?'إعادة نفس الطلب':'تسجيل الصرف'}</>} /></FormSection></form>;
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!valid) }} type="submit" className="primary-action" label={<>{mutation.uncertain?'إعادة نفس الطلب':'حفظ'}</>} /></FormSection></form>;
 }

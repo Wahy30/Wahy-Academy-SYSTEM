@@ -3,7 +3,7 @@
 // Design §2: requested existing admin_pay mappings are shared unconfirmed seeds only.
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
-import { fields,fieldsOptional,code,label,flag,ledgerAuth,ledgerReadAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
+import { fields,fieldsOptional,code,label,flag,ledgerAuth,ledgerReadAuth,staffAnonymizeAuth,guardActor,ledgerConflict,sourceId } from './ledger-common';
 import type { EventHandler } from '../../contracts/module';
 import { REDACTED,redactAudit } from '../../worker/audit-redaction';
 import { PRIVACY_REGISTRY } from '../../worker/privacy';
@@ -107,7 +107,7 @@ const STAFF_ERASE_REASONS=['erasure_request','legal_request','test_data'] as con
 type StaffEraseReason=typeof STAFF_ERASE_REASONS[number];
 const staffEraseReason=(v:unknown):v is StaffEraseReason=>typeof v==='string'&&(STAFF_ERASE_REASONS as readonly string[]).includes(v);
 export async function anonymizeStaff(ctx:Ctx,id:unknown,input:unknown){
-  const actor=await ledgerAuth(ctx,true),staffId=sourceId(id),v=fields(input,['reason']);
+  const actor=await staffAnonymizeAuth(ctx),staffId=sourceId(id),v=fields(input,['reason']);
   if(!staffEraseReason(v.reason))return invalid('invalid staff erasure reason');
   const old=await ctx.db.prepare('SELECT active,version,anonymized_at FROM staff_members WHERE id=?1').bind(staffId).first<{active:number;version:number;anonymized_at:string|null}>();
   if(!old)return conflict('staff unavailable');

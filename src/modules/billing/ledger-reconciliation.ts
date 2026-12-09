@@ -5,7 +5,7 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { adSpendAllowed } from '../../contracts/ad-spend-access';
 import { invalid,conflict } from './validation';
-import { fields,fieldsOptional,sourceId,ledgerAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
+import { fields,fieldsOptional,sourceId,ledgerAuth,ledgerHealthAuth,guardActor,ledgerConflict,paymentIdFrom } from './ledger-common';
 import { LEGACY_SOURCE_LABEL,legacyType,sourceEnabled,sourceIssues,stageLegacy,type LegacyIssue } from './ledger-legacy';
 import { ledgerSourceOff } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
@@ -84,7 +84,7 @@ export async function recomputeReconciliation(ctx:Ctx){
 // No observed journal/payment rows for a currency means unknown; SUM over no rows returns null.
 // Count each live payment with a mismatched linked refund once, attributed to the payment currency; no FX or amount comparison.
 export async function readLedgerHealth(ctx:Ctx){
-  await ledgerAuth(ctx);
+  await ledgerHealthAuth(ctx);
   type Counts={currency:Currency;unbalanced_journal_entries:number|null;payments_without_allocation:number|null;payments_with_excess_refunds:number|null;payments_with_currency_mismatched_refunds:number|null};
   const rows=(await ctx.db.prepare(`SELECT c.currency,
     (SELECT SUM(CASE WHEN EXISTS(SELECT 1 FROM journal_lines l WHERE l.entry_id=j.id AND l.currency<>j.currency)

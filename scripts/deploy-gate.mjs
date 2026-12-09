@@ -12,6 +12,7 @@
 //   node scripts/deploy-gate.mjs
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, statSync } from 'node:fs';
+import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +45,26 @@ const nmState = !nmExists
 console.log(`deploy-gate: HEAD ${gateHead || '(unknown)'} · tree ${gateTree || '(unknown)'}`);
 console.log(`deploy-gate: الشجرة ${gateDirty.length ? `متعدّلة — ${gateDirty.length} ملف` : 'نضيفة'}`);
 console.log(`deploy-gate: node_modules ${nmState}`);
+// ٩ ديسمبر ٢٠٢٦: البوابة طلعت حمرا على 1af1389f بسبب تستين وقعوا تايم أوت، والسبب كان
+// سويت محلية شغالة على نفس الجهاز (load ٤–٥ على نواة واحدة) — مش الكود. الحارس عدّى
+// من أول مرة بعد ما السويت اتقتلت. فالبوابة لازم تقول «الجهاز مشغول» بدل ما تقول «كود مكسور».
+const cores = os.cpus().length;
+const load1 = os.loadavg()[0];
+const loadText = `${load1.toFixed(2)} (${cores} نواة)`;
+const psOut = spawnSync('ps', ['-A', '-o', 'command='], { encoding: 'utf8' }).stdout ?? '';
+const vitestProcs = psOut.split('\n').filter((l) => /vitest/.test(l) && !/deploy-gate/.test(l)).length;
+console.log(`deploy-gate: load ${loadText} · عمليات vitest شغالة: ${vitestProcs}`);
+if (vitestProcs > 0) {
+  console.error(`✖ فيه ${vitestProcs} عملية vitest شغالة — البوابة بترفض.`);
+  console.error('  السبب: الحارس هيفشل بالتایم أوت أو بالـload، مش لأن الكود مكسور. اقفل السويت الأول.');
+  console.error(`  load الحالي: ${loadText}`);
+  process.exit(1);
+}
+if (load1 > cores) {
+  console.error(`✖ load ${loadText} — الجهاز مشغول أكتر من طاقته، ونتيجة أي حارس هنا مش موثوقة.`);
+  console.error('  استنى الـload ينزل تحت عدد الأنوية وبعدين شغّل البوابة. (البوابة مش بترفض — بس لازم تعرف قبل ما تفسّر فشل.)');
+}
+
 if (!gateHead) {
   console.error('✖ مش قادر أقرا HEAD من git — البوابة لازم تحكم على كوميت معروف.');
   process.exit(1);
@@ -59,6 +80,7 @@ if (!nmExists) {
   console.error('✖ node_modules مش موجود — شغّل npm ci الأول (الحراس اللي بتقرا TS/CSS محتاجاه).');
   process.exit(1);
 }
+
 
 const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard'];
 
@@ -159,7 +181,10 @@ if (knownCode !== 0) {
 }
 
 if (failed) {
+  // كل فشل لازم يطلع معاه حالة الجهاز، عشان اللي بيقرا يعرف: كود مكسور ولا جهاز مشغول.
   console.error(`✖ ${failed} بوابة فشلت — مفيش نشر.`);
+  console.error(`  HEAD ${gateHead || '(unknown)'} · tree ${gateTree || '(unknown)'} · الشجرة ${gateDirty.length ? 'متعدّلة' : 'نضيفة'}`);
+  console.error(`  load وقت الفشل: ${loadText} · عمليات vitest: ${vitestProcs}`);
   process.exit(1);
 }
 

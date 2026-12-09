@@ -11,7 +11,7 @@ import { CANONICAL_FAMILY_SQL, CHILD_IN_FAMILY_SQL, getFamily } from '../familie
 import { computeStage, NOT_DISQUALIFIED_SQL } from '../pipeline/queries';
 import { AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, BOOKABLE_TEACHER_SQL, expandAvailability, getTeacher, TEACHER_MAX_UNCHANGED_SQL } from '../teachers/queries';
 import { bookedSnapshot, CHILD_UPCOMING_SNAPSHOT_SQL, upcomingBookedTrials, upcomingChildTrials, UPCOMING_BOOKED_SNAPSHOT_SQL } from '../trials/queries';
-import { CAPACITY_OVERRIDE_KEYS, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING } from './keys';
+import { CAPACITY_BLOCK_PERCENT_DEFAULT, CAPACITY_BLOCK_PERCENT_SETTING, CAPACITY_OVERRIDE_KEYS, CAPACITY_WARN_PERCENT_DEFAULT, CAPACITY_WARN_PERCENT_SETTING } from './keys';
 import { CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, lessonsSnapshot, reservingRecurring, TEACHER_RESERVING_SNAPSHOT_SQL, upcomingChildLessons, upcomingLessons, UPCOMING_LESSONS_SNAPSHOT_SQL, usedWeeklyMinutes, USED_WEEKLY_MINUTES_UNCHANGED_SQL, type PackageRow, type ScheduleRow, type SubscriptionRow } from './queries';
 
 // Stable domain reason independent of the public API message. ApiError status/message stay unchanged.
@@ -47,6 +47,14 @@ export function oneOf<T extends string>(v: unknown, keys: readonly T[], field: s
 export async function warnPercent(db: D1Database) {
   return Math.min(100, await settingNumber(db, CAPACITY_WARN_PERCENT_SETTING, CAPACITY_WARN_PERCENT_DEFAULT));
 }
+/** نسبة المنع من الإعدادات (1..100). الافتراضي 100 = المنع عند تعدّي الحد، ولو المالك خفّضها بتمنع قبل كده. */
+export async function blockPercent(db: D1Database) {
+  return Math.min(100, Math.max(1, await settingNumber(db, CAPACITY_BLOCK_PERCENT_SETTING, CAPACITY_BLOCK_PERCENT_DEFAULT)));
+}
+/** قرار المنع نفسه — دالة نقية عشان التست يثبت إن تغيير الإعداد بيغيّر السلوك (٩ ديسمبر ٢٠٢٦). */
+export function exceedsBlockPercent(total: number, max: number, block: number) {
+  return total * 100 > block * max;
+}
 export function capacityView(used: number, max: number, warn: number) {
   return { used_minutes: used, max_minutes: max, percent: Math.round((used * 1000) / max) / 10, warn_percent: warn, near_limit: used * 100 >= warn * max, at_limit: used >= max };
 }
@@ -62,12 +70,12 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   const t = (await getTeacher(ctx.db, teacherId))!;
   const [before, used] = await Promise.all([usedWeeklyMinutes(ctx.db, teacherId, ''), usedWeeklyMinutes(ctx.db, teacherId, replacing)]);
   const total = used + addMinutes;
-  const warn = await warnPercent(ctx.db);
+  const [warn, block] = [await warnPercent(ctx.db), await blockPercent(ctx.db)];
   ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, '', before], 'teacher_capacity_changed');
   ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, replacing, used], 'teacher_capacity_changed');
   ctx.tx.assert(TEACHER_MAX_UNCHANGED_SQL, [teacherId, t.max_weekly_minutes], 'teacher_capacity_limit_changed');
   let override: string | null = null;
-  if (total > t.max_weekly_minutes && total > before) {
+  if (exceedsBlockPercent(total, t.max_weekly_minutes, block) && total > before) {
     if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
       throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity', 'teacher_at_capacity');
     }

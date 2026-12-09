@@ -2,6 +2,7 @@
 // مش عند كل render. الباتش ده استثناء مقصود عن `8501c1f8`: النسخة الأصلية ما كانتش بتصفّر خالص،
 // فالموظف كان بيأكّد صفر مرة، وبعدين يغيّر المبلغ ويجد الموافقة لسه معاه.
 import { act } from 'react';
+import { chooseSearchOption } from './helpers/search-select';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
@@ -41,7 +42,7 @@ describe('تأكيد الصفر: بيتصفّر مع تغيّر الهدف بس'
   const id=l.getAttribute('for');const linked=id?document.getElementById(id):null;
   return (linked as HTMLInputElement|HTMLSelectElement|null)??undefined;
  };
- const value=async(label:string,v:string)=>{const el=field(label);expect(el,label).toBeTruthy();const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});};
+ const value=async(label:string,v:string)=>{const el=field(label);expect(el,label).toBeTruthy();if(el instanceof HTMLInputElement&&el.getAttribute('role')==='combobox'){await chooseSearchOption(host,el,v);return;}const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});};
  const ackBox=():HTMLInputElement=>{
   const byAria=host.querySelector<HTMLInputElement>(`input[aria-label="${ACK}"]`);
   if(byAria)return byAria;

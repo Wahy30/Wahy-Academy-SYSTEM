@@ -97,3 +97,9 @@ it('allowEmpty={false} hides the clear action, default keeps it', async () => {
   expect(fixed.host.querySelector('.search-select-clear')).toBeNull();
   await fixed.close();
 });
+
+it('shows emptyLabel as the field text when nothing is chosen (the screen\'s explicit default)', async () => {
+  const page = await mount(<SearchSelect label="الاسم" value="" emptyLabel="الافتراضي (كاش)" onChange={() => {}} options={[{ key: 'a', label: 'بنك' }]} />);
+  expect(page.box.placeholder).toBe('الافتراضي (كاش)');
+  await page.close();
+});

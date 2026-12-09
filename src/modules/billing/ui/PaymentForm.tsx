@@ -1,4 +1,4 @@
-import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, ActionButton, LOCAL_ACTION, StatusPill, FormSection } from '../../../web/ui';
+import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, ActionButton, LOCAL_ACTION, StatusPill, FormSection, SearchSelect } from '../../../web/ui';
 import { useRef, useState, type FormEvent } from 'react';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
@@ -111,7 +111,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       <TextField label="المبلغ المستلم (بالعملة المختارة)" required dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" invalid={amountIssue ? true : undefined} error={amountIssue ?? undefined} />
       <DateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder="مثال: TRX-88213" help="نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين." />:null}
-    {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<LabelSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
+    {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<SearchSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
     </div></FormSection><FormSection disabled={busy} legend="توزيع الدفعة على الفواتير"><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<p className="hint">اكتب معرّف الفاتورة اللي مع الأسرة في خانة «الفاتورة». الأسعار والأرصدة مش معروضة لحسابك.</p>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<EmptyState message={`مفيش فواتير غير مسددة أو مسددة جزئيًا بالعملة دي في الصفحة الحالية.`} />}</>}</Result>}

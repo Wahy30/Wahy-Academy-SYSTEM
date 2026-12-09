@@ -189,7 +189,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
     onFocus={openList} onKeyDown={onKeyDown}
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
     <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled}
-      error={message} help={help} autoFocus={autoFocus} autoComplete="off" placeholder={open ? placeholder : chosen || placeholder}
+      error={message} help={help} autoFocus={autoFocus} autoComplete="off" placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
       inputAttrs={{
         role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId,
         'aria-activedescendant': open && visible[active] ? optionId(active) : undefined, 'data-search-select-input': '',

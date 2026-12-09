@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+// ٩ ديسمبر ٢٠٢٦: «غير محدد» مكانش بيفرّق بين «لسه بيتحمّل» و«فاضي» و«لسه ما اتكتبش».
+// القاعدة: لسه بيتحمّل ← مفيش نص. فورم لسه ما اتكتبش ← مفيش نص.
+const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
+
+describe('نصوص الغياب في الشاشات', () => {
+  it('تقرير التقدم مش بيعرض قيمة قبل ما البيانات توصل', () => {
+    const src = read('src/modules/subscriptions/ui/ProgressReportPage.tsx');
+    expect(src).not.toContain("'غير محدد'");
+    expect(src).not.toContain("|| 'غير محدد'");
+  });
+  it('خانة المبلغ في فورم الدفع فاضية لحد ما يتكتب رقم', () => {
+    const src = read('src/modules/billing/ui/PaymentForm.tsx');
+    expect(src).not.toContain('>غير محدد<');
+  });
+});

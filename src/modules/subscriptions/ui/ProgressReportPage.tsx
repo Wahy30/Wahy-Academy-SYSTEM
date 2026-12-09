@@ -82,10 +82,10 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
     {(!reportId || detail.resource.status === 'ready') && <>
       <Panel className="report-head">
         <dl className="report-facts">
-          <div><dt>الطالب</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.child_name : 'غير محدد'}</NameText></dd></div>
-          <div><dt>الأسرة</dt><dd><NameText>{detail.resource.status === 'ready' ? (detail.resource.data.family_name ?? 'أسرة بدون اسم') : 'غير محدد'}</NameText></dd></div>
-          <div><dt>المدرس</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.teacher_name : 'غير محدد'}</NameText></dd></div>
-          <div><dt>الفترة</dt><dd>{reportMonth || 'غير محدد'}</dd></div>
+          <div><dt>الطالب</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.child_name : ''}</NameText></dd></div>
+          <div><dt>الأسرة</dt><dd><NameText>{detail.resource.status === 'ready' ? (detail.resource.data.family_name ?? 'أسرة بدون اسم') : ''}</NameText></dd></div>
+          <div><dt>المدرس</dt><dd><NameText>{detail.resource.status === 'ready' ? detail.resource.data.teacher_name : ''}</NameText></dd></div>
+          <div><dt>الفترة</dt><dd>{reportMonth}</dd></div>
           {r && <div><dt>النسخة</dt><dd>{r.version}{r.correction_reason ? ' · تصحيح: ' + r.correction_reason : ''}</dd></div>}
         </dl>
         {r && <div className="report-badges">

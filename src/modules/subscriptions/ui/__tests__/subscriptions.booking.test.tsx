@@ -41,10 +41,10 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.writeSubscription(actor,changedDraft,family,otherTeacher,pkg,sig,original,bookingNow)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();
   });
   it('initial create has no guessed currency, date, zone or selected IDs',()=>{
-    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',end_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 9 ديسمبر (D6): النهاية خانة اختيارية وبتتبعت فاضية لو مش محددة // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
+    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',end_date:'',tz:'',schedules:[],override_reason:'',override_note:'',backdate_reason:''}); // 9 ديسمبر (D6): النهاية خانة اختيارية وبتتبعت فاضية لو مش محددة // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
   });
   it('change initializes only scheduling fields and never initializes currency or new start date',()=>{
-    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',end_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
+    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',end_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',override_note:'',backdate_reason:''});
   });
   const invalidDrafts:readonly [string,Partial<BookingDraft>][]=[
     ['wrong_family',{family_id:'fictional-other-family'}],['foreign_child',{child_id:'fictional-other-child'}],
@@ -209,21 +209,26 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it.each(['owner','admin','coordinator','sales'] as const)('capacity override role %s and keys',async role=>{
     // ٩ ديسمبر ٢٠٢٦: الخانة بتظهر بس لما المدرس واصل الحد — مش اختيارية على طول.
-    await render(<CapacityOverride me={me(role)} capacity={{...capacity,at_limit:true}} value="" disabled={false} onChange={vi.fn()}/>);
+    await render(<CapacityOverride me={me(role)} capacity={{...capacity,at_limit:true}} value="" note="" disabled={false} onChange={vi.fn()} onNote={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
   });
   it('خانة الاستثناء مش موجودة لما المدرس مش واصل الحد',async()=>{
-    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:false}} value="" disabled={false} onChange={vi.fn()}/>);
+    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:false}} value="" note="" disabled={false} onChange={vi.fn()} onNote={vi.fn()}/>);
     expect(host.querySelectorAll('select').length).toBe(0);
     expect(host.textContent??'').not.toContain('سبب تجاوز');
   });
   it('خانة الاستثناء مطلوبة لما المدرس واصل الحد: نجمة ورسالة، ومفيش كلمة «اختياري»',async()=>{
-    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:true}} value="" disabled={false} onChange={vi.fn()}/>);
+    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:true}} value="" note="" disabled={false} onChange={vi.fn()} onNote={vi.fn()}/>);
     const label=host.querySelector('label')!;
     expect(label.textContent).toContain('سبب تجاوز حد الساعات');
     expect(label.textContent).not.toContain('اختياري');
     expect(label.querySelector('select')!.required).toBe(true);
     expect(host.textContent).toContain('ده اللي هيظهر في التفاصيل وفي سجل المراجعة');
+    // ٩ ديسمبر ٢٠٢٦ (QA SUB/2026/00185): المفتاح تصنيف مش سبب — خانة ملاحظة حرة إجبارية جنبه.
+    const note=fieldByLabel<HTMLInputElement>(host,'اكتب سبب تجاوز حد الساعات','input')!;
+    expect(note.tagName).toBe('INPUT');
+    expect(note.required).toBe(true);
+    expect(host.textContent).not.toContain('اختياري');
   });
   it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
     loaders();

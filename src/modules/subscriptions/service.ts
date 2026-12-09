@@ -96,13 +96,14 @@ const canSeeNotes = (auth: Authorization) =>
 /** ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء على حد الساعات بيتسجل في سجل المراجعة بس، والشاشة كانت مش بتوصله.
  *  القرار: نقرا من السجل وقت العرض بدل عمود جديد — مصدر حقيقة واحد، ومفيش backfill للصفوف القديمة.
  *  الفهرس idx_audit_entity (entity, entity_id) بيخدم الاستعلام ده. */
-type CapacityOverrideView = { reason_key: string; by: string | null; at: string };
+type CapacityOverrideView = { reason_key: string; note: string | null; by: string | null; at: string };
 async function capacityOverrides(db: D1Database, ids: readonly string[]): Promise<Map<string, CapacityOverrideView>> {
   const out = new Map<string, CapacityOverrideView>();
   if (!ids.length) return out;
   const { results } = await db.prepare(
     `SELECT a.entity_id AS id,
             json_extract(a.after_json,'$.capacity_override_reason_key') AS reason_key,
+            json_extract(a.after_json,'$.capacity_override_note') AS note,
             COALESCE(u.name, a.actor) AS by_name,
             a.at AS at
        FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
@@ -110,8 +111,8 @@ async function capacityOverrides(db: D1Database, ids: readonly string[]): Promis
         AND a.entity_id IN (SELECT value FROM json_each(?1))
         AND json_extract(a.after_json,'$.capacity_override_reason_key') IS NOT NULL
       ORDER BY a.at, a.id`,
-  ).bind(JSON.stringify(ids)).all<{ id: string; reason_key: string; by_name: string | null; at: string }>();
-  for (const r of results) out.set(r.id, { reason_key: r.reason_key, by: r.by_name ?? null, at: r.at });
+  ).bind(JSON.stringify(ids)).all<{ id: string; reason_key: string; note: string | null; by_name: string | null; at: string }>();
+  for (const r of results) out.set(r.id, { reason_key: r.reason_key, note: r.note ?? null, by: r.by_name ?? null, at: r.at });
   return out;
 }
 

@@ -88,9 +88,14 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
       throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity', 'teacher_at_capacity');
     }
     override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المفتاح تصنيف والملاحظة هي السبب — الاتنين إجباريين مع بعض.
+    if (typeof input.capacity_override_note !== 'string' || input.capacity_override_note.trim() === '') {
+      throw new ApiError('validation', 'capacity_override_note required with capacity_override_reason_key', 'field_required', 'capacity_override_note');
+    }
   }
   const crossed = before * 100 < warn * t.max_weekly_minutes && total * 100 >= warn * t.max_weekly_minutes;
-  return { view: capacityView(total, t.max_weekly_minutes, warn), override, crossed, max: t.max_weekly_minutes, total };
+  const overrideNote = override === null ? null : String(input.capacity_override_note).trim();
+  return { view: capacityView(total, t.max_weekly_minutes, warn), override, overrideNote, crossed, max: t.max_weekly_minutes, total };
 }
 
 // ---------- الجدول: التحقق والتضارب ----------

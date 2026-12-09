@@ -121,7 +121,10 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // موجودة على الشاشة فعلًا (D4): الزر بيتـرسم بنفس `lock.review` اللي النص بيوعد بيه.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
   // ٩ ديسمبر ٢٠٢٦: رفض السيرفر لسبب الاستثناء الناقص بيظهر تحت الخانة نفسها، مش كخطأ عام فوق الفورم.
-  const overrideFieldError=mutation.error&&capacity.resource.status==='ready'&&capacity.resource.data.at_limit&&!draft.override_reason?(mutation.error.text??'سبب تجاوز حد الساعات مطلوب — ده اللي هيظهر في التفاصيل وفي سجل المراجعة.'):undefined;
+  // ٩ ديسمبر ٢٠٢٦ (QA): السبب والملاحظة الاتنين إجباريين — رفض السيرفر بيظهر تحت الخانة اللي ناقصة نفسها.
+  const overrideFieldError=mutation.error&&capacity.resource.status==='ready'&&capacity.resource.data.at_limit&&(!draft.override_reason||!draft.override_note.trim())?(mutation.error.text??'سبب تجاوز حد الساعات مطلوب — ده اللي هيظهر في التفاصيل وفي سجل المراجعة.'):undefined;
+  // المفتاح مختار والملاحظة ناقصة = الخانة الناقصة هي الملاحظة، وإلا فهي خانة المفتاح نفسها.
+  const overrideNoteError=overrideFieldError&&draft.override_reason&&!draft.override_note.trim()?overrideFieldError:undefined;
   const blockReason=lock.message?lock.message
     :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
     :!draft.teacher_id?'اختار المدرس.'
@@ -144,7 +147,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
-    <CapacityOverride me={me} capacity={capacity.resource.status==='ready'?capacity.resource.data:null} value={draft.override_reason} disabled={locked} message={overrideFieldError} onChange={v=>update('override_reason',v)}/>
+    <CapacityOverride me={me} capacity={capacity.resource.status==='ready'?capacity.resource.data:null} value={draft.override_reason} disabled={locked} note={draft.override_note} message={overrideNoteError?undefined:overrideFieldError} noteMessage={overrideNoteError} onChange={v=>update('override_reason',v)} onNote={v=>update('override_note',v)}/>
     {invalid&&<ErrorState code="form_invalid"/>}{!overrideFieldError&&<MutationError state={mutation.error}/>}
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
     {lock.review&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;

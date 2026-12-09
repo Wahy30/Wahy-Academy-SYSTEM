@@ -17,12 +17,12 @@ export function ResumeForm({me,subscription:s,labels,locked,busy,onSubmit,onCanc
   return <ReleasedForm me={me} subscription={s} labels={labels} locked={locked} busy={busy} onSubmit={onSubmit} onCancel={onCancel}/>;
 }
 function ReleasedForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;locked:boolean;busy?:boolean;onSubmit:(a:LifecycleAction,t?:Teacher)=>void;onCancel:()=>void}){
-  const [teacherId,setTeacher]=useState(s.teacher_id),[tz,setTz]=useState(s.schedule_tz),[slots,setSlots]=useState<BookingSlot[]>(()=>s.schedules.map(x=>({weekday:x.weekday,start_local:x.start_local}))),[reason,setReason]=useState('');
+  const [reasonNote,setReasonNote]=useState('');const [teacherId,setTeacher]=useState(s.teacher_id),[tz,setTz]=useState(s.schedule_tz),[slots,setSlots]=useState<BookingSlot[]>(()=>s.schedules.map(x=>({weekday:x.weekday,start_local:x.start_local}))),[reason,setReason]=useState('');
   const allowed=canLoadRereserve(me,s);
   const teachers=useResource(allowed?'rereserve-teachers':null,signal=>rereserveTeachers(me,s,signal));
   const teacher=teachers.resource.status==='ready'?teachers.resource.data.find(t=>t.id===teacherId):undefined;
   const cap=useResource(allowed&&teacher?teacher.id:null,signal=>rereserveCapacity(me,s,teacher!.id,signal));
-  const action:LifecycleAction={kind:'rereserve',teacher_id:teacherId,tz,schedules:slots,override_reason:reason};
+  const action:LifecycleAction={kind:'rereserve',teacher_id:teacherId,tz,schedules:slots,override_reason:reason,...(reason?{override_note:reasonNote}:{})};
   const valid=!!lifecycleRequest(s,action,canOverrideCapacity(me),teacher);
   if(!allowed)return <><ErrorState message="حسابك ملوش صلاحية قراءة المدرسين فمش هتقدر تختار مدرس. كلّم المالك."/><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy??locked) }} onClick={onCancel} label={<>رجوع</>} /></>;
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||cap.resource.status!=='ready'||!teacher||!lifecycleRequest(s,action,canOverrideCapacity(me),teacher))return;onSubmit(action,teacher);}}>
@@ -31,6 +31,6 @@ function ReleasedForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{
     {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={teacherId} disabled={locked} onChange={v=>{setTeacher(v);setReason('');}} options={teacherChoices(teachers.resource.data)}/>}
     <ScheduleEditor slots={slots} count={s.package?.lessons_per_week??0} tz={tz} disabled={locked} onChange={setSlots} onZone={setTz}/>
     {cap.resource.status==='ready'?<CapacityWarning capacity={cap.resource.data}/>:cap.resource.status==='error'?<ErrorState code={cap.resource.code} read network={cap.resource.network} retry={cap.reload}/>:teacher?<LoadingState/>:null}
-    <CapacityOverride me={me} capacity={cap.resource.status==='ready'?cap.resource.data:null} value={reason} disabled={locked} onChange={setReason}/>
+    <CapacityOverride me={me} capacity={cap.resource.status==='ready'?cap.resource.data:null} value={reason} note={reasonNote} disabled={locked} onChange={setReason} onNote={setReasonNote}/>
     <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid||cap.resource.status!=='ready') }} type="submit" className="primary-action" label={<>تأكيد إعادة الحجز</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy??locked) }} onClick={onCancel} label={<>رجوع</>} /></div></form>;
 }

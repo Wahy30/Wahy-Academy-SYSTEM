@@ -52,6 +52,11 @@ export const PERMISSIONS = [
   // قبل كده الراوتين كانوا معلنين billing.recordPayment (المحاسب شايلها) والخدمة بترفضه جوه ledgerAuth.
   'billing.staffAnonymize',
   'billing.ledgerHealth',
+  // قرار 9 ديسمبر 2026 (جرد كل الراوتس): الإعلان يوصف الحارس — صلاحيات صريحة بدل إعلان أوسع من الحراسة.
+  'settings.backup',
+  'system.jobs',
+  'subscriptions.admin',
+  'reports.executive',
   // قرار أحمد (رِلي المنسق 1:40 ص): ملاحظات داخلية على الفاتورة، وقراءة القيد — صلاحيتان مستقلتان.
   // الموظف اللي بيكتب ملاحظات مش لازم يمسك فلوس، وقراءة القيد مش لازم تكون معاها صلاحية تسجيل دفع.
   'billing.notes',
@@ -132,6 +137,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     delete g['adSpend.manage']; // الصرف الإعلاني: الإدارة قراءة
     delete g['imports.oldChats.manage']; // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     delete g['billing.staffAnonymize']; // إخفاء هوية الموظف: المالك بس، زي users.manage
+    delete g['settings.backup']; // النسخ الاحتياطي: المالك بس
+    delete g['system.jobs']; // تشغيل الجوبز يدويًا: المالك بس
     return g;
   })(),
   // المصفوفة النهائية لدور المحاسب (قرار أحمد 5 ديسمبر، تصويت 2/2): قراءة كل المالية + تسجيل وتسوية المدفوعات
@@ -282,6 +289,10 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'billing.paymentRequestApprove': 'اعتماد طلبات الدفع',
   'billing.staffAnonymize': 'إخفاء هوية موظف',
   'billing.ledgerHealth': 'صحة الدفتر',
+  'settings.backup': 'النسخ الاحتياطي',
+  'system.jobs': 'تشغيل الجوبز يدويًا',
+  'subscriptions.admin': 'إدارة الحصص المتقدمة',
+  'reports.executive': 'التقارير التنفيذية',
   'billing.notes': 'ملاحظات الفاتورة',
   'chatter.read': 'قراءة الشاتر',
   'chatter.post': 'الكتابة في الشاتر',
@@ -339,6 +350,10 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'billing.paymentRequestApprove': 'الفواتير والحسابات',
   'billing.staffAnonymize': 'الفواتير والحسابات',
   'billing.ledgerHealth': 'الفواتير والحسابات',
+  'settings.backup': 'الإعدادات',
+  'system.jobs': 'النظام',
+  'subscriptions.admin': 'الاشتراكات والحضور',
+  'reports.executive': 'التقارير',
   'billing.notes': 'الفواتير والحسابات',
   'chatter.read': 'الشارتر',
   'chatter.post': 'الشارتر',

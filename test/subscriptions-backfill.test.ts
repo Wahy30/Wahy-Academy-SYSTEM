@@ -176,7 +176,8 @@ describe('توليد حصص بأثر رجعي', () => {
   it('التنسيق مش قادر يولّد بأثر رجعي', async () => {
     const subId = await backdatedSub();
     const r = await req('POST', `/subscriptions/${subId}/backfill`, 'coordinator', { from: PAST, to: YESTERDAY, reason: 'محاولة توليد قديم' });
-    expect(r.status).toBe(400);
+    // 9 ديسمبر 2026: الإعلان بقى subscriptions.admin (مالك/أدمن) فالحارس اتنقل للبوابة — كان 400 من جوه الخدمة، وبقى 403.
+    expect(r.status).toBe(403);
   });
 
   it('فترة مقفولة محاسبياً بتترفض في التنفيذ', async () => {

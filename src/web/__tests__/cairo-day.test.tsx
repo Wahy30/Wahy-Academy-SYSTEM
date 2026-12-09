@@ -9,9 +9,9 @@ describe('cairoDay: يوم القاهرة من لحظة UTC', () => {
   it('اللحظة اللي قبل منتصف ليل القاهرة بتفضل على يومها', () => {
     expect(cairoDay('2026-12-04T21:59:00.000Z')).toBe('2026-12-04');
   });
-  it('القيمة اللي مش لحظة بترجع فاضي (والعرض بيرجع «مش متاح»)', () => {
+  it('القيمة اللي مش لحظة بترجع فاضي، والعرض بيفضل فاضي', () => {
     expect(cairoDay('2026-12-05')).toBe('');
     expect(cairoDay(null)).toBe('');
-    expect(formatDate(cairoDay('not-a-date'))).toBe('مش متاح');
+    expect(formatDate(cairoDay('not-a-date'))).toBe('');
   });
 });

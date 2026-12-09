@@ -26,6 +26,8 @@ export interface PriceRow {
 }
 export interface SubscriptionRow {
   id: string;
+  /** ٠٢٠٧ (٩ ديسمبر ٢٠٢٦): رقم الاشتراك المقروء SUB/YYYY/NNNNN — للعميل؛ الـULID يفضل داخلي. */
+  reference: string | null;
   child_id: string;
   family_id: string;
   teacher_id: string;

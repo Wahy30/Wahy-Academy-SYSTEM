@@ -7,6 +7,8 @@ export interface Price { id:string; currency:Currency; amount:number; effective_
 export interface Package extends PackageRef { active:boolean; prices?:Price[] }
 export interface Schedule { id:string; weekday:number; start_local:string; tz:string; next:{starts_at:string;local:LocalSide;cairo:LocalSide}|null }
 export interface Subscription {
+  /** ٠٢٠٧: رقم الاشتراك المقروء SUB/YYYY/NNNNN (للعميل). null = صف قديم قبل الترحيل. */
+  reference:string|null;
   id:string; child_id:string; family_id:string; teacher_id:string; package:PackageRef|null; source:'manual'|'import'; status:SubscriptionStatus;
   start_date:string; end_date:string|null; paused_at:string|null; pause_return_date:string|null; pause_reservation_state:'held'|'released'|null;
   pause_hold_until:string|null; pause_warning_on:string|null; pause_released_on:string|null; stop_reason_key:StopReason|null;
@@ -14,7 +16,7 @@ export interface Subscription {
   agreed_amount?:number; currency?:Currency; price_list_id?:string|null; stop_note?:string|null; pause_note?:string|null;
 }
 export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string; /** 0091 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ join_url?:string|null; /** 0092 — مصدر الرابط: الحصة نفسها ولا افتراضي المدرس. */ join_url_source?:'lesson'|'teacher'|null; /** اسم الطفل بس، من الحصة نفسها (المدرس مالوش families.read). */ child_name?:string|null }
-export interface SubscriptionQuery { status:string; teacher_id:string; child_id:string; family_id:string; pause_reservation_state:string; limit:number }
+export interface SubscriptionQuery { status:string; teacher_id:string; child_id:string; family_id:string; pause_reservation_state:string; /** ٠٢٠٧: بحث برقم الاشتراك SUB/YYYY/NNNNN من السيرفر (زي بحث الفواتير بالـreference). */ reference:string; limit:number }
 export interface LessonQuery { status:string; teacher_id:string; subscription_id:string; from:string; to:string; limit:number }
 /** مؤشر الحصص: (starts_at,id) بنفس ترتيب القايمة. */
 export type LessonCursor={starts_at:string;id:string};

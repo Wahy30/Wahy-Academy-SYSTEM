@@ -6,6 +6,7 @@ import { readJsonObject } from '../../shared/body';
 import * as s from './service';
 import * as sc from './scheduled-changes';
 import { bookingClash as clashCheck } from './booking-clash';
+import { isSubscriptionNumberRace } from './create-ops';
 import { previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
@@ -33,8 +34,31 @@ export const bookingPrice: RouteHandler = async (c) => c.json(await s.bookingPri
 // ٩ ديسمبر ٢٠٢٦: تعارض مواعيد الاشتراك الجديد مع مواعيد المدرس والطفل — قبل الحفظ، تحذير مش منع.
 export const bookingClash: RouteHandler = async (c) => c.json(await clashCheck(ctx(c), c.req.query()));
 export const get: RouteHandler = async (c) => c.json(await s.getOne(ctx(c), p(c, 'id')));
-export const create: RouteHandler = async (c) => c.json(await s.create(ctx(c), await body(c)), 201);
-export const change: RouteHandler = async (c) => c.json(await s.change(ctx(c), p(c, 'id'), await body(c)), 201);
+// ٠٢٠٧ (٩ ديسمبر ٢٠٢٦): رقم الاشتراك بيتحجز بفهرس فريد، فلو إنشاءين اتزامنوا على نفس الرقم بيعيد المحاولة
+// برقم محسوب من جديد — نفس أسلوب إصدار الفواتير (finance-api confirmInvoiceDraftRoute).
+async function withSubscriptionNumberRetry<T>(c: C, run: (context: s.Ctx) => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    const context = ctx(c);
+    try {
+      return await run(context);
+    } catch (e) {
+      if (!isSubscriptionNumberRace(e)) throw e;
+      if (attempt < 2) {
+        context.tx.resetAfterFailedCommit?.();
+        continue;
+      }
+      throw new ApiError('conflict', 'رقم الاشتراك اتصادم مع إنشاء تاني في نفس اللحظة. جرّب تحفظ تاني.', 'record_changed');
+    }
+  }
+}
+export const create: RouteHandler = async (c) => {
+  const payload = await body(c);
+  return c.json(await withSubscriptionNumberRetry(c, (context) => s.create(context, payload)), 201);
+};
+export const change: RouteHandler = async (c) => {
+  const id = p(c, 'id'), payload = await body(c);
+  return c.json(await withSubscriptionNumberRetry(c, (context) => s.change(context, id, payload)), 201);
+};
 export const pause: RouteHandler = async (c) => c.json(await s.pause(ctx(c), p(c, 'id'), await body(c)));
 export const resume: RouteHandler = async (c) => c.json(await s.resume(ctx(c), p(c, 'id'), await body(c)));
 export const stop: RouteHandler = async (c) => c.json(await s.stop(ctx(c), p(c, 'id'), await body(c)));

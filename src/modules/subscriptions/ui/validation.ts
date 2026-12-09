@@ -17,11 +17,11 @@ export const validMoney=(v:unknown):v is number=>typeof v==='number'&&Number.isS
 export const validCurrency=(v:unknown):v is Currency=>oneOf(v,CURRENCIES);
 export const malformed=()=>new HttpError(500,'internal');
 export const unique=(rows:readonly {id:string}[])=>new Set(rows.map(r=>r.id)).size===rows.length;
-export const defaultSubscriptions=():SubscriptionQuery=>({status:'',teacher_id:'',child_id:'',family_id:'',pause_reservation_state:'',limit:100}); // TODO(owner): unconfirmed, owner to confirm.
+export const defaultSubscriptions=():SubscriptionQuery=>({status:'',teacher_id:'',child_id:'',family_id:'',pause_reservation_state:'',reference:'',limit:100}); // TODO(owner): unconfirmed, owner to confirm.
 export const defaultLessons=(now=new Date()):LessonQuery=>{const from=localDate(now,CAIRO_TZ);return {status:'',teacher_id:'',subscription_id:'',from,to:addDays(from,7),limit:100};}; // TODO(owner): unconfirmed, owner to confirm.
 export const validLimit=(n:number)=>Number.isInteger(n)&&n>=1&&n<=LIST_LIMIT_MAX;
 const optionalId=(v:string)=>v===''||nonempty(v);
-export const validSubscriptionQuery=(q:SubscriptionQuery)=>validLimit(q.limit)&&(q.status===''||oneOf(q.status,SUBSCRIPTION_STATUS_KEYS))&&optionalId(q.teacher_id)&&optionalId(q.child_id)&&optionalId(q.family_id)&&(q.pause_reservation_state===''||oneOf(q.pause_reservation_state,['held','released']));
+export const validSubscriptionQuery=(q:SubscriptionQuery)=>validLimit(q.limit)&&(q.reference===''||/^SUB\/\d{4}\/\d{5}$/.test(q.reference))&&(q.status===''||oneOf(q.status,SUBSCRIPTION_STATUS_KEYS))&&optionalId(q.teacher_id)&&optionalId(q.child_id)&&optionalId(q.family_id)&&(q.pause_reservation_state===''||oneOf(q.pause_reservation_state,['held','released']));
 export const validLessonQuery=(q:LessonQuery)=>validLimit(q.limit)&&(q.status===''||oneOf(q.status,LESSON_STATUS_KEYS))&&optionalId(q.teacher_id)&&optionalId(q.subscription_id)&&isIsoDate(q.from)&&isIsoDate(q.to)&&q.from<q.to;
 export const orderedSubscriptions=(rows:readonly Subscription[])=>[...rows].sort((a,b)=>b.start_date.localeCompare(a.start_date)||a.id.localeCompare(b.id));
 export const orderedLessons=(rows:readonly Lesson[])=>[...rows].sort((a,b)=>a.starts_at.localeCompare(b.starts_at)||a.id.localeCompare(b.id));

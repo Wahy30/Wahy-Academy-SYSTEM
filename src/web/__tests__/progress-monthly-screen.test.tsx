@@ -21,9 +21,9 @@ const base = {
   rating: { distribution: [5, 4, 3, 2, 1].map(rating => ({ rating, count: 0 })), total: 0, average: null, surah_completed: 0 },
   attendance: { held: 0, student_absent: 0, teacher_absent: 0, cancelled: 0, rescheduled: 0, minutes: 0, from_reports: 0 },
   missing: { count: 3, items: [
-    { subscription_id: 's1', child_id: 'c1', child_name: 'طفل تجريبي', family_name: 'أسرة تجريبية', teacher_name: 'مدرس تجريبي', state: 'missing', owner: 'teacher', days_late: 14 },
-    { subscription_id: 's2', child_id: 'c2', child_name: 'طفل تاني', family_name: 'أسرة تانية', teacher_name: 'مدرس تجريبي', state: 'draft', owner: 'supervisor', days_late: 14 },
-    { subscription_id: 's3', child_id: 'c3', child_name: 'طفل تالت', family_name: null, teacher_name: null, state: 'missing', owner: 'teacher', days_late: 14 },
+    { subscription_id: 's1', child_id: 'c1', child_name: 'طفل تجريبي', family_name: 'أسرة تجريبية', teacher_name: 'مدرس تجريبي', package_key: 'm30_w2', lesson_minutes: 30, lessons_per_week: 2, start_date: '2026-11-01', state: 'missing', owner: 'teacher', days_late: 14 },
+    { subscription_id: 's2', child_id: 'c2', child_name: 'طفل تاني', family_name: 'أسرة تانية', teacher_name: 'مدرس تجريبي', package_key: 'm45_w2', lesson_minutes: 45, lessons_per_week: 2, start_date: '2026-10-15', state: 'draft', owner: 'supervisor', days_late: 14 },
+    { subscription_id: 's3', child_id: 'c3', child_name: 'طفل تالت', family_name: null, teacher_name: null, package_key: null, lesson_minutes: null, lessons_per_week: null, start_date: null, state: 'missing', owner: 'teacher', days_late: 14 },
   ] },
   empty: true,
 };
@@ -47,6 +47,21 @@ describe('شاشة ملخص الشهر', () => {
     expect(text).toContain('مفيش تقرير');
     expect(text).toContain('المدرس');
     expect(text).toContain('14 يوم');
+  });
+
+  it('صفين لنفس الطفل بيتفرّقوا بالباقة وتاريخ البداية', async () => {
+    // نفس الطفل والمدرس والأسرة — الحالة اللي بتبان «تكرار» وهي مش تكرار: اشتراكين، تقريرين.
+    const twin = (sub: string, pkg: string, minutes: number, since: string) => ({
+      subscription_id: sub, child_id: 'c9', child_name: 'طفل مكرر', family_name: 'أسرة واحدة', teacher_name: 'مدرس واحد',
+      package_key: pkg, lesson_minutes: minutes, lessons_per_week: 2, start_date: since, state: 'missing', owner: 'teacher', days_late: 0,
+    });
+    await render({ ...base, coverage: { required: 2, written: 0, approved: 0, draft: 0, missing: 2 },
+      missing: { count: 2, items: [twin('s9a', 'm30_w2', 30, '2026-11-01'), twin('s9b', 'm45_w3', 45, '2026-10-20')] } });
+    const text = host.textContent ?? '';
+    expect(text).toContain('حصة/أسبوع');   // الباقة بالعربي مش بكودها
+    expect(text).not.toContain('m30_w2');
+    expect(text).toContain('2026-11-01');
+    expect(text).toContain('2026-10-20');
   });
 
   it('شهر فيه معتمد: المجموع مكتوب ومطابق لعدد المعتمد، والمتوسط ظاهر', async () => {

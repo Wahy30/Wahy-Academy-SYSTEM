@@ -163,8 +163,9 @@ describe('تقرير التقدم الشهري — ملخص الشهر', () => {
     const childId = (ch.json.children as any[])[0].id as string;
     const subIds: string[] = [];
     // الباقة أسبوعين (lessons_per_week = 2) فكل اشتراك محتاج مدخلين جدول — بساعات مختلفة عشان مفيش تعارض مع نفس المدرس.
-    for (const hours of [[14, 15], [18, 19]] as [number, number][]) {
-      const s = await req('POST', '/subscriptions', 'coordinator', { child_id: childId, teacher_id: t, package_id: 'pkg_m30_w2', currency: 'USD', tz: CAIRO_TZ, schedules: [{ weekday: weekdayOf(TODAY), start_local: `${hours[0]}:00` }, { weekday: weekdayOf(D2), start_local: `${hours[1]}:00` }] });
+    // باقة مختلفة للاشتراك التاني — عشان العمود اللي بيفرّق يبان في التست مش بس في الكود.
+    for (const [hours, pkg] of [[[14, 15], 'pkg_m30_w2'], [[18, 19], 'pkg_m45_w2']] as [[number, number], string][]) {
+      const s = await req('POST', '/subscriptions', 'coordinator', { child_id: childId, teacher_id: t, package_id: pkg, currency: 'USD', tz: CAIRO_TZ, schedules: [{ weekday: weekdayOf(TODAY), start_local: `${hours[0]}:00` }, { weekday: weekdayOf(D2), start_local: `${hours[1]}:00` }] });
       expect(s.status).toBe(201);
       subIds.push(s.json.subscription.id as string);
     }
@@ -177,7 +178,11 @@ describe('تقرير التقدم الشهري — ملخص الشهر', () => {
     expect(body.missing.items).toHaveLength(2);
     expect(body.missing.items.map((r: any) => r.subscription_id).sort()).toEqual([...subIds].sort());
     const shown = (r: any) => [r.child_name, r.family_name, r.teacher_name, r.state, r.owner];
-    expect(shown(body.missing.items[0])).toEqual(shown(body.missing.items[1])); // نفس اللي بيتعرض بالظبط
+    expect(shown(body.missing.items[0])).toEqual(shown(body.missing.items[1])); // الطفل والمدرس والحالة متطابقين
+    // ...واللي بيفرّقهم الباقة وتاريخ البداية — نفس العمودين اللي الشاشة بتعرضهم
+    expect(body.missing.items.map((r: any) => r.package_key).sort()).toEqual(['m30_w2', 'm45_w2']);
+    expect(body.missing.items.map((r: any) => r.lesson_minutes).sort((a: number, b: number) => a - b)).toEqual([30, 45]);
+    expect(body.missing.items.every((r: any) => typeof r.start_date === 'string' && r.start_date.length === 10)).toBe(true);
 
     // تقرير واحد معتمد من الاتنين: مطالبين لسه ٢، والناقص ينزل لواحد، والمطابقة تفضل قايمة
     const first = { subId: subIds[0] as string };

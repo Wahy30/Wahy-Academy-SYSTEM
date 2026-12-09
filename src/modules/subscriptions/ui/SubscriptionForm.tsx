@@ -68,7 +68,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     :family&&!eligibleFamily(family)?'الأسرة دي مش مؤهلة للحجز: مفيش أطفال مسجلين أو أوقفت التواصل.'
     :!plan?(bookingMissing(draft,old)??(old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'راجع بيانات الاشتراك: الأسرة أو الطفل أو المدرس أو الباقة مش متطابقين مع اللي اتحمّل.'))
     :null;
-  return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
+  return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'اشتراك جديد'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form noValidate ref={formRef} className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
     {families.resource.status==='error'&&<ErrorState code={families.resource.code} read network={families.resource.network} retry={families.reload}/>}
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}

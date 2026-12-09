@@ -614,7 +614,7 @@ export async function progressReportMessage(db: D1Database, reportId: string): P
     r.memorized_from || r.memorized_to ? `الحفظ:${r.memorized_from ? ' من ' + r.memorized_from : ''}${r.memorized_to ? ' إلى ' + r.memorized_to : ''}` : null,
     `التقييم: ${'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}`,
     r.surah_completed ? 'ما شاء الله، ختم سورة هذا الشهر.' : null,
-    r.teacher_notes && r.teacher_notes !== '[REDACTED]' ? `ملاحظات المعلم: ${r.teacher_notes}` : null,
+    r.teacher_notes && r.teacher_notes !== '[REDACTED]' ? `ملاحظات المدرس: ${r.teacher_notes}` : null,
     'أكاديمية وحي',
   ];
   return { familyId: r.family_id, text: lines.filter(Boolean).join('\n') };

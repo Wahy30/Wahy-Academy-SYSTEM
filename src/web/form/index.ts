@@ -19,4 +19,6 @@ export { focusField, revealElement, FIELD_HIGHLIGHT_ATTRIBUTE, FIELD_HIGHLIGHT_M
 export { FORM_MESSAGES, formMessage, noteHelpText, type FormMessage, type FormMessageContext, type FormMessageKey } from './messages';
 export { messageLines, type MessageSurface } from './message-lines';
 
-export { useRecordForm, type RecordSaveResult, type RecordSaveReceipt } from './useRecordForm';
+export { useRecordForm, type RecordSaveResult, type RecordSaveReceipt, type RecordSaveIntent } from './useRecordForm';
+
+export { RecordFormRenderer, type RecordFormRendererProps } from './RecordFormRenderer';

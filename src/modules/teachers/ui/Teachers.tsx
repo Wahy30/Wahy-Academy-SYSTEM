@@ -41,10 +41,11 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     :view.kind==='profile'&&!own?recordPanel(current?current.teacher.name:null,()=>leave(onBack)):{};
   const registered=useToolbar(panel,JSON.stringify([view,listMode,nameInput,active,busy,current?.teacher.name??null]));
   function leave(go:()=>void){if(busy)return;setNotice('');go();}
-  async function submit(operation:(signal:AbortSignal)=>Promise<Profile>,retainDraft=false){
+  async function submit(operation:(signal:AbortSignal)=>Promise<Profile>,retainDraft=false,beforeReload?:()=>void){
     if(mutation.uncertain||mutation.pending)return null;
     const result=await mutation.run(operation);
     if(result.status==='success'){
+      beforeReload?.();
       setNotice('اتحفظ.');
       if(!retainDraft||view.kind!=='create')setRevision(r=>r+1);
       if(view.kind==='create'){if(!retainDraft)leave(()=>onOpen(result.data.teacher.id));}
@@ -60,7 +61,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   }
   // 8 ديسمبر 2026: الاسم المكرر بيرجع possible_duplicate والسيرفر بيقبل الإعادة بعلم confirm_duplicate.
   // الإشارة في حقل مستقل (duplicateName)، والسؤال بنفس كومبوننت التأكيد.
-  async function save(draft:TeacherDraft,staff:readonly Staff[],original?:Teacher){
+  async function save(draft:TeacherDraft,staff:readonly Staff[],original?:Teacher,beforeReload?:()=>void){
     if(!writer)return;
     if(view.kind==='create'){
       let result=await submit(s=>saveTeacher(me,draft,staff,s),true);
@@ -79,7 +80,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     }
     if(current){
       if(editConflict||(original&&original.id!==current.teacher.id))return {saved:false as const};
-      const result=await submit(s=>saveTeacher(me,draft,staff,s,original??current.teacher),!!original);
+      const result=await submit(s=>saveTeacher(me,draft,staff,s,original??current.teacher),!!original,beforeReload);
       return result?.status==='success'?{saved:true as const}:{saved:false as const};
     }
   }

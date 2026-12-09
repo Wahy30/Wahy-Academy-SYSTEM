@@ -93,8 +93,8 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
     } catch (e) { if (live.current) setFlash(errorText(e)); } finally { writing.current = false; if (live.current) setBusy(false); }
   };
 
-  // الخط الزمني: صفوف الشاتر + البنود الجاهزة من بره. لو فيه بنود من بره، صفوف النظام بتتخطى
-  // لأنها بتوصف نفس الحدث اللي سجل المراجعة بيوصفه (وإلا كل تغيير كان بيظهر مرتين).
+  // The central timeline is authoritative. A legacy row can supplement it,
+  // but must never suppress unrelated system events or their field diffs.
   const myHandle = 'user:' + me.user.id;
   const mayDelete = (r: ChatterRow) => writable && r.kind !== 'system' && (r.author === myHandle || me.user.role === 'owner' || me.user.role === 'admin');
   const del = async (id: string) => {
@@ -107,12 +107,13 @@ function RecordChatter({ me, entityType, entityId, extra, title = 'سجل الت
       setFlash('التعليق اتشال من السجل.');
     } catch (e) { if (live.current) setFlash(errorText(e)); } finally { writing.current = false; if (live.current) setBusy(false); }
   };
-  const hasExtra = !!extra?.length;
+  const centralIds = new Set((rows ?? []).map(r => r.kind + ':' + r.id));
+  const legacy = (extra ?? []).filter(x => x.note ? !centralIds.has('note:' + x.id) : !centralIds.has('system:' + x.id) && !centralIds.has('system:audit:' + x.id));
   /** مدخل `actor` مش تغيير حقل: بيبقى سطر الصاحب، فمش بيتعرض في قايمة الفروق. */
   const diffMeta = (meta: ChatterRow['meta']) => meta?.filter(m => m.field !== 'actor') ?? null;
   const timeline = [
-    ...(rows ?? []).filter(r => !(hasExtra && r.kind === 'system')).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, meta: diffMeta(r.meta), author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
-    ...(extra ?? []).map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, meta: null, author: null })),
+    ...(rows ?? []).map(r => ({ key: r.kind + r.id, id: r.id as string | null, canDelete: mayDelete(r), at: r.created_at, kind: r.kind, text: r.body, meta: diffMeta(r.meta), author: r.author_name ?? (r.kind === 'system' ? 'النظام' : 'مستخدم مش معروف') })),
+    ...legacy.map(x => ({ key: 'x' + x.id, id: null as string | null, canDelete: false, at: x.at, kind: (x.note ? 'note' : 'event') as 'note' | 'event', text: x.text, meta: null, author: null })),
   ].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 
   return <section className="chatter" {...RTL} aria-label={title}>

@@ -368,9 +368,6 @@ button.ref-link:hover:not(:disabled) { background: var(--brand-soft) !important;
 }
 
 /* النسخ الاحتياطي في الإعدادات */
-.backup-status { display: grid; grid-template-columns: max-content 1fr; gap: 0.35rem 1rem; margin: 0.75rem 0; }
-.backup-status dt { color: var(--muted, var(--c-text-strong)); font-weight: 600; }
-.backup-status dd { margin: 0; }
 .drive-link { border-top: 1px solid var(--border, var(--c-tray)); margin-top: .75rem; padding-top: .75rem; display: grid; gap: .6rem; }
 .drive-link h4 { margin: 0; }
 .drive-steps { margin: 0; padding-inline-start: 1.3rem; display: grid; gap: .45rem; line-height: 1.7; }

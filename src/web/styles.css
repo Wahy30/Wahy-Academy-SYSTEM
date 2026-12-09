@@ -247,7 +247,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .sales-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .9rem; }
 .sales-fields input, .sales-fields select, .sales-fields textarea { width: 100%; min-width: 0; }
 .sales-wide { grid-column: 1 / -1; }
-.sales-form textarea { min-height: 5rem; resize: vertical; }
 .sales-check { display: flex; align-items: center; gap: .5rem; flex-direction: row; align-self: end; padding-block: .65rem; }
 .sales-check input { width: auto; }
 .sales-contact { padding-block: .8rem; border-block-end: 1px solid var(--border); }
@@ -276,7 +275,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .coordination-subscriptions button[aria-pressed=true], .screen-heading button[aria-pressed=true] { background: var(--brand); color: var(--c-on-primary); border-color: var(--brand); }
 .coordination-subscriptions button[aria-pressed=false], .screen-heading button[aria-pressed=false] { background: var(--surface); color: var(--ink-2); border-color: var(--border-strong); }
 .coordination-subscriptions :is(.lesson-action-form, .subscription-booking-form, .subscription-lifecycle-form, .conflict-resolution-form) { display: grid; gap: 1rem; max-width: 48rem; margin-block-start: 1rem; }
-.coordination-subscriptions :is(.lesson-action-form, .subscription-booking-form, .subscription-lifecycle-form, .conflict-resolution-form) textarea { min-height: 5.5rem; resize: vertical; }
 .coordination-subscriptions .booking-slot { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
 .coordination-subscriptions .booking-slot label { flex: 1 1 8rem; }
 /* QA 6 ديسمبر 2026 (768): جدول الاشتراكات 798px وجدول التجارب 768px جوه 704px، وعمود الإجراء (آخر عمود)

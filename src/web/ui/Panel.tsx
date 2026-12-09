@@ -30,18 +30,21 @@ export type PanelProps = Omit<NativeProps, 'title'> & {
   headingLevel?: 2 | 3 | 4;
   /** معرّف العنوان لو الشاشة محتاجاه ثابت (روابط داخلية/تستات). */
   titleId?: string;
+  /** كلاس إضافي على `<header>` بتاع العنوان — كلاس عائلة الشاشة (`billing-panel-heading` …).
+   *  الشكل لسه في CSS العائلة، والكومبوننت بيمسك التركيب. */
+  headingClassName?: string;
   ref?: Ref<HTMLElement>;
   children?: ReactNode;
   [data: `data-${string}`]: string | number | boolean | undefined;
 };
 
-export function Panel({ as = 'section', variant = 'card', className, title, hint, action, headingLevel = 3, titleId, children, ...rest }: PanelProps) {
+export function Panel({ as = 'section', variant = 'card', className, title, hint, action, headingLevel = 3, titleId, headingClassName, children, ...rest }: PanelProps) {
   const autoId = useId();
   const variants = variant === null ? [] : typeof variant === 'string' ? [variant] : variant;
   const cls = [...variants.map(v => PANEL_CLASS[v]), className].filter(Boolean).join(' ') || undefined;
   const headingId = title !== undefined ? (titleId ?? (rest.id ? rest.id + '-title' : autoId)) : undefined;
   const header = title !== undefined
-    ? <header><div>{createElement('h' + headingLevel, { id: headingId }, title)}{hint ? <p className="hint">{hint}</p> : null}</div>{action}</header>
+    ? <header className={headingClassName}><div>{createElement('h' + headingLevel, { id: headingId }, title)}{hint ? <p className="hint">{hint}</p> : null}</div>{action}</header>
     : null;
   return createElement(as, { ...rest, className: cls, 'aria-labelledby': rest['aria-labelledby'] ?? headingId }, header, children);
 }

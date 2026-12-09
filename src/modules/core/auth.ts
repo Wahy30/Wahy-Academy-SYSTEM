@@ -213,7 +213,9 @@ export async function assertNotLocked(db: D1Database, keys: string[], now: Date,
     account
       ? `الحساب مقفول مؤقتًا بعد محاولات دخول غلط كتير. حاول تاني بعد ${minutesText(minutes)}، أو اطلب من المالك يفتحه.`
       : `محاولات دخول غلط كتير من الشبكة دي. حاول تاني بعد ${minutesText(minutes)}، أو جرّب شبكة تانية.`,
-    'too_many_attempts');
+    // ٩ ديسمبر ٢٠٢٦: القفل الموجود أصلًا (assertNotLocked) كان بيقول «محاولات كتير» حتى للحساب المقفول،
+    // فالموظف يفتكر إنه غلط في الباسورد بدل ما يعرف إن الحساب مقفول. نفس تفريق reserveAttempt بالظبط.
+    account ? 'account_locked' : 'too_many_attempts');
 }
 
 /**

@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api';
 import { Corrections } from '../../modules/billing/ui/Corrections';
+import { chooseSearchOption } from './helpers/search-select';
 const me: Me = { user: { id: 'fictional-owner', name: 'تجريبي', username: 'fake', role: 'owner', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'settings.manage', 'families.read', 'account.self'] };
 const PAY = '01J00000000000000000000001', INV = '01J00000000000000000000009', FAM = '01J00000000000000000000008', ALLOC = '01J00000000000000000000007', LOT = '01J00000000000000000000005';
 const NOTE_MINE = '01J00000000000000000000004', NOTE_OTHER = '01J00000000000000000000003';
@@ -56,10 +57,11 @@ describe('credit notes and linked refund', () => {
     // زر «موافقة جديدة» هو اللي بيولّد مفتاح الثبات صراحة (دوت round70 ثانيًا) — من غيره مفيش زر اعتماد، والضغط عليه بيفضي الحقول فبيتحصل قبل تعبئتها.
     expect(buttons(sec, 'وافق على المرتجع')).toHaveLength(0);
     await act(async () => buttons(sec, 'إعادة ضبط الموافقة')[0]!.click());
-    const selects = sec.querySelectorAll<HTMLSelectElement>('select');
-    await act(async () => setValue(selects[0]!, LOT));
+    // ٩ ديسمبر ٢٠٢٦: الرصيد والمسجّل بقوا حقول بحث مش `<select>` — بنختار بالهيلبر المشترك بدل فهرسة الـselects.
+    const box=(name:string)=>{const l=Array.from(sec.querySelectorAll('label')).find(x=>(x.textContent??'').trim().startsWith(name));return (l?.control??l?.querySelector<HTMLInputElement>('input')) as HTMLInputElement;};
+    await act(async () => chooseSearchOption(host, box('من رصيد الأسرة'), LOT));
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '40'));
-    await act(async () => setValue(selects[2]!, 'fictional-admin'));
+    await act(async () => chooseSearchOption(host, box('اللي هيسجّل المرتجع'), 'fictional-admin'));
     expect(buttons(sec, 'وافق على المرتجع')[0]!.disabled).toBe(true); // 40 > lot balance 30
     await act(async () => setValue(sec.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!, '30'));
     await act(async () => buttons(sec, 'وافق على المرتجع')[0]!.click());

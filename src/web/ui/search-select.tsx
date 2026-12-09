@@ -50,7 +50,7 @@ const failureOf = (error: unknown): Failure => {
 /** المطابقة: جزئية في أي موضع بعد التطبيع. الفاضي = كل حاجة. */
 const matches = (label: string, needle: string) => needle === '' || browserSearchKey(label).includes(needle);
 
-export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
+export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, invalid, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
   label: string;
   value: string;
   onChange: (key: string) => void;
@@ -70,6 +70,8 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   required?: boolean;
   disabled?: boolean;
   id?: string;
+  /** نفس `LabelSelect.invalid`: الحقل غلط من غير رسالة (الرسالة لوحدها كفاية لو موجودة). */
+  invalid?: boolean;
   message?: string;
   help?: ReactNode;
   className?: string;
@@ -236,7 +238,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
 
   return <div className={className ? 'search-select ' + className : 'search-select'} ref={wrap}
     onFocus={openList} onKeyDown={onKeyDown}>
-    <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled}
+    <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled} invalid={invalid}
       error={message} help={help} autoFocus={autoFocus} autoComplete="off" describedBy={describedBy} title={title} placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
       inputRef={inputEl}
       inputAttrs={{

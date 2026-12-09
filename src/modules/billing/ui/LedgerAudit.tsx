@@ -80,6 +80,14 @@ export function describeEvent(e: AuditEvent): string {
     return `${head}: حصل تغيير. التفاصيل مش متاحة.`;
   }
   // P10-تكملة (QA المرحلة 2): الدفعات وتخصيصها وتطبيق الرصيد بقت تظهر في السجل بوصف عربي كامل.
+  // قرار أحمد ٩ ديسمبر ٢٠٢٦: المالك يوافق على طلب دفع هو عمله — «موافقة ذاتية» بتتكتب بالنص الصريح هنا، مش مدفونة.
+  if (e.entity === 'payment_requests') {
+    const amt = typeof e.after?.amount === 'number' ? ` المبلغ: ${moneyText(e.after.amount, e.after.currency)}.` : '';
+    const own = e.after?.self_approval === true;
+    if (e.action === 'confirm') return own ? `موافقة ذاتية: ${actorDisplayName(e)} وافق على طلب دفع هو اللي عمله.${amt}` : `طلب دفع: اتأكد.${amt}`;
+    if (e.action === 'reject') return own ? `قرار ذاتي: ${actorDisplayName(e)} رفض طلب دفع هو اللي عمله.${amt}` : `طلب دفع: اترفض.${amt}`;
+    return `طلب دفع: حصل تغيير. التفاصيل مش متاحة.`;
+  }
   if (e.entity === 'payments') {
     const ref = typeof e.after?.reference === 'string' && e.after.reference ? e.after.reference : null;
     const head = `دفعة${ref ? ` ${LRI}${ref}${PDI}` : ' — المرجع وقت الحدث غير مسجّل'}`;

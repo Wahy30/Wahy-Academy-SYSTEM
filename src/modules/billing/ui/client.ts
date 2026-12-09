@@ -15,7 +15,7 @@ export interface Payment {id:string;family_id:string;reference?:string|null;kind
 export interface Allocation {invoice_id:string;amount:number;/** رقم الفاتورة المقروء — المعرّف الداخلي مبيظهرش للموظف. */invoice_reference?:string|null}
 export interface RecordedAllocation extends Allocation {status:'partial'|'paid'}
 export interface Receipt {payment_id:string;reference?:string|null;amount:number;currency:Currency;allocations:RecordedAllocation[]}
-export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;created_at:string;status:RequestStatus;created_by:string;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;family_name?:string|null;family_name_state?:string;allocations:Allocation[]}
+export interface PaymentRequest {id:string;family_id:string;amount:number;currency:Currency;paid_at:string;created_at:string;status:RequestStatus;created_by:string;decided_by?:string|null;decided_by_name?:string|null;decided_at?:string|null;reason_code:string|null;confirmed_payment_id:string|null;confirmed_payment_reference?:string|null;family_name?:string|null;family_name_state?:string;allocations:Allocation[]}
 export interface RequestAck {request_id:string;status:RequestStatus}
 export interface Reason {code:string;label:string;active:boolean;requires_note:boolean}
 export interface Page<T> {rows:T[];next_cursor:string|null;total?:number;future_total?:{currency:Currency;count:number;total:number}[];settlement_counts?:Record<string,number>}
@@ -44,6 +44,10 @@ export const canRequest=(me:Me)=>(admin(me)&&writeBilling(me))||(me.user.role===
 export const canCreateRequest=(me:Me)=>admin(me)&&writeBilling(me);
 // اعتماد طلبات الدفع لسه للمالك/الإدارة (Gate C على السيرفر) — المحاسب بيسجّل دفعة مباشرة، مش بيعتمد طلبات.
 export const canDecide=(me:Me)=>admin(me)&&readBilling(me)&&writeBilling(me);
+/** قرار أحمد ٩ ديسمبر ٢٠٢٦: المالك بس يقرر على طلب هو عمله (موافقة ذاتية)، وأي دور تاني لازم يبقى حد غير صاحب الطلب. السيرفر هو الحارس الفعلي. */
+export const ownRequest=(me:Me,row:Pick<PaymentRequest,'created_by'>)=>row.created_by==='user:'+me.user.id;
+export const canDecideRow=(me:Me,row:Pick<PaymentRequest,'created_by'>)=>canDecide(me)&&(!ownRequest(me,row)||me.user.role==='owner');
+export const isSelfDecided=(row:Pick<PaymentRequest,'status'|'created_by'|'decided_by'>)=>row.status!=='pending'&&!!row.decided_by&&row.decided_by===row.created_by;
 export const canReasons=(me:Me)=>canDecide(me)&&can(me,'settings.manage');
 export const validId=(v:unknown):v is string=>typeof v==='string'&&/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(v);
 /** 0140 (بند حاجز، رِلي المنسق 11:07 م): الواجهة بتقبل الشكلين — القديم INV-XXXXXXXX (الفواتير 135-157) والجديد INV/YYYY/NNNNN — عشان مفيش لحظة كسر وقت الانتقال. */
@@ -157,7 +161,7 @@ export async function submitRequest(me:Me,draft:Draft,signal:AbortSignal):Promis
   if(!r||!validId(r.request_id)||!requestStatuses.includes(r.status))throw malformed();return r;
 }
 export async function decide(me:Me,row:PaymentRequest,decision:'confirm'|'reject',body:{reason_code?:string;reason_note?:string;duplicate_ack?:true},signal:AbortSignal){
-  if(!canDecide(me)||row.created_by==='user:'+me.user.id||row.status!=='pending'||(decision==='reject'&&!canReasons(me)))throw denied();
+  if(!canDecideRow(me,row)||row.status!=='pending'||(decision==='reject'&&!canReasons(me)))throw denied();
   const r=await api<RequestAck&{confirmed_payment_id:string|null}>('POST','/billing/payment-requests/'+encodeURIComponent(row.id)+'/'+decision,body,signal,PAYMENT_CONFLICTS);
   if(!r||r.request_id!==row.id||r.status!==(decision==='confirm'?'confirmed':'rejected')||(decision==='confirm'?!validId(r.confirmed_payment_id):r.confirmed_payment_id!==null))throw malformed();return r;
 }

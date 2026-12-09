@@ -9,6 +9,7 @@ import { creditLot,stageCreditEntry,stageCorrection,correctionConflict,openDay }
 import { stageJournal } from './ledger-posting';
 import { sourceEnabled,stageNewRefundLedger } from './ledger-legacy';
 import { readConfig } from '../../config/read';
+import { shortCode,isShortCode } from '../../shared/short-code';
 
 // 7 ديسمبر 2026 (QA المحاسب): بقى إعداد مسجل في src/config/registry.ts — بيتقرا من GET /settings/config?group=finance
 // وبيتكتب من PATCH /settings/config/finance.refunds_enabled بسجل مراجعة، وبيظهر في شاشة الإعدادات المالية.
@@ -18,7 +19,7 @@ export const REFUND_REASON_CODES=['duplicate_payment','service_cancelled','other
 type Reason=(typeof REFUND_REASON_CODES)[number];
 interface Allocation{allocation_id:string;amount:number}
 interface ApprovalFacts{payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;requester_actor:string;credit_lot_id:string|null}
-interface Approval extends ApprovalFacts{id:string;created_by:string;created_at:string}
+interface Approval extends ApprovalFacts{id:string;created_by:string;created_at:string;display_code:string|null}
 interface RefundRow{id:string;approval_id:string;payment_id:string;amount:number;currency:Currency;reason_code:Reason;allocations_json:string;idempotency_key_hash:string;created_by:string;credit_lot_id:string|null}
 interface Payment{id:string;family_id:string;currency:Currency;amount:number;account_id:string|null;created_by:string|null}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -73,12 +74,17 @@ async function livePayment(ctx:Ctx,paymentId:string,currency:Currency):Promise<P
 }
 async function actorName(db:D1Database,actor:string){const id=actor.startsWith('user:')?actor.slice(5):actor;
   const r=await db.prepare('SELECT name FROM users WHERE id=?1').bind(id).first<{name:string|null}>();return r?.name??'موظف تاني';}
+/** كود العرض بيتولّد على السيرفر ويتخزن جانب البصمة؛ فريد عشان موافقتين معلّقتين ما يلبسوش على بعض في القايمة. */
+async function freshDisplayCode(db:D1Database):Promise<string>{
+  for(let i=0;i<5;i++){const c=shortCode();if(!await db.prepare('SELECT 1 FROM refund_approvals WHERE display_code=?1').bind(c).first())return c;}
+  return conflict('refund approval code unavailable','invalid_state');
+}
 const approvalByKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM refund_approvals WHERE idempotency_key_hash=?1').bind(key).first<Approval>();
 const approvalById=(db:D1Database,id:string)=>db.prepare('SELECT * FROM refund_approvals WHERE id=?1').bind(id).first<Approval>();
 const refundByKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM refunds WHERE idempotency_key_hash=?1').bind(key).first<RefundRow>();
 function sameApproval(a:Approval,v:ApprovalFacts,actor:string){
   if(a.created_by!==actor||a.requester_actor!==v.requester_actor||a.payment_id!==v.payment_id||a.amount!==v.amount||a.currency!==v.currency||a.reason_code!==v.reason_code||a.allocations_json!==v.allocations_json||a.credit_lot_id!==v.credit_lot_id)return conflict('refund approval conflicts with existing records','record_changed');
-  return {approval_id:a.id};
+  return {approval_id:a.id,code:a.display_code};
 }
 function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
   ctx.tx.assert(GATE,[REFUND_ENABLE_KEY]);ctx.tx.assert(EXACT_ACTOR,[ctx.tx.actor,role]);ctx.tx.assert(ACTOR,[otherActor]);
@@ -139,23 +145,23 @@ async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
 /** Approver authorizes exact refund facts for a distinct, mandatory requester. Approval never reserves a balance.
  * Only that requester can execute using the same UUID; consumed approvals stay immutable.
  */
-export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{approval_id:string}>{
+export async function createRefundApproval(ctx:Ctx,input:unknown):Promise<{approval_id:string;code:string|null}>{
   const role=await authorizeRefund(ctx),v=await normalizeApproval(input);await requireOther(ctx,v.requester_actor);
   const p=await livePayment(ctx,v.payment_id,v.currency),existing=await approvalByKey(ctx.db,v.idempotency_key_hash);
   // ثغرة المراجعة (7 ديسمبر 2026): اللي سجّل الدفعة ميعتمدش ردّها — فاصل مهام على الدفعة نفسها، مش على الطلب بس.
   if(p.created_by===ctx.tx.actor)throw new ApiError('forbidden','refund approver cannot be the payment recorder','maker_checker');
   if(existing)return sameApproval(existing,v,ctx.tx.actor);
   await refundBlocker(ctx,v);await checkCreditRefund(ctx,v,p);await checkAllocationCover(ctx,v);guard(ctx,role,p,v.requester_actor);
-  const approvalId=ulid(),at=ctx.now.toISOString();
-  ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',
-    [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor}});
+  const approvalId=ulid(),at=ctx.now.toISOString(),code=await freshDisplayCode(ctx.db);
+  ctx.tx.run('INSERT INTO refund_approvals(id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,requester_actor,credit_lot_id,display_code) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',
+    [approvalId,v.payment_id,v.amount,v.currency,v.reason_code,v.allocations_json,v.idempotency_key_hash,at,ctx.tx.actor,v.requester_actor,v.credit_lot_id,code],{entity:'refund_approvals',entityId:approvalId,action:'create',after:{...auditFacts(v),requester_actor:v.requester_actor,display_code:code}});
   try{await ctx.tx.commit();}catch(e){
     if(!knownConflict(e))throw e;
     const winner=await approvalByKey(ctx.db,v.idempotency_key_hash);
     if(winner){await authorizeRefund(ctx);await requireOther(ctx,v.requester_actor);await livePayment(ctx,v.payment_id,v.currency);return sameApproval(winner,v,ctx.tx.actor);}
     return conflict('refund approval conflicts with existing records','record_changed');
   }
-  return {approval_id:approvalId};
+  return {approval_id:approvalId,code};
 }
 function replay(r:RefundRow,a:Approval,actor:string){
   if(r.approval_id!==a.id||r.created_by!==actor||r.payment_id!==a.payment_id||r.amount!==a.amount||r.currency!==a.currency||r.reason_code!==a.reason_code||r.allocations_json!==a.allocations_json||r.credit_lot_id!==a.credit_lot_id)return conflict('refund replay conflicts with existing records','record_changed');
@@ -179,11 +185,16 @@ export async function cancelRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
 }
 /** Records an externally completed fictional refund; never transfers funds or changes original financial rows. */
 export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:string;journal_id?:string}>{
-  const role=await authorizeRefund(ctx),v=obj(input,['approval_id','idempotency_key']),approvalId=id(v.approval_id),key=await keyHash(v.idempotency_key);
+  const role=await authorizeRefund(ctx),v=obj(input,['approval_id','idempotency_key']),approvalId=id(v.approval_id);
   const a=await approvalById(ctx.db,approvalId);
   if(!a)return conflict('refund approval unavailable','refund_approval_unavailable');
+  // ٩ ديسمبر ٢٠٢٦: الكود القصير اللي بيتعرض في قايمة الموافقات المستنية بيقفل على نفس الموافقة.
+  // اللي بيتخزن ويتقفل عليه لسه البصمة: الكود بيتحوّل لبصمة الموافقة نفسها قبل أي كتابة، فصف المرتجع
+  // بيشيل نفس `idempotency_key_hash` اللي الحمايات بتقارنه (0038/0132) وإعادة المحاولة بتلاقي نفس الصف.
+  const typed=typeof v.idempotency_key==='string'?v.idempotency_key.trim():'';
+  const key=isShortCode(typed)?(a.display_code===typed.toUpperCase()?a.idempotency_key_hash:''):await keyHash(v.idempotency_key);
   // نفس الرسالة المفصّلة بالاسم: الموظف محتاج يعرف مين اعتمد قبل ما يدوّر بنفسه (QA 5 ديسمبر)
-  if(a.idempotency_key_hash!==key){const who=await actorName(ctx.db,a.requester_actor);
+  if(!key||a.idempotency_key_hash!==key){const who=await actorName(ctx.db,a.requester_actor);
     return conflict(`الموافقة دي مسجلة باسم «${who}»، والمفتاح اللي بتبعته مش هو مفتاحها. نفّذ المرتجع من نفس شاشة الموافقة اللي ظهرت لـ${who}، أو اطلب منه يعتمد موافقة جديدة بنفس البيانات.`,'refund_approval_unavailable');}
   // QA 5 Dec: الموظف لازم يشوف اسم اللي المفروض ينفّذ — ده اللي بيوقفه فعليًا.
   if(a.requester_actor!==ctx.tx.actor){const who=await actorName(ctx.db,a.requester_actor);

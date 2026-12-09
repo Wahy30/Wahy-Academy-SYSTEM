@@ -6,6 +6,7 @@ import { ApiError } from '../../contracts/api';
 import type { Tx, HandlerCtx, JobBatchResult, JobRecord } from '../../contracts/module';
 import { ROLES, type Role } from '../../contracts/types';
 import { decryptSecret, hashPassword, randomFromAlphabet, sha256Hex, verifyPassword } from '../../shared/crypto';
+import { SHORT_CODE_ALPHABET } from '../../shared/short-code';
 import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -178,12 +179,11 @@ export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id
    - مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم كود الـ TOTP كمان. كلمة السر القديمة بتموت فورًا مع قفل كل الجلسات. */
 /** إلغاء الأكواد المعلقة + سحبها من طابور الإرسال في نفس البيان. الكود الملغي ماينفعش يتبعت ولا يتسترد. */
 const CANCEL_CODES = "UPDATE password_reset_codes SET revoked_at = ?2, email_status = CASE WHEN email_status = 'queued' THEN 'cancelled' ELSE email_status END WHERE user_id = ?1 AND used_at IS NULL AND revoked_at IS NULL";
-const RESET_CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'; // من غير محارف متشابهة (0/O و 1/I/L)
 export const RESET_CODE_TTL_MIN = 30;
 const resetCodeHash = (code: string) => sha256Hex(`password-reset:${code.trim().toUpperCase()}`);
 
 function generateResetCode(): string {
-  return randomFromAlphabet(RESET_CODE_ALPHABET, 10);
+  return randomFromAlphabet(SHORT_CODE_ALPHABET, 10);
 }
 
 export interface IssuedResetCode { code: string; expires_at: string }

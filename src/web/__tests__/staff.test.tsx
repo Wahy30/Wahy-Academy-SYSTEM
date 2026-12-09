@@ -53,7 +53,7 @@ describe('شاشة العاملين', () => {
     await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     await act(async () => button('إضافة عامل')!.click());
-    const save = button('إضافة العامل')!;
+    const save = button('حفظ')!;
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(calls.filter((c) => c.method === 'POST')).toHaveLength(0);
@@ -88,7 +88,7 @@ describe('شاشة العاملين', () => {
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ التعيين بقى PICKER — بنفتحه ونختار اليوم.
     const hireTrigger=[...form.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>b.closest('label,div,section')?.textContent?.includes('تاريخ التعيين'))??form.querySelector<HTMLButtonElement>('button[data-date-field]')!;
     await pickDay(host, hireTrigger, '2026-02-01');
-    await act(async () => button('إضافة العامل')!.click());
+    await act(async () => button('حفظ')!.click());
     const post = calls.find((c) => c.method === 'POST')!;
     expect(post.url).toBe('/api/billing/staff-members');
     // QA 5 ديسمبر (P1): السيرفر بيطلب user_id/teacher_id صريحين — من غيرهم الطلب بيرجع 400 «خانة مطلوبة»

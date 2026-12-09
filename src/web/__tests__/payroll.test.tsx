@@ -120,7 +120,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     rows=[draft];block=b;await render();await click('فتح التفاصيل');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);expect(host.textContent).toContain(b.kind==='closed_period'?'الفترة المحاسبية مقفولة':'20 يناير 2026');expect(writes()).toHaveLength(0);
   });
   it('renders exact neutral Arabic for unknown 409 without leaking raw server detail',async()=>{
-    const raw='FICTIONAL_PRIVATE_UNKNOWN_409';await render();await click('+ إضافة استحقاق');await fill();await click('مراجعة المسودة');writeOverride=async()=>response({error:{code:'conflict',message:raw}},409);await click('حفظ المسودة');expect(host.textContent).toContain('معرفتش أكمّل العملية بسبب تعارض في السجل. حمّل البيانات تاني وحاول.');expect(host.textContent).not.toContain(raw);expect(button('مراجعة الاعتماد')).toBeUndefined();expect(writes()).toHaveLength(1);
+    const raw='FICTIONAL_PRIVATE_UNKNOWN_409';await render();await click('+ إضافة استحقاق');await fill();await click('مراجعة المسودة');writeOverride=async()=>response({error:{code:'conflict',message:raw}},409);await click('حفظ المسودة');expect(host.textContent).toContain('تعذر إكمال العملية بسبب تعارض في السجل. حمّل البيانات تاني وحاول.');expect(host.textContent).not.toContain(raw);expect(button('مراجعة الاعتماد')).toBeUndefined();expect(writes()).toHaveLength(1);
   });
   it('reloads actual block after a concurrent conflict without displaying raw error text',async()=>{
     rows=[draft];await render();await click('فتح التفاصيل');await click('مراجعة الاعتماد');writeOverride=async()=>{block={kind:'overlap',period_start:'2026-01-15',period_end:'2026-02-02'};return response({error:{code:'conflict',message:'private raw text'}},409);};await click('اعتماد الاستحقاق');expect(host.textContent).toContain('15 يناير 2026');expect(host.textContent).not.toContain('private raw text');expect(button('مراجعة الاعتماد')?.disabled).toBe(true);
@@ -226,13 +226,13 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   });
   it('admin records a manual salary payment against a confirmed payroll in minor units; read mode cannot',async()=>{
     current=confirmed;rows=[confirmed];writeOverride=(p)=>p.endsWith('/payments')?Promise.resolve(response({payroll_payment_id:journal})):undefined;
-    await render();await click('فتح التفاصيل');expect(button('تسجيل الصرف')?.disabled).toBe(true);
+    await render();await click('فتح التفاصيل');expect(button('حفظ')?.disabled).toBe(true);
     await change('المبلغ ('+confirmed.currency+')','100٫5');await change('تاريخ الصرف',cairoToday(new Date()));
-    expect(button('تسجيل الصرف')?.disabled).toBe(false);await click('تسجيل الصرف');
+    expect(button('حفظ')?.disabled).toBe(false);await click('حفظ');
     const w=writes().find(c=>String(c[0]).endsWith('/payments'))!;expect(new URL(String(w[0]),'https://x.test').pathname).toBe('/api/billing/payroll/'+id+'/payments');
     expect(body(w)).toEqual({payroll_id:id,currency:'EGP',amount:10050,payment_date:cairoToday(new Date()),idempotency_key:key});
-    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('تسجيل الصرف')?.disabled).toBe(true);
-    await act(async()=>root.unmount());root=createRoot(host);await render(me('admin'),'read');await click('فتح التفاصيل');expect(button('تسجيل الصرف')).toBeUndefined();
+    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('حفظ')?.disabled).toBe(true);
+    await act(async()=>root.unmount());root=createRoot(host);await render(me('admin'),'read');await click('فتح التفاصيل');expect(button('حفظ')).toBeUndefined();
   });
 
   // 8 ديسمبر 2026: محرر الاستحقاق خطوة جوه الشاشة، فبيدخل الهيستوري؛ والرجوع بيقفله مش بيطلّع الموظف بره.

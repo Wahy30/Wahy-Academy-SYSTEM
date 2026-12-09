@@ -14,7 +14,7 @@ import { invalid } from './validation';
 // QA المحاسب (7 ديسمبر 2026): عكس الدفعة كان بيتكتب في audit_log ومش ظاهر في السجل خالص — الكيان بقى مسموح.
 // قرار أحمد 7 ديسمبر 2026 (8:41 م): قبول بند المطابقة كان بيتكتب في audit_log ومش ظاهر في السجل خالص —
 // الكيانين بقوا مسموحين (عيب أ عند جيميناي: ٥٠٠ حدث في السجل ومفيش ولا حدث قبول).
-const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes','invoice_drafts','invoice_draft_history','payments','payment_allocations','payment_reversals','credit_applications','credit_notes','credit_note_history','entity_messages','ledger_reconciliation_acceptances','ledger_reconciliation_acceptance_codes'] as const;
+const ENTITIES=['financial_source_types','period_lock_actions','ledger_accounts','invoices','invoice_notes','invoice_drafts','invoice_draft_history','payments','payment_allocations','payment_reversals','credit_applications','credit_notes','credit_note_history','entity_messages','ledger_reconciliation_acceptances','ledger_reconciliation_acceptance_codes','payment_requests'] as const;
 const ENTITY_SET=new Set<string>(ENTITIES);
 interface Row{id:string;at:string;actor:string;actor_name:string|null;entity:string;action:string;source_code:string|null;account_code:string|null;invoice_ref:string|null;before_json:string|null;after_json:string|null;reason:string|null}
 const parse=(t:string|null)=>{if(t===null)return null;try{const v=JSON.parse(t);return v&&typeof v==='object'&&!Array.isArray(v)?v as Record<string,unknown>:null;}catch{return null;}};
@@ -86,6 +86,7 @@ async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,
    AND NOT (a.entity='credit_notes' AND a.action='update')
    AND NOT (a.entity='credit_note_history' AND a.action='draft')
    AND NOT (a.entity='entity_messages' AND a.action='create')
+   AND NOT (a.entity='payment_requests' AND a.action='create')
    -- صفوف الإنشاء على كيان القبول مطويّة زي أي صف create تاني (سطر 12): الحدث على المستند بيقول كل حاجة،
    -- والقبول بيكتب صفين إنشاء (المرساة + الكود) فالسجل كان هيبقى ٣ سطور لكل قبول واحد.
    AND NOT (a.entity IN ('ledger_reconciliation_acceptances','ledger_reconciliation_acceptance_codes') AND a.action='create')
@@ -94,5 +95,5 @@ async function auditPage(ctx:Ctx,limit:unknown,after:unknown,filter:Filter|null,
 }
 // الحقول شديدة الحساسية: بتتشال بالكامل من الرد لغير المخوّل (مفيش قيمة حديثة ولا قديمة)، والقيم المسموحة بس هي اللي بتخرج.
 // QA 5 ديسمبر: السبب المكتوب بيد الموظف وقت الإرجاع لمسودة (reason_text) لازم يوصل للسجل — من غيره السطر كان بيقول «سبب تاني» بدل السبب الحقيقي.
-const SAFE_KEYS=new Set(['status','reference','total','amount','currency','reason_code','reason_text','returned_as_credit','debt_reduction','credit_amount']);
+const SAFE_KEYS=new Set(['status','reference','total','amount','currency','reason_code','reason_text','returned_as_credit','debt_reduction','credit_amount','self_approval']);
 function safeValues(v:Record<string,unknown>|null){if(v===null)return null;const out:Record<string,unknown>={};for(const [k,x] of Object.entries(v))if(SAFE_KEYS.has(k))out[k]=x;return out;}

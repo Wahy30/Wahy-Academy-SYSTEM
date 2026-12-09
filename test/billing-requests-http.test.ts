@@ -105,14 +105,37 @@ describe('E2 permissions, same-origin and decision route binding',()=>{
     }
     expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(0);
   });
-  it('creator cannot decide own request; other human administrator can',async()=>{
+  // قرار أحمد ٩ ديسمبر ٢٠٢٦: المالك يوافق على طلبه (موافقة ذاتية معلّمة)، وأي دور تاني لا — لازم أدمن تاني.
+  it('admin cannot decide own request; owner and another administrator can',async()=>{
     const {f,i,body}=await fixture(),a=await create(body,{role:'admin'}),b=await create(input(f,i,2),{role:'owner'});
-    for(const action of ['confirm','reject'] as const){
-      await fail(()=>decide(a.request_id,action,{role:'admin'}),403,'forbidden','cannot decide own payment request');
-      await fail(()=>decide(b.request_id,action,{role:'owner'}),403,'forbidden','cannot decide own payment request');
-    }
+    for(const action of ['confirm','reject'] as const)await fail(()=>decide(a.request_id,action,{role:'admin'}),403,'forbidden','cannot decide own payment request');
     expect((await decide(a.request_id,'confirm',{role:'owner'},{duplicate_ack:true})).status).toBe(200);
     expect((await decide(b.request_id,'reject',{role:'admin'})).status).toBe(200);
+    const audit=(await env.DB.prepare("SELECT entity_id,after_json FROM audit_log WHERE entity='payment_requests' AND action IN ('confirm','reject') AND entity_id IN (?1,?2)").bind(a.request_id,b.request_id).all<{entity_id:string;after_json:string}>()).results;
+    expect(audit).toHaveLength(2);for(const r of audit)expect(JSON.parse(r.after_json).self_approval).toBeUndefined();
+  });
+  it('owner approves own request: 200, payment recorded, marked as self-approval by name and time in the audit log and the audit screen',async()=>{
+    const {body}=await fixture(),r=await create(body,{role:'owner'});
+    const ok=await decide(r.request_id,'confirm',{role:'owner'},{duplicate_ack:true});expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({request_id:r.request_id,status:'confirmed',confirmed_payment_id:expect.any(String)});
+    const row=await env.DB.prepare('SELECT created_by,decided_by,decided_at FROM payment_requests WHERE id=?1').bind(r.request_id).first<{created_by:string;decided_by:string;decided_at:string}>();
+    expect(row!.decided_by).toBe(row!.created_by);expect(row!.decided_at).toBeTruthy();
+    const a=await env.DB.prepare("SELECT actor,at,after_json FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='confirm'").bind(r.request_id).first<{actor:string;at:string;after_json:string}>();
+    expect(a!.actor).toBe(row!.decided_by);expect(JSON.parse(a!.after_json)).toMatchObject({self_approval:true,decided_by:row!.decided_by,amount:100});
+    const screen=await call(frt,'GET','/api/billing/ledger/audit?limit=100',{role:'owner'});expect(screen.status).toBe(200);
+    const ev=(await screen.json<{events:{entity:string;action:string;after:Record<string,unknown>|null}[]}>()).events.find(e=>e.entity==='payment_requests'&&e.action==='confirm');
+    expect(ev?.after?.self_approval).toBe(true);
+    expect(await count('SELECT COUNT(*) AS n FROM payments')).toBe(1);
+  });
+  it('owner can also reject own request (marked); accountant never decides, on own or anyone\'s request',async()=>{
+    const {f,i,body}=await fixture(),own=await create(body,{role:'owner'}),other=await create(input(f,i,2),{role:'admin'});
+    expect((await decide(own.request_id,'reject',{role:'owner'})).status).toBe(200);
+    expect(JSON.parse((await env.DB.prepare("SELECT after_json FROM audit_log WHERE entity='payment_requests' AND entity_id=?1 AND action='reject'").bind(own.request_id).first<{after_json:string}>())!.after_json).self_approval).toBe(true);
+    for(const action of ['confirm','reject'] as const)await fail(()=>decide(other.request_id,action,{role:'accountant'}),403,'forbidden',adminError);
+  });
+  it('database guard: only an owner may decide a request they created, even with a direct write',async()=>{
+    const {body}=await fixture(),r=await create(body,{role:'admin'});
+    await expect(env.DB.prepare("UPDATE payment_requests SET status='rejected',reason_code='no_proof',decided_by=created_by,decided_at=?2,updated_at=?2 WHERE id=?1").bind(r.request_id,new Date().toISOString()).run()).rejects.toThrow(/billing_request_self_decision_not_owner/);
   });
   it('all three writes enforce origin; same-origin fetch header and token exception match runtime',async()=>{
     const {f,i,body}=await fixture(),r=await create(body);
@@ -238,7 +261,7 @@ describe('E2 financial list, explicit field projection and cursor',()=>{
     expect(all.rows.find(x=>x.id===c.request_id)).toMatchObject({family_id:g,status:'rejected',currency:'EGP',reason_code:'no_proof',allocations:[{invoice_id:j,amount:100}]});
     // قرار المنسق ٧ ديسمبر ٢٠٢٦: الصف بقى شايل اسم الأسرة وحالتها (كانت الشاشة بتكتب «مش متاح» في كل صف)،
     // من نفس مصدر قايمة الفواتير والمدفوعات — وبرّه نطاق المندوب بترجع null/'restricted'.
-    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_at','reason_code','confirmed_payment_id','confirmed_payment_reference','family_name','family_name_state','allocations'].sort();
+    const allowed=['id','family_id','amount','currency','paid_at','status','created_at','created_by','decided_by','decided_by_name','decided_at','reason_code','confirmed_payment_id','confirmed_payment_reference','family_name','family_name_state','allocations'].sort();
     for(const row of all.rows){const keys=Object.keys(row).sort();expect(keys.filter(k=>k!=='confirmed_payment_reference')).toEqual(allowed.filter(k=>k!=='confirmed_payment_reference'));if('confirmed_payment_reference' in row)expect(row.id).toBe(b.request_id);for(const a of row.allocations)expect(Object.keys(a).sort()).toEqual(['amount','invoice_id','invoice_reference']);}
     expect(JSON.stringify(all)).not.toContain(key(9));expect(JSON.stringify(all)).not.toMatch(/txn_ref|request_hash|idempotency_key_hash/);
     expect((await page('?family_id='+f)).rows.map(x=>x.id)).toEqual([a.request_id,b.request_id].sort());

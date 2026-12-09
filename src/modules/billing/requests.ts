@@ -122,8 +122,12 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
   if(!r)throw new ApiError('not_found', REASON_TEXT.payment_not_found, 'payment_not_found');
   if(r.status!=='pending')return conflict('payment request already decided','invalid_state');
-  if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request','maker_checker');
-  ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
+  // قرار أحمد ٩ ديسمبر ٢٠٢٦ (٥:٤٠ م): المالك بس يوافق على طلب هو عمله — «موافقة ذاتية» بتتسجل باسمه ووقته في سجل المراجعة.
+  // أي دور تاني (أدمن أو غيره) مايقدرش يقرر على طلبه، ولازم أدمن تاني. السبب: مفيش حد فوق المالك، فمنعه كان هيوقف الشغل.
+  const selfDecision=r.created_by===decidedBy;
+  if(selfDecision&&ctx.auth.principal.kind==='user'&&ctx.auth.principal.role!=='owner')throw new ApiError('forbidden','cannot decide own payment request','maker_checker');
+  if(selfDecision)ctx.tx.assert("SELECT 1 FROM payment_requests r JOIN users u ON 'user:'||u.id=?3 AND u.role='owner' WHERE r.id=?1 AND r.status='pending' AND r.family_id=?2 AND r.created_by=?3",[id,r.family_id,decidedBy]);
+  else ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
   let ledgerWarning:string|undefined;
   let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){
@@ -140,7 +144,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
     await guardRejectionReason(ctx,reason,note);
   }
   ctx.tx.run("UPDATE payment_requests SET status=?2,decided_by=?3,decided_at=?4,reason_code=?5,confirmed_payment_id=?6,reason_note=?7,updated_at=?4 WHERE id=?1 AND status='pending'",
-    [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,reason_code:reason,confirmed_payment_id:paymentId,...(decision==='reject'?{has_reason_note:note!==null}:{})}});
+    [id,status,decidedBy,at,reason,paymentId,note],{entity:'payment_requests',entityId:id,action:decision,before:{status:'pending'},after:{status,decided_by:decidedBy,amount:r.amount,currency:r.currency,reason_code:reason,confirmed_payment_id:paymentId,...(selfDecision?{self_approval:true}:{}),...(decision==='reject'?{has_reason_note:note!==null}:{})}});
   try{await ctx.tx.commit();}catch(e){if(/billing_request_rejection_conflict/i.test(String(e)))return conflict(REJECTION_CONFLICT,'field_required');if(note!==null&&/family_anonymized/i.test(String(e)))return conflict('payment request conflicts with existing records','record_changed');if(!isConflict(e))throw e;return conflict('payment request conflicts with existing records','record_changed');}
   return {...await view(ctx.db,{...r,status,confirmed_payment_id:paymentId}),...(ledgerWarning?{ledger_warning:ledgerWarning}:{})};
 }
@@ -168,7 +172,7 @@ async function readRequestPage(ctx:Ctx,q:Record<string,string[]|undefined>,creat
   if((family!==null&&!isId(family))||(q.cursor!==undefined&&!isId(cursor)))return invalid('invalid family or cursor','field_invalid_format');
   if(status!==null&&!['pending','confirmed','rejected'].includes(status))return invalid('invalid payment request status','field_invalid_format','status');
   if(!/^[1-9][0-9]*$/.test(raw)||!Number.isSafeInteger(limit)||limit>MAX_PAGE_SIZE)return invalid('invalid page size','field_invalid_format','limit');
-  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?'decided_by,':'')+'decided_at,reason_code,confirmed_payment_id,(SELECT p2.reference FROM payments p2 WHERE p2.id=payment_requests.confirmed_payment_id) AS confirmed_payment_reference,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
+  const columns='id,family_id,amount,currency,paid_at,status,created_at,created_by,'+(creator===null?"decided_by,(SELECT u.name FROM users u WHERE 'user:'||u.id=payment_requests.decided_by) AS decided_by_name,":'')+'decided_at,reason_code,confirmed_payment_id,(SELECT p2.reference FROM payments p2 WHERE p2.id=payment_requests.confirmed_payment_id) AS confirmed_payment_reference,superseded_payment_id,CASE WHEN superseded_payment_id IS NOT NULL AND reason_note=\'superseded by payment \'||superseded_payment_id THEN reason_note END AS system_note';
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Preserve creator status history, but apply live family scope to details and family filters.
   const p=ctx.auth.principal, assignee=creator!==null&&p.kind==='user'&&p.role==='sales'?p.userId:null;

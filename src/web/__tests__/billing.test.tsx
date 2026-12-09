@@ -6,7 +6,7 @@ import { PaymentForm } from '../../modules/billing/ui/PaymentForm';
 import { canOpenPage } from '../access';
 import { PanelHost } from '../shell/ControlPanel';
 import type { Me } from '../api';
-import { billingGaps, decide, invoices, record, requests, type Draft, type Invoice, type PaymentRequest } from '../../modules/billing/ui/client';
+import { billingGaps, canDecideRow, decide, invoices, record, requests, type Draft, type Invoice, type PaymentRequest } from '../../modules/billing/ui/client';
 // قرار 7 ديسمبر 2026: splitMatches اتشال — قاعدة المجموع بقت في splitProblemText بس (نص سبب + تحقق في مكان واحد).
 import { MONEY_MAX_TEXT, moneyInputError, moneyText, parseMinor, splitProblemText } from '../../modules/billing/ui/money';
 import { visible } from './bidi-text';
@@ -263,7 +263,7 @@ describe('billing screen pilot',()=>{
     await act(async()=>{});
     expect(host.textContent).not.toContain('تسجيل الدفعات متاح للمالك والإدارة');
   });
-  it('forbids self-decision and sales decision before fetching',async()=>{const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',created_at:'2026-11-12T11:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(owner,row,'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();});
+  it('forbids self-decision for non-owners and sales decision before fetching; the owner may decide their own request',async()=>{const adminMe:Me={...owner,user:{...owner.user,id:'fictional-admin',role:'admin'}};const row:PaymentRequest={id,family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',created_at:'2026-11-12T11:00:00.000Z',status:'pending',created_by:'user:'+owner.user.id,reason_code:null,confirmed_payment_id:null,allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn();vi.stubGlobal('fetch',fetch);await expect(decide(adminMe,{...row,created_by:'user:'+adminMe.user.id},'confirm',{},new AbortController().signal)).rejects.toMatchObject({status:403});await expect(decide(sales,row,'reject',{reason_code:'other'},new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();expect(canDecideRow(owner,row)).toBe(true);expect(canDecideRow(adminMe,{created_by:'user:'+adminMe.user.id})).toBe(false);expect(canDecideRow(adminMe,row)).toBe(true);});
   // عيب QA 7 ديسمبر: المبلغ فاضي وزر «مراجعة الدفعة» شغّال — الحراس لازم تقفل الزر.
   it('زر المراجعة مقفول لما المبلغ فاضي، وسببه مكتوب تحته', async () => {
     await act(async () => root.render(<PaymentForm me={owner} mode="record" />));

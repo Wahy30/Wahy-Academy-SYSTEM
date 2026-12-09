@@ -1,7 +1,7 @@
 import { Panel, useConfirm, NameText, StatusBadge, ActionButton, LinkButton, DetailList, DetailItem } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
-import { FormViewLayout, FormSheet } from '../../../web/form';
+import { FormViewLayout, FormSheet, type RecordSaveResult } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { labelFor } from '../../../web/labels';
 import { writeAvailability, writeTeachers, type TeacherLabels, type Profile, type Staff, type Slot } from './client';
@@ -12,7 +12,7 @@ import { SuspendTeacherDialog } from './SuspendTeacherDialog';
 import { TeacherLinkForm } from './TeacherLinkForm';
 import { SuspensionHistory } from './SuspensionHistory';
 import type { TeacherDraft, SlotDraft } from './validation';
-export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void|Promise<void>;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
+export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>RecordSaveResult|Promise<RecordSaveResult>;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
   // 8 ديسمبر 2026: تعديل الملف وحوار تعليق الطوارئ بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على الملف،
   // ولو فيه تعديل مش محفوظ في الفورم بيسأل قبل ما يضيّعه.
   const [formDirty,setFormDirty]=useState(false);

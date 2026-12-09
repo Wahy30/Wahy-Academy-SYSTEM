@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { ActionButton, ErrorState, LabelSelect, SearchSelect, LoadingState, LinkButton, Panel, useConfirm, SectionTitle } from '../../../web/ui';
-import { CheckField, FormErrorSummary, TextField, useRecordForm } from '../../../web/form';
+import { CheckField, FormErrorSummary, TextField, useRecordForm, type RecordSaveResult } from '../../../web/form';
 import { FormSection } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherFields, type TeacherDraft } from './validation';
-export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange,controlPanel=false}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void|Promise<void>;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void;controlPanel?:boolean}){
+export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange,controlPanel=false}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>RecordSaveResult|Promise<RecordSaveResult>;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void;controlPanel?:boolean}){
   const [rejected,setRejected]=useState(false);
   const {ask,node:confirmNode}=useConfirm();
   const canLink=canLoadTeacherUsers(me),{resource,reload}=useResource(canLink?'teacher-users':null,s=>teacherUsers(me,s)),staff=resource.status==='ready'?resource.data:[];
-  const controller=useRecordForm({initial:teacherDraft(original),fields:teacherFields,onSave:save,onDiscard:()=>{setRejected(false);onCancel();},busy,isNew:!original,controlPanel,onDirtyChange});
+  const controller=useRecordForm({initial:teacherDraft(original),fields:teacherFields,onSave:save,onDiscard:()=>{setRejected(false);onCancel();},busy,isNew:!original,controlPanel,onDirtyChange,leavePolicy:controlPanel&&!original?'prompt':'none'});
   const {draft,setDraft,form}=controller;
   const update=<K extends keyof TeacherDraft,>(k:K,v:TeacherDraft[K])=>setDraft(d=>({...d,[k]:v}));
   const toggle=(k:'subjects'|'languages',v:string)=>update(k,draft[k].includes(v)?draft[k].filter(x=>x!==v):[...draft[k],v]);
@@ -23,10 +23,10 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     setRejected(false);
     if(original&&original.user_id!==null&&values.user_id!==original.user_id&&!(await ask({title:values.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;
     if(original&&values.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;
-    await onSave(values,staff);
+    return await onSave(values,staff);
   }
   return <Panel as="form" variant="card" className="coordination-form" id={controller.formId} onSubmit={controller.submit} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'مدرس جديد'}</SectionTitle>{confirmNode}
-    <FormErrorSummary {...form.summary}/>{rejected&&form.general&&<ErrorState code="form_invalid"/>}
+    <FormErrorSummary {...form.summary}/>{rejected&&form.general&&<ErrorState code="form_invalid"/>}{controller.saveFailed&&<ErrorState code="internal"/>}
     <FormSection disabled={controller.busy}><TextField label="اسم المدرس" maxLength={120} value={draft.name} onChange={v=>update('name',v)} {...form.field('name')}/>
     <LabelSelect label="النوع" value={draft.gender} options={labels.teacher_genders} onChange={v=>update('gender',v)} id={gender.id} required={gender.required} invalid={gender.invalid} message={gender.error}/>
     <FormSection legend="المواد">{labels.teacher_subjects.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>)}</FormSection>

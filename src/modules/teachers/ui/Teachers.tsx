@@ -44,8 +44,9 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     if(mutation.uncertain||mutation.pending)return null;
     const result=await mutation.run(operation);
     if(result.status==='success'){
-      setNotice('اتحفظ.');setRevision(r=>r+1);
-      if(view.kind==='create'){leave(()=>onOpen(result.data.teacher.id));}
+      setNotice('اتحفظ.');
+      if(!retainCreateDraft)setRevision(r=>r+1);
+      if(view.kind==='create'){if(!retainCreateDraft)leave(()=>onOpen(result.data.teacher.id));}
       else detail.reload();
       list.reload();
     }else if(result.status==='error'&&result.code==='conflict'){
@@ -58,17 +59,21 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   async function save(draft:TeacherDraft,staff:readonly Staff[]){
     if(!writer)return;
     if(view.kind==='create'){
-      const result=await submit(s=>saveTeacher(me,draft,staff,s),true);
+      let result=await submit(s=>saveTeacher(me,draft,staff,s),true);
       if(result?.status==='error'&&result.reason==='possible_duplicate'){
         setDuplicateName(true);
         if(await ask({title:'فيه سجل بنفس الاسم',body:'فيه مدرّس مسجّل بنفس الاسم. لو ده مدرّس تاني فعلًا، أكّد الإضافة.',confirmLabel:'أضفه'})){
           setDuplicateName(false);
-          await submit(s=>saveTeacher(me,draft,staff,s,undefined,true),true);
+          result=await submit(s=>saveTeacher(me,draft,staff,s,undefined,true),true);
         }
       }
-      return;
+      if(result?.status==='success'){
+        const id=result.data.teacher.id;
+        return {saved:true as const,afterSave:()=>onOpen(id)};
+      }
+      return {saved:false as const};
     }
-    if(current)await submit(s=>saveTeacher(me,draft,staff,s,current.teacher));
+    if(current){const result=await submit(s=>saveTeacher(me,draft,staff,s,current.teacher));return {saved:result?.status==='success'} as {saved:true}|{saved:false};}
   }
   function saveSlot(draft:SlotDraft,slot?:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>saveAvailability(me,current,draft,s,slot));}
   function deleteSlot(slot:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>deleteAvailability(me,current,slot,s));}

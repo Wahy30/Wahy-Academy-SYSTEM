@@ -31,6 +31,8 @@ export type ValidatedForm<V extends FieldValues> = {
   result: ValidationResult;
   /** الهاندلر اللي `<form onSubmit>` بياخده: بيمنع الإرسال، بيتحقق، وبيبعت للشاشة لو سليم. */
   onSubmit: (event?: { preventDefault?: () => void }) => void;
+  /** Same validation/focus path for an awaitable controller save. */
+  validateSubmit: () => boolean;
   summary: ValidatedFormSummary;
   /** الرسالة العامة مسموحة؟ بتتحط على التنبيه العام في الشاشة (`rejected` وأخواته) — قاعدة D9. */
   general: boolean;
@@ -66,16 +68,20 @@ export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpe
   const result = useMemo(() => attempts === 0
     ? (liveSpecs.length === 0 ? emptyValidation : validateFields(liveSpecs, values, problems))
     : validateFields(specs, values, problems), [attempts, liveSpecs, problems, specs, values]);
-  const onSubmit = useCallback((event?: { preventDefault?: () => void }) => {
-    event?.preventDefault?.();
+  const validateSubmit = useCallback(() => {
     const next = validateFields(specs, values, problems);
     setAttempts(count => count + 1);
-    if (next.valid) { onValid(values); return; }
+    if (next.valid) return true;
     // أول خانة غلط بتاخد الفوكس وتنزل في الشاشة وتتبرز — والملخص فوق بيفضل تنبيه بيتقري،
     // مابيسحبش الفوكس من مكانه.
     const first = next.errors[0];
     if (first) focusField(first.id);
-  }, [problems, specs, values, onValid]);
+    return false;
+  }, [problems, specs, values]);
+  const onSubmit = useCallback((event?: { preventDefault?: () => void }) => {
+    event?.preventDefault?.();
+    if (validateSubmit()) onValid(values);
+  }, [validateSubmit, values, onValid]);
   const field = useCallback((name: FieldName<V>): FieldBinding => {
     const spec = specsByName.get(name);
     const error = result.valid ? undefined : errorFor(result, name)?.message;
@@ -88,5 +94,5 @@ export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpe
   // العدّاد بيتحسب من الخانات نفسها مش من نتيجة التحقق، عشان يشتغل قبل أول ضغط على الزرار كمان.
   const remaining = useMemo(() => specs.filter(spec => spec.required && isBlank(spec.value ? spec.value(values) : values[spec.name])).length, [specs, values]);
   const reset = useCallback(() => setAttempts(0), []);
-  return { result, onSubmit, summary: { result }, general: generalMessageAllowed(result), field, remaining, remainingText: remainingFieldsText(remaining), reset };
+  return { result, onSubmit, validateSubmit, summary: { result }, general: generalMessageAllowed(result), field, remaining, remainingText: remainingFieldsText(remaining), reset };
 }

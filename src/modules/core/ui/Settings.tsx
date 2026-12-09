@@ -80,8 +80,8 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
         {active === 'stages' && <StageLabels canEdit={canEdit} />}
         {active === 'academy' && <AcademySettings canEdit={canManageMeta} />}
         {active === 'operations' && me && <>
-          <Panel variant="config" aria-labelledby="sub-settings-h"><h3 id="sub-settings-h">الاشتراكات</h3><ConfigGroup me={me} group="subscription" /></Panel>
-          <Panel variant="config" aria-labelledby="p2-settings-h"><h3 id="p2-settings-h">المحادثات والمتابعة والمساعد الذكي</h3><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></Panel>
+          <Panel variant="config" aria-labelledby="sub-settings-h" title="الاشتراكات" titleId="sub-settings-h"><ConfigGroup me={me} group="subscription" /></Panel>
+          <Panel variant="config" aria-labelledby="p2-settings-h" title="المحادثات والمتابعة والمساعد الذكي" titleId="p2-settings-h"><ConfigGroup me={me} group="crm_sales" /><ConfigGroup me={me} group="academic" /><ConfigGroup me={me} group="integrations" /></Panel>
         </>}
         {active === 'templates' && <><Templates /><PreapprovedMessages /><EmailTemplates /></>}
         {active === 'integrations' && canManageMeta && <>
@@ -128,8 +128,7 @@ function StageLabels({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <Panel variant="config" aria-labelledby="stage-labels-h">
-      <h3 id="stage-labels-h">أسماء المراحل</h3>
+    <Panel variant="config" aria-labelledby="stage-labels-h" title="أسماء المراحل" titleId="stage-labels-h">
       <p className="hint">تغيير الاسم المعروض مبيغيرش المفتاح ولا أي منطق. التقارير والربط الخارجي بالمفتاح.</p>
       {msg && <p role={msg.ok ? 'status' : 'alert'} className="note">{msg.text}</p>}
       {resource.status === 'loading' && <LoadingState />}

@@ -70,6 +70,19 @@ describe('family statement',()=>{
     // 7 ديسمبر 2026: التسمية بقت من ملف مشترك واحد (reversal-reasons.ts) — كانت «دفعة مكررة» هنا و«دفعة متكررة» في شاشة التصحيحات.
     expect(tables[4]!.textContent).toContain('دفعة متكررة');
   });
+  // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): كل اشتراك سطر مستقل في الكشف — الباقة · الفترة · الرقم.
+  it('shows each subscription as its own line with the SUB number',async()=>{
+    transport.mockImplementation(async()=>response({...body,subscriptions:[{id:'sub-1',reference:'SUB/2026/00001',package_key:'m30_w2',status:'active',start_date:'2026-01-01',end_date:null},{id:'sub-2',reference:'SUB/2026/00002',package_key:'m30_w2',status:'stopped',start_date:'2025-09-01',end_date:'2025-12-31'}]}));
+    await render(<FamilyStatement me={me('owner')} familyId={id}/>);await settle();
+    const lines=[...host.querySelectorAll('.family-statement-subscriptions li')];
+    expect(lines).toHaveLength(2);
+    expect(lines[0]!.textContent).toContain('SUB/2026/00001');
+    expect(lines[0]!.textContent).toContain('نشط');
+    expect(lines[1]!.textContent).toContain('SUB/2026/00002');
+    expect(lines[1]!.textContent).toContain('متوقف');
+    // كل سطر بيخص اشتراك واحد: الرقم مختلف والتاريخ مختلف.
+    expect(lines[0]!.textContent).not.toBe(lines[1]!.textContent);
+  });
   // قرار 5 ديسمبر (مراجعة UX): المنع بيفضل منع، بس بيتقال بنص واضح بدل فراغ المستخدم يحسبه عيب.
   it('shows an explicit "for accounting" block and asks for nothing when the account cannot read billing',async()=>{
     await render(<FamilyStatement me={me('sales')} familyId={id}/>);

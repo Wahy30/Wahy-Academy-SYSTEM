@@ -4,9 +4,9 @@ import { REASON_TEXT } from '../../shared/reason-text';
 // مفاتيح وحدة subscriptions — ثابتة في الكود، والأسماء المعروضة من settings (labels.<catalog>.<key>).
 // ممنوع منطق على الاسم العربي. مفتاح جديد = سطر هنا ويتراجع.
 
-/** مدد الحصة المسموحة (CLAUDE.md §6 packages). */
-export const LESSON_MINUTES = [30, 45, 60] as const;
-export const LESSONS_PER_WEEK = [1, 2, 3, 4, 5] as const;
+// مدد الحصة والباقات: التعريف واحد في src/shared/package-labels.ts (قراءة مشتركة مع billing).
+export { LESSON_MINUTES, LESSONS_PER_WEEK, PACKAGE_LABELS } from '../../shared/package-labels';
+import { LESSON_MINUTES, LESSONS_PER_WEEK } from '../../shared/package-labels';
 
 /**
  * كل الباقات اللي في الـ DB = seed الـ migration 0016 (المدة × عدد الحصص في الأسبوع). المفتاح `m<دقايق>_w<حصص>`.
@@ -17,9 +17,6 @@ export const LESSONS_PER_WEEK = [1, 2, 3, 4, 5] as const;
 export const PACKAGE_KEYS = LESSON_MINUTES.flatMap((m) => LESSONS_PER_WEEK.map((w) => `m${m}_w${w}`));
 export const SOLD_LESSONS_PER_WEEK = [2, 3, 4, 5] as const;
 export const ACTIVE_PACKAGE_KEYS = LESSON_MINUTES.flatMap((m) => SOLD_LESSONS_PER_WEEK.map((w) => `m${m}_w${w}`));
-export const PACKAGE_LABELS: Record<string, string> = Object.fromEntries(
-  LESSON_MINUTES.flatMap((m) => LESSONS_PER_WEEK.map((w) => [`m${m}_w${w}`, `${m} دقيقة × ${w} في الأسبوع`])),
-);
 
 export const SUBSCRIPTION_STATUS_KEYS = ['active', 'paused', 'stopped'] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUS_KEYS)[number];

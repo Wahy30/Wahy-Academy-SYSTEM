@@ -57,7 +57,10 @@ export function duplicateText(s:Subscription,draft:BookingDraft,labels:Subscript
   const repeats=duplicateRepeats(s,draft);
   const what=repeats.length?`المتكرر: ${repeats.join(' و ')}.`:'مفيش تشابه في الباقة ولا المدرس ولا المواعيد، بس الفترتين متداخلتين.';
   // ٠٢٠٧: التحذير بيعرض رقم الاشتراك المقروء (SUB/YYYY/NNNNN) بدل الـULID — الـULID مش رقم بيتقال للأسرة.
-  return `الطفل عنده اشتراك نشط في نفس الفترة: ${pkg} · اشتراك ${ltrIsolate(s.reference??s.id)} · من ${formatDate(s.start_date)} ${s.end_date?'لحد '+formatDate(s.end_date):'(مفتوح)'}. ${what} لو كمّلت، الطفل هياخد حصص من الاتنين والأسرة هتتحاسب مرتين.`;
+  // ٩ ديسمبر ٢٠٢٦ (QA): كان لسه فيه طريق يطلّع الـULID — اشتراك قديم/مستورد بلا رقم. دلوقتي النص بيقول
+  // إنه من غير رقم، ومابيطبعش المعرّف الداخلي أبدًا.
+  const which=s.reference?`اشتراك ${ltrIsolate(s.reference)}`:'اشتراك قديم من غير رقم';
+  return `الطفل عنده اشتراك نشط في نفس الفترة: ${pkg} · ${which} · من ${formatDate(s.start_date)} ${s.end_date?'لحد '+formatDate(s.end_date):'(مفتوح)'}. ${what} لو كمّلت، الطفل هياخد حصص من الاتنين والأسرة هتتحاسب مرتين.`;
 }
 /** نص تعارض المواعيد: بسمّي الطرف (باسم المدرس لو متاح) واليوم والساعة والتاريخ. */
 export function clashText(c:BookingClashRow,teacherName:string|null):string{

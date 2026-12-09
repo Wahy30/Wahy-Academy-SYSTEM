@@ -28,6 +28,9 @@ export const GATES = {
   /** C: invoice void / credit note corrections (spec §11) — same effective access as I. */
   // C: اعتماد الإشعار الدائن بقى إعلانه billing.creditNoteApprove (قرار أحمد ٧ ديسمبر ٢٠٢٦) — البوابة بتقبل الاتنين، والدور لسه مالك/إدارة.
   C: { route: ['billing.recordPayment', 'billing.creditNoteApprove'], grants: ['billing.read', 'billing.recordPayment', 'billing.creditNoteApprove'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** CN: تأكيد الإشعار الدائن — قرار 9 ديسمبر 2026: المحاسب يأكد الإشعار، والمنشئ مايأكدش بنفسه
+   *  (guardDistinctConfirmer في credit-notes.ts). بوابة C مشتركة مع إلغاء الفاتورة الصادرة فمتوسّعتش. */
+  CN: { route: ['billing.creditNoteApprove'], grants: ['billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, anyRole: true },
   E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false },
   /** EW: **إنشاء** مصروف بسياسة `EXPENSE_ACCESS.write` (قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيسجّل المصروف).
    *  باقي العمليات (تعديل/تأكيد/دفع/إلغاء/إبطال) لسه على Gate E + `ledgerAuth` جوه الخدمة. */

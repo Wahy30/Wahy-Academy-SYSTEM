@@ -3,7 +3,7 @@ import { invoiceState,mirrorInvoiceStatus } from './invoice-state';
 import { ulid } from '../../shared/ulid';
 import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
-import { fields,sourceId,ledgerAuth,ledgerReadAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
+import { fields,sourceId,ledgerAuth,ledgerReadAuth,creditNoteApproveAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
 import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
@@ -68,7 +68,7 @@ export async function cancelCreditNote(ctx:Ctx,input:unknown){
 }
 const result=(n:Note)=>({credit_note_id:n.id,debt_reduction:n.debt_reduction,credit_amount:n.credit_amount,journal_id:n.journal_id});
 export async function confirmCreditNote(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
+  const actor=await creditNoteApproveAuth(ctx),id=sourceId(input),n=await byId(ctx.db,id);if(!n)return conflict('credit note unavailable','invalid_state');
   const i=await liveInvoice(ctx,n.invoice_id,n.currency);if(n.status==='confirmed')return result(n);if(n.status!=='draft')return conflict('credit note unavailable','invalid_state');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Credit notes have immutable draft facts; still compare the actual latest draft history author (0037).

@@ -34,7 +34,7 @@ export const applyCreditRoute: RouteHandler = async (c) => { const ctx = await f
 export const confirmCreditNoteRoute: RouteHandler = async (c) => {
   noQuery(c); const id = pathId(c); await empty(c);
   for (let attempt = 0; ; attempt++) {
-    const ctx = await financeCtx(c, 'C');
+    const ctx = await financeCtx(c, 'CN');
     try { return c.json(await confirmCreditNote(ctx, id)); }
     catch (e) { if (!isCreditNoteNumberRace(e)) throw e; if (attempt < 2) { ctx.tx.resetAfterFailedCommit?.(); continue; } throw new ApiError('conflict', 'credit confirmation changed', 'record_changed'); }
   }

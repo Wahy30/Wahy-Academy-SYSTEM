@@ -73,6 +73,12 @@ export async function ledgerAuth(ctx:Ctx,ownerOnly=false,allowStaged=false,anyRo
 // قرار 5 ديسمبر 2026، تصويت 4-0 (شات جي بي تي، جيميناي، كودكس، دوت): قراءة إدارة الدفتر (دليل الحسابات وأسعار الصرف) للمالك والمحاسب؛
 // الكتابة والإعدادات بتفضل على Gate L (المالك بس). anyRole بيتخطى شرط اسم الدور، والبوابة اللي فوق هي اللي بتحدد الأدوار.
 export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAuth(ctx,false,allowStaged,true);}
+/**
+ * تأكيد الإشعار الدائن (قرار 9 ديسمبر 2026): المحاسب يقدر يأكد، والمنشئ مايأكدش بنفسه.
+ * بوابة CN هي مصدر شرط الدور (مالك/أدمن/محاسب)، فبنمرّر anyRole هنا عشان شرط الدور مايتكررش في مكانين،
+ * وقاعدة المنشئ تفضل في guardDistinctConfirmer جوه confirmCreditNote.
+ */
+export async function creditNoteApproveAuth(ctx:Ctx){return ledgerAuth(ctx,false,false,true);}
 /** تريجر الفاعل (0188) بيرمي الكود ده لما الحساب مش من اللي ليهم حق كتابة المصروف — لازم يتحوّل 403 مش تعارض. */
 export const expenseActorForbidden=(e:unknown)=>/billing_expense_actor_forbidden/.test(String(e));
 /**

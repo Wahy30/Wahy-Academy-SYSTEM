@@ -254,7 +254,8 @@ function lostCursor(raw: string | undefined): LostCursor | undefined {
     if (typeof id !== 'string' || id.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) || encodeLostCursor(at, id) !== raw) throw new Error();
     return [at, id];
   } catch {
-    throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'cursor');
+    // ٩ ديسمبر ٢٠٢٦: «صحّح الخانة واحفظ» مالهاش معنى هنا — المؤشر مش خانة في الشاشة.
+    throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.', 'field_invalid_format', 'cursor');
   }
 }
 

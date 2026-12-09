@@ -9,10 +9,17 @@ export async function loadFinanceSettings(me: Me, signal: AbortSignal, group = '
   if (!canEditFinanceSettings(me)) throw new HttpError(403, 'forbidden');
   const r = await api<{ settings?: unknown }>('GET', '/settings/config?group=' + encodeURIComponent(group), undefined, signal);
   if (!r || !Array.isArray(r.settings)) throw bad();
-  return r.settings.map((x: Record<string, unknown>) => {
-    if (typeof x.key !== 'string' || !x.key.startsWith(group + '.') || !int(x.min) || !int(x.max) || !int(x.default) || !int(x.value) || typeof x.customized !== 'boolean') throw bad();
-    return { key: x.key, min: x.min, max: x.max, default: x.default, value: x.value, customized: x.customized };
-  });
+  // ٩ ديسمبر ٢٠٢٦: بند واحد مش رقمي (زي `finance.refunds_enabled` bool) كان بيرمي 500 ويضيّع القسم كله.
+  // الشاشة دي محرر أرقام، فبنود غير int بتتخطى بهدوء — والعقد الرقمي بيتحقق على بنود int بس.
+  const items: ConfigItem[] = [];
+  for (const x of r.settings as Record<string, unknown>[]) {
+    if (typeof x.key !== 'string' || !x.key.startsWith(group + '.') || typeof x.customized !== 'boolean') throw bad();
+    const type = x.type === undefined ? 'int' : x.type; // ردود قديمة مكانت بتبعت نوع
+    if (type !== 'int') continue;
+    if (!int(x.min) || !int(x.max) || !int(x.default) || !int(x.value)) throw bad();
+    items.push({ key: x.key, min: x.min, max: x.max, default: x.default, value: x.value, customized: x.customized });
+  }
+  return items;
 }
 export function saveFinanceSetting(me: Me, item: ConfigItem, value: number, reason: string) {
   if (!canEditFinanceSettings(me)) throw new HttpError(403, 'forbidden');

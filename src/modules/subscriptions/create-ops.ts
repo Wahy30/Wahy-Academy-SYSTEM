@@ -48,7 +48,8 @@ function backdateAudit(startDate: string, now: Date, input: Input) {
 
 export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: string | null; amount: number; currency: string }, input: Input, ignore?: readonly string[], source: 'manual' | 'import' = 'manual') {
   const { db, tx, now } = ctx;
-  const cap = await checkCapacity(ctx, p.teacherId, p.pkg.lesson_minutes * p.schedules.length, p.replaces?.teacher_id === p.teacherId ? p.replaces.id : '', input);
+  // مسار الاستيراد مش شاشة: مفيش خانة سبب، والرفض بيرجع 409 teacher_at_capacity زي الأول.
+  const cap = await checkCapacity(ctx, p.teacherId, p.pkg.lesson_minutes * p.schedules.length, p.replaces?.teacher_id === p.teacherId ? p.replaces.id : '', input, source !== 'import');
   const subId = ulid();
   const at = now.toISOString();
   const horizon = await horizonDays(db);

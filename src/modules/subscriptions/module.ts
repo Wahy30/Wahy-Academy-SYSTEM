@@ -24,6 +24,8 @@ export const def: ModuleDef = {
     { method: 'PATCH', path: '/subscriptions/packages/:id', handler: 'setPackageActive', permission: 'settings.manage' },
     // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
     { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
+    // ٢٣٩أ (٩ ديسمبر ٢٠٢٦): كشف المدرس الشهري — قراءة بس، والأرقام بتقفل زي ملخص الشهر.
+    { method: 'GET', path: '/subscriptions/teacher-monthly', handler: 'teacherMonthly', permission: 'subscriptions.aggregate' },
     // ضغط المدرس (?teacher_id=) — تحذير الحجز.
     { method: 'GET', path: '/subscriptions/capacity', handler: 'capacity', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions/booking/price', handler: 'bookingPrice', permission: 'subscriptions.read' },

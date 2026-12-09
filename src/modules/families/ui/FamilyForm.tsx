@@ -99,9 +99,9 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   const [boundIssue,setBoundIssue]=useState<string|null>(null);
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <Panel as="form" className="sales-form" onSubmit={submit} autoComplete="off" noValidate>
-    <h3>{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
+    <h3 className="form-title">{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
-    <fieldset disabled={busy}><div className="sales-fields">
+    <fieldset className="form-group" disabled={busy}><div className="sales-fields">
       <TextField id="family-parent_name" label="اسم ولي الأمر" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} invalid={!!messageFor('parent_name')} error={messageFor('parent_name')} value={draft.parent_name} onChange={v=>change('parent_name',v)}/>
       <TextField label="البريد الإلكتروني" type="email" dir="ltr" maxLength={200} value={draft.email} onChange={v=>change('email',v)}/>
       <TextField label="كود الدولة" maxLength={2} dir="ltr" value={draft.country} onChange={v=>change('country',v.toUpperCase())}/>

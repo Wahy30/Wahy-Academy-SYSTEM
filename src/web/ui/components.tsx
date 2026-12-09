@@ -60,7 +60,7 @@ export function FileField({ label, accept, disabled, onFile }: { label: string; 
     <span className="file-field-name" dir="auto">{name ? <bdi dir="ltr">{name}</bdi> : 'مافيش ملف مختار'}</span>
   </div>;
 }
-export function FilterBar({ children }: { children: ReactNode }) { return <div className="screen-filters">{children}</div>; }
+export function FilterBar({ children, className }: { children: ReactNode; /** كلاس تخطيط من الشاشة (عرض الشريط، تكديس الحقول على الموبايل) — مش لتغيير شكل الحقل أو الزرار. */ className?: string }) { return <div className={className ? 'screen-filters ' + className : 'screen-filters'}>{children}</div>; }
 /** خمس درجات معنى لكل السيستم (قرار ٨ ديسمبر ٢٠٢٦): أخضر = شغال/خلص · أصفر = محتاج انتباه · أحمر = ملغي/مرفوض · أزرق = معلوماتي · رمادي = محايد/لسه. */
 export type { BadgeTone } from './status/tones';
 import type { BadgeEmphasis, BadgeSize, BadgeTone } from './status/tones';

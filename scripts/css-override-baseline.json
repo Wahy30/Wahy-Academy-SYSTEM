@@ -5,19 +5,13 @@
     "commit": "2e7a74b1"
   },
   "max": {
-    "overrides": 120,
-    "screen_scoped": 199,
+    "overrides": 90,
+    "screen_scoped": 169,
     "important_in_scope": 0,
     "unclassified_root": 0
   },
   "files": {
     "src/modules/billing/ui/billing.css": 77,
-    "src/modules/imports/ui/import.css": 4,
-    "src/modules/imports/ui/old-chat.css": 1,
-    "src/modules/meta/ui/metaConnection.css": 3,
-    "src/modules/reports/ui/decisionMetrics.css": 3,
-    "src/modules/reports/ui/reports.css": 14,
-    "src/shared/ui/config.css": 5,
     "src/web/styles.css": 13
   },
   "roots": {
@@ -29,18 +23,15 @@
     "invoice-screen": 28,
     "expense-screen": 13,
     "invoice-route": 2,
-    "import-screen": 4,
-    "old-chat-screen": 1,
-    "meta-connection-form": 3,
-    "decision-screen": 4,
-    "reports-screen": 15,
-    "config-form": 8,
     "sales-form": 3,
     "lesson-action-form": 1,
     "subscription-booking-form": 2,
     "subscription-lifecycle-form": 1,
     "conflict-resolution-form": 1,
+    "reports-screen": 1,
     "followup-screen": 1,
+    "decision-screen": 1,
+    "config-form": 3,
     "report-form": 2
   }
 }

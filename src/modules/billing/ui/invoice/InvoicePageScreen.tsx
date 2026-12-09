@@ -25,6 +25,7 @@ import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice, TextField } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
+import { printFailureText } from './invoice-print-text';
 import { usePanelHistory } from '../../../../web/use-panel-history';
 
 /**
@@ -71,7 +72,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // طباعة PDF (بند 6): بنرسم نفس صورة الفاتورة المعتمدة، بنعرضها في منطقة طباعة مخفية، وبنفتح حوار الطباعة —
   // منه «حفظ كـ PDF» أو الطابعة. مفيش مستند تاني بيتولّد، فالمطبوع هو نفس اللي العميل بيشوفه.
   const printLayout=useRef<InvoiceImageLayout>({height:0,breaks:[]});
-  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');const layout:InvoiceImageLayout={height:0,breaks:[]};const blob=await renderInvoiceBlob(me,id,'ar',layout);printLayout.current=layout;return blob;},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:'تعذر تجهيز نسخة الطباعة، حاول تاني.',blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
+  const {url:printUrl,printing,note:printNote,print:printNow}=useDocumentPrint(async()=>{const {renderInvoiceBlob}=await import('./invoice-render');const layout:InvoiceImageLayout={height:0,breaks:[]};const blob=await renderInvoiceBlob(me,id,'ar',layout);printLayout.current=layout;return blob;},{unavailable:'المسودة مالهاش نسخة للطباعة قبل الإصدار.',failed:printFailureText,blocked:'المتصفح مش بيسمح بالطباعة من هنا.'});
   useEffect(() => { const ac = new AbortController(); setData(null); setError(null); (async () => {
     if (!validId(id)) { setError({ code: 'forbidden' }); return; }
     try { const r = await api<PageData>('GET', '/billing/invoices/' + id + '/page', undefined, ac.signal); if (!ac.signal.aborted) setData(r); }

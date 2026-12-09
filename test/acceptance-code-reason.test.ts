@@ -2,19 +2,19 @@
 // العيب اللي على الستيدج: قبول إقفال ديسمبر فضل يعرض نص قبول QA القديم تحت بانل القبول في شاشة التقارير، لأن السبب
 // كان بيتكتب على مرساة المستند مرة واحدة بس (ledger-reconciliation.ts `if(!anchorRow)`)، والكود التاني
 // كان بيتسجل من غير سبب. التست ده على مستند واحد بكودين حقيقيين من 0192 (تاريخ ترحيل + عدد سطور).
-import { beforeAll, it } from 'vitest';
+import { it } from 'vitest';
 import { env, expect, resetFamilies, ctx, active, invoice, stmt, run, owner, ulid } from './support/accounting-review-2';
-import { createCard } from './support/families-harness';
+import { createCard, isolateFamilies, nextPhone } from './support/families-harness';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 import { acceptReconciliationIssue } from '../src/modules/billing/ledger-reconciliation';
 const REASON_DATE = 'تاريخ الترحيل اتظبط على تاريخ الفاتورة بعد مراجعة القيد';
 const REASON_LINES = 'سطر ناقص في القيد اتسجل بعد مراجعة الحساب مع المستند';
 const REASON_LEGACY = 'قبول قديم اتسجل قبل تعديل الشاشة وسببه محفوظ في سجل المراجعة';
-beforeAll(resetFamilies, 120000);
+isolateFamilies();
 /** فاتورة بكودين حقيقيين على نفس المستند: تاريخ ترحيل في شهر تاني + سطر ناقص في القيد المرحّل. */
 async function twoCodesInvoice() {
-  const f = (await createCard('+1202555' + String(9000 + Math.floor(Math.random() * 999)))).family.id;
+  const f = (await createCard(nextPhone())).family.id;
   const id = (await invoice(f, 'USD', false, '2026-09-01', '2026-10-01', true)).id;
   const trig = (await stmt("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name IN ('journal_entries','journal_lines')").all<{ name: string }>()).results ?? [];
   for (const t of trig) await run('DROP TRIGGER IF EXISTS ' + t.name);

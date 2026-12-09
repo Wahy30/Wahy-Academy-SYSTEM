@@ -1,5 +1,6 @@
 // أدوات اختبار مهمة ٣ — بيانات وهمية بس (أسماء وهمية وأرقام 555-01xx).
 import type { Env } from '../../src/worker/env';
+import { beforeEach } from 'vitest';
 import { env } from 'cloudflare:test';
 import type { Role } from '../../src/contracts/types';
 import { buildRuntime } from '../../src/worker/registry';
@@ -14,7 +15,9 @@ const STAFF: [string, Role][] = [
 ];
 
 // جداول append-only (trigger بيمنع الحذف) — الاختبارات بس بتشيل كل حراس الجدول مؤقتًا وترجّعهم زي ما كانوا.
-async function clearAppendOnly(table: string) {
+// `prep` بيتنفّذ بين شيل الحراس والحذف — للتخلص من مراجع داخلية (زي journal_entries.reversal_of)
+// اللي بتخلي الحذف في مرة واحدة يكسر FK. resetFamilies لازم تشتغل أكتر من مرة في نفس الملف (عزل كل تست).
+async function clearAppendOnly(table: string, prep: string[] = []) {
   const rows = (
     await env.DB
       .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?1 AND sql IS NOT NULL ORDER BY name")
@@ -23,6 +26,7 @@ async function clearAppendOnly(table: string) {
   ).results;
   await env.DB.batch([
     ...rows.map((r) => env.DB.prepare(`DROP TRIGGER IF EXISTS ${r.name}`)),
+    ...prep.map((sql) => env.DB.prepare(sql)),
     env.DB.prepare(`DELETE FROM ${table}`),
     ...rows.map((r) => env.DB.prepare(r.sql)),
   ]);
@@ -75,14 +79,16 @@ export async function resetFamilies() {
   await clearAppendOnly('refund_posting_deferrals');
   // الدفاتر كمان append-only: القيود والأقفال بتتفضّى بنفس الطريقة عشان كل تست يبدأ بدفاتر نضيفة
   // (قيد من تست قديم من غير مستنده بيطلع «orphan» ويمنع إقفال الشهر في التست اللي بعده).
-  await clearAppendOnly('journal_lines');
-  await clearAppendOnly('journal_entries');
-  await clearAppendOnly('period_lock_actions');
-  await clearAppendOnly('period_locks');
+  // ٩ ديسمبر ٢٠٢٦: سلسلة الفلوس بتتمسح **قبل** القيود — `credit_notes`/`credit_ledger` بيمسكوا على
+  // `journal_entries` بـFK، فحذف القيود الأول كان بيكسر لما التنضيف يتكرر في نفس الملف (عزل كل تست).
   await env.DB.batch(['payment_allocation_reversals', 'payment_reversal_receipts', 'payment_reversals', 'credit_applications',
     'credit_lot_restores', 'credit_note_history', 'credit_notes', 'credit_ledger', 'payment_request_allocations',
     'refund_approval_cancellations', 'refund_cancellation_receipts', 'refund_cancellations', 'refund_approvals', 'refunds',
     'payment_allocations', 'payments', 'payment_requests'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
+  await clearAppendOnly('journal_lines');
+  await clearAppendOnly('journal_entries', ['UPDATE journal_entries SET reversal_of = NULL']);
+  await clearAppendOnly('period_lock_actions');
+  await clearAppendOnly('period_locks');
   await env.DB.batch(
     // الفواتير بتشاور على الكروت (FK) — بتتمسح قبل الأسر، والأبناء قبلها بالترتيب.
     ['invoices', 'referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts', 'opt_out_suppression']
@@ -115,6 +121,24 @@ export async function resetFamilies() {
   );
 }
 
+
+// ==== عزل الحالة وأرقام فريدة (٩ ديسمبر ٢٠٢٦) ====
+// تستات الملف الواحد بتشارك نفس D1 (مفيش عزل بين تست وتست)، فالتنضيف في `beforeAll` مرة واحدة بيخلي أي
+// معرّف ثابت (رقم موبايل مثلاً) يتعمل في تست ويتلاقى موجود في اللي بعده → 409 duplicate_record.
+// الملف بينادي `isolateFamilies()` بدل `beforeAll(resetFamilies)`: كل تست يبدأ من حالة معروفة، ومفيش تسريب.
+export function isolateFamilies(setup?: () => unknown | Promise<unknown>, timeout = 120000) {
+  beforeEach(async () => { await resetFamilies(); await setup?.(); }, timeout);
+}
+
+// أرقام فريدة للكروت: 5001..5999 محجوزة للـharness (مفيش ملف بيستخدمها)، والعدّاد لكل ملف على حدة،
+// فمفيش تصادم بين رقم متولّد ورقم مكتوب بالإيد ولا بين تست وتست. ممنوع `Math.random()` لأرقام الكروت.
+let phoneSeq = 5000;
+export function nextPhone(): string {
+  phoneSeq += 1;
+  if (phoneSeq > 5999) throw new Error('nextPhone: الأرقام خلصت (٩٩٩ رقم للملف) — راجع التست');
+  return '+1202555' + String(phoneSeq);
+}
+
 export const future = (days = 1) => new Date(Date.now() + days * 86400_000).toISOString();
 export const past = (days = 1) => new Date(Date.now() - days * 86400_000).toISOString();
 
@@ -138,7 +162,13 @@ export async function req(method: string, path: string, role: Role | null, body?
 
 export async function createCard(phone: string, over: Record<string, unknown> = {}, role: Role = 'admin') {
   const r = await req('POST', '/families', role, cardInput(phone, over));
-  if (r.status !== 201) throw new Error(`create failed ${r.status} ${JSON.stringify(r.json)}`);
+  if (r.status !== 201) {
+    // رقم متكرر = معرّف ثابت اتسرّب من تست تاني في نفس الملف. الرسالة تقول العلاج بدل ما تتوه في 409.
+    const hint = r.json?.error?.reason === 'duplicate_record'
+      ? ` — الرقم ${phone} موجود قبل كده في نفس الملف: استخدم nextPhone() أو isolateFamilies()`
+      : '';
+    throw new Error(`create failed ${r.status} ${JSON.stringify(r.json)}${hint}`);
+  }
   return r.json as { family: { id: string; updated_at: string; [k: string]: unknown }; contacts: any[]; children: any[] };
 }
 

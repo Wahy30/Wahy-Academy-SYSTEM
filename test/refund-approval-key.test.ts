@@ -9,7 +9,7 @@ import { record,type Ctx } from '../src/modules/billing/service';
 import { createRefundApproval,recordRefund,REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { ulid } from '../src/shared/ulid';
-import { createCard,resetFamilies } from './support/families-harness';
+import { createCard, resetFamilies, nextPhone } from './support/families-harness';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const owner:Principal={kind:'user',userId:'u_owner',role:'owner'},owner2:Principal={kind:'user',userId:'u_owner2',role:'owner'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'};
@@ -27,7 +27,7 @@ async function setup(){
   if(!(await stmt('SELECT 1 FROM settings WHERE key=?1 AND deleted_at IS NULL',REFUND_ENABLE_KEY).first()))await run('INSERT INTO settings(id,key,value_json,created_at,updated_at) VALUES(?1,?2,?3,?4,?4)',ulid(),REFUND_ENABLE_KEY,'true',at);
 }
 async function legacyPayment(){
-  const f=(await createCard('+1214555'+String(Math.floor(Math.random()*9000)+1000))).family.id,ids=[ulid(),ulid()];
+  const f=(await createCard(nextPhone())).family.id,ids=[ulid(),ulid()];
   for(const [i,total] of [600,400].entries())await run("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',?3,0,?3,'open',?4,?4)",ids[i],f,total,at);
   const payment=await record(ctx(admin),{family_id:f,amount:1000,currency:'USD',paid_at:at,idempotency_key:crypto.randomUUID(),allocations:ids.map((invoice_id,i)=>({invoice_id,amount:i===0?600:400}))});
   const allocations=(await stmt('SELECT id,amount FROM payment_allocations WHERE payment_id=?1 ORDER BY amount DESC',payment.payment_id).all<{id:string;amount:number}>()).results;

@@ -1,4 +1,4 @@
-import { Panel, ActionButton, DateField, LabelSelect, ErrorState, LoadingState, LinkButton } from '../../../web/ui';
+import { Panel, ActionButton, DateField, LabelSelect, ErrorState, LoadingState, LinkButton, FieldGroup } from '../../../web/ui';
 import { normalizedText } from '../../../shared/text';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
@@ -101,7 +101,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   return <Panel as="form" className="sales-form" onSubmit={submit} autoComplete="off" noValidate>
     <h3 className="form-title">{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
-    <fieldset className="form-group" disabled={busy}><div className="sales-fields">
+    <FieldGroup className="form-group" disabled={busy}><div className="sales-fields">
       <TextField id="family-parent_name" label="اسم ولي الأمر" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} invalid={!!messageFor('parent_name')} error={messageFor('parent_name')} value={draft.parent_name} onChange={v=>change('parent_name',v)}/>
       <TextField label="البريد الإلكتروني" type="email" dir="ltr" maxLength={200} value={draft.email} onChange={v=>change('email',v)}/>
       <TextField label="كود الدولة" maxLength={2} dir="ltr" value={draft.country} onChange={v=>change('country',v.toUpperCase())}/>
@@ -127,6 +127,6 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       {draft.contacts.length>1&&<LinkButton type="button" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</LinkButton>}</div>)}
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
-    </fieldset><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
+    </FieldGroup><div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></div><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
   </Panel>;
 }

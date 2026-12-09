@@ -21,3 +21,4 @@ export * from './ScreenTitle';
 export * from './ViewContainer';
 export { FormSection } from './FormSection';
 export { SectionTitle } from './SectionTitle';
+export { FieldGroup } from './FieldGroup';

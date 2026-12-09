@@ -142,7 +142,8 @@ for (const p of files) {
   visit(parsed.program);
 }
 // عدّادات معلوماتية بس (مش بدائي شكلي، ومالهاش سقف): مجموعة تعطيل `<fieldset>` من غير عنوان.
-const INFO_ONLY = new Set(['fieldset_disable_group']);
+// `fieldset_disable_group` مسقّف زي أي عدّاد تاني: زيادة واحدة تفشّل البوابة (قرار المالك ٩ ديسمبر ٢٠٢٦).
+const INFO_ONLY = new Set([]);
 const capped = Object.entries(hits).filter(([k]) => !INFO_ONLY.has(k));
 const counts = Object.fromEntries(capped.map(([k, v]) => [k, v.length]));
 const fileCounts = Object.fromEntries(capped.map(([k, v]) => [k, new Set(v.map(h => h.split(':')[0])).size]));

@@ -245,7 +245,8 @@ describe('booking DOM, loader gates and submit',()=>{
       expect(day.value).toBe(String(slots[i]!.weekday));expect(time.value).toBe(slots[i]!.start_local);
     }
     expect(host.querySelectorAll('.booking-slot')).toHaveLength(pkg.lessons_per_week);expect(input('عملة الاشتراك')?.value).toBe('');
-    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
+    // ٩ ديسمبر ٢٠٢٦: الحقل الناقص بيعطّل الزرار ويقول اسمه — مش زرار شغال وبيتبعت منه صفر طلبات.
+    expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(true);expect(host.textContent).toContain('اختار عملة الاشتراك.');
     await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
     expect(host.contains(document.activeElement)).toBe(true);
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);

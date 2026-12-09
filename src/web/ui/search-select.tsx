@@ -49,7 +49,7 @@ const failureOf = (error: unknown): Failure => {
 /** المطابقة: جزئية في أي موضع بعد التطبيع. الفاضي = كل حاجة. */
 const matches = (label: string, needle: string) => needle === '' || browserSearchKey(label).includes(needle);
 
-export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel }: {
+export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
   label: string;
   value: string;
   onChange: (key: string) => void;
@@ -74,6 +74,10 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   className?: string;
   autoFocus?: boolean;
   ariaLabel?: string;
+  /** معرّف عنصر شرح برّه الحقل (سبب التعطيل مثلًا) — بيتوصل بـ`aria-describedby`. */
+  describedBy?: string;
+  /** نفس السبب نصًا عند الوقوف بالماوس. */
+  title?: string;
 }) {
   const auto = useId();
   const fieldId = id ?? auto;
@@ -200,7 +204,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   return <div className={className ? 'search-select ' + className : 'search-select'} ref={wrap}
     onFocus={openList} onKeyDown={onKeyDown}>
     <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled}
-      error={message} help={help} autoFocus={autoFocus} autoComplete="off" placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
+      error={message} help={help} autoFocus={autoFocus} autoComplete="off" describedBy={describedBy} title={title} placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
       inputAttrs={{
         role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId,
         'aria-activedescendant': open && visible[active] ? optionId(active) : undefined, 'data-search-select-input': '',

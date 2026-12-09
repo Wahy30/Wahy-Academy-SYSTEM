@@ -44,6 +44,18 @@ it('القايمة بتفضل مفتوحة بعد ما الكتابة تهدى،
   await close();
 });
 
+// ٩ ديسمبر ٢٠٢٦: سبب التعطيل لازم يوصل لقارئ الشاشة — الحقل بيتوصل بعنصر الشرح بـ`aria-describedby`،
+// ونفس السبب بيظهر بالماوس عبر `title`.
+it('سبب التعطيل بيتوصل بقارئ الشاشة عبر describedBy وبيبان في title', async () => {
+  const { box, close } = await mount(<>
+    <span id="alloc-reason">اختار الأسرة الأول.</span>
+    <SearchSelect label="الفاتورة" value="" onChange={() => {}} options={[{ key: 'a', label: 'INV/1' }]} describedBy="alloc-reason" title="اختار الأسرة الأول." />
+  </>);
+  expect(box.getAttribute('aria-describedby')).toBe('alloc-reason');
+  expect(box.getAttribute('title')).toBe('اختار الأسرة الأول.');
+  await close();
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 it('typing part of a name returns every close name, with Arabic normalization', async () => {

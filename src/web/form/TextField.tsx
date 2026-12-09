@@ -48,6 +48,10 @@ type TextFieldBase = {
   layout?: 'stacked' | 'inline';
   /** كلاس على نص الليبل نفسه. */
   labelClassName?: string;
+  /** معرّف عنصر شرح برّه الحقل (زي سبب تعطيل مربوط بخانة) — بيتضاف لـ`aria-describedby` بتاع الحقل. */
+  describedBy?: string;
+  /** نص التلميح اللي بيظهر عند الوقوف بالماوس — للسبب اللي الشاشة بتشرحه برّه الحقل. */
+  title?: string;
   /** سمات إضافية على عنصر `<input>` نفسه — للسمات اللي التستات أو المتصفح بيدوروا عليها (`data-*`). */
   inputAttrs?: Record<string, string | undefined>;
   /** عنصر جوّه الحقل في آخره (زرار «إظهار» في حقل كلمة السر) — الكومبوننت بيملك مكانه، الشاشة بتملك شكله. */
@@ -73,16 +77,17 @@ export type TextFieldProps = ReadOnlyTextFieldProps | EditableTextFieldProps;
  * و`inputRef` بتنقل المرجع لـ`<input>`، و`label` بقى اختياري لما فيه `ariaLabel`،
  * و`type` قبل `url`، و`pattern`/`minLength` بيتنقلوا زي `maxLength`.
  */
-export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, reason, ariaLabel, labelHidden, onBlur , inputRef, layout, labelClassName, inputAttrs, trailing }: TextFieldProps) {
+export function TextField({ label, value, onChange, id, name, type = 'text', inputMode, placeholder, dir, required, disabled, readOnly, invalid, autoFocus, maxLength, minLength, pattern, min, max, step, autoComplete, help, error, describedBy: extraDescribedBy, title, reason, ariaLabel, labelHidden, onBlur , inputRef, layout, labelClassName, inputAttrs, trailing }: TextFieldProps) {
   const auto = useId();
   const fieldId = id ?? auto;
   const reasonId = fieldId + '-reason';
   // نفس معرّفات `FormField` (بيبنيها من htmlFor) — الحقل بيعيد استخدامها بدل ما يعمل وصف تاني.
-  const describedBy = [reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null].filter(Boolean).join(' ') || undefined;
+  // ٩ ديسمبر ٢٠٢٦: `describedBy` بتربط الحقل بعنصر شرح برّه (زي سبب تعطيل)، و`title` بيدي نفس السبب بالماوس.
+  const describedBy = [reason ? reasonId : null, help != null ? fieldId + '-help' : null, error != null ? fieldId + '-error' : null, extraDescribedBy ?? null].filter(Boolean).join(' ') || undefined;
   const control = <input {...inputAttrs} id={fieldId} name={name} type={type} inputMode={inputMode} value={value} placeholder={placeholder} dir={dir}
       required={required} disabled={disabled} readOnly={readOnly} autoFocus={autoFocus} maxLength={maxLength} minLength={minLength} pattern={pattern}
       min={min} max={max} step={step} autoComplete={autoComplete} aria-label={ariaLabel} ref={inputRef}
-      aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy}
+      aria-invalid={invalid || error != null ? true : undefined} aria-describedby={describedBy} title={title}
       onChange={(e) => onChange?.(e.target.value)} onBlur={onBlur} />;
   return <FormField label={label} htmlFor={fieldId} required={required} help={help} error={error} labelHidden={labelHidden} layout={layout} labelClassName={labelClassName}>
     {trailing ? <span className="wahy-field-with-trailing">{control}<span className="wahy-field-trailing">{trailing}</span></span> : control}

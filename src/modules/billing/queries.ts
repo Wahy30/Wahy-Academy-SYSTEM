@@ -10,6 +10,8 @@ export const FAMILY_LIVE_GUARDS = [
   ['SELECT 1 FROM families WHERE id = ?1 AND merged_into_id IS NULL', 'family_merged'],
   ['SELECT 1 FROM families WHERE id = ?1 AND deleted_at IS NULL AND anonymized_at IS NULL', 'family_anonymized'],
 ] as const;
+// قرار الأب ٩ ديسمبر ٢٠٢٦: مفيش كود تالت للأسرة. أسرة اتعملها حذف ناعم من غير مسح بيانات بتاخد family_anonymized،
+// لأن الفعل اللي على الموظف واحد في الحالتين (يراجع قايمة الأسر أو يكلّم المسؤول)، والفرق تفصيلة داخلية مش رسالة على الشاشة.
 export function assertFamilyLive(tx: { assert(sql: string, params: readonly unknown[], code?: ApiErrorReason): unknown }, familyId: string): void {
   for (const [sql, code] of FAMILY_LIVE_GUARDS) tx.assert(sql, [familyId], code);
 }

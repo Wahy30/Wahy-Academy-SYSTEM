@@ -66,6 +66,8 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)], 'period_locked');
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
+  // بند أمني مسجّل عند الأب ٩ ديسمبر ٢٠٢٦: شرط الحماية هنا جاي من `extra` اللي بره الملف، يعني اللي بيبني الطلب هو اللي بيحدد الشرط.
+  // الكود record_changed مؤقت لحد ما يتشاف مصدر `extra` (ده مش بند صياغة).
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args, 'record_changed');
   ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:prior.status},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   // قرار محاسبي 4 Dec 2026 (كودكس + ChatGPT + دوت، إجماع 3/3): عند الإرجاع لمسودة وإعادة الإصدار، البديلة بتاخد **رقم جديد**

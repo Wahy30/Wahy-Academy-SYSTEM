@@ -232,6 +232,8 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   it('admin records a manual salary payment against a confirmed payroll in minor units; read mode cannot',async()=>{
     current=confirmed;rows=[confirmed];writeOverride=(p)=>p.endsWith('/payments')?Promise.resolve(response({payroll_payment_id:journal})):undefined;
     await render();await click('فتح التفاصيل');
+    // ٩ ديسمبر ٢٠٢٦: خانة المبلغ جاية متعبّية بالمتتبقي، وقيمة قابلة للتغيير.
+    expect((host.querySelector('.payroll-pay input') as HTMLInputElement).value).toBe(String((confirmed.outstanding??0)/100));
     // قرار أحمد ٩ ديسمبر ٢٠٢٦: الزرار شغّال دايمًا، والضغطة بتقول الناقص برسالة تحت الخانة.
     expect(button('حفظ')?.disabled).toBe(false);
     await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));

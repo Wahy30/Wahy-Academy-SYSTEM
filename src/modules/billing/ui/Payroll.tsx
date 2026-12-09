@@ -165,7 +165,10 @@ function PeriodReport({me}:{me:Me}){
 }
 /** Slice D (Ahmed, 29 Nov 2026): the administration records each salary payment by hand. The system never transfers money. */
 function PayForm({me,row,onDone}:{me:Me;row:PayrollRow;onDone:()=>void}){
-  const today=cairoToday(new Date()),[amount,setAmount]=useState(''),[day,setDay]=useState(today),[error,setError]=useState(''),[ok,setOk]=useState(false),mutation=useMutation(),key=useRef<string|null>(null);
+  // قرار أحمد ٩ ديسمبر ٢٠٢٦: خانة المبلغ بتيجي متعبّية بالمتتبقي — الرقم متاح للموظف أصلًا،
+  // فمفيش سبب يكتبه. **قيمة مبدئية مش مقفولة**: يقدر يغيّرها لو بيدفع جزء.
+  const initialAmount=(n:number|null)=>{if(n===null)return '';const b=BigInt(n);return String(b/100n)+'.'+String(b%100n).padStart(2,'0');};
+  const today=cairoToday(new Date()),[amount,setAmount]=useState(()=>initialAmount(row.outstanding)),[day,setDay]=useState(today),[error,setError]=useState(''),[ok,setOk]=useState(false),mutation=useMutation(),key=useRef<string|null>(null);
   // الخانات والرسايل من العقد (`payroll-fields.ts`): المبلغ مش أكبر من المتبقي، والتاريخ في نطاقه.
   const draft={amount,paid_on:day};
   const form=useValidatedForm(payrollPayFields(draft,row),draft,()=>submit());

@@ -54,6 +54,8 @@ export const FORM_MESSAGES = {
   moneyAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00، وأكبر من صفر.`,
   /** مبلغ أكبر من المتبقي المسموح. `params.max` جاهز بالتنسيق (مثلاً «500.00 EGP»). */
   moneyOverMax: ({ label, params }: FormMessageContext) => `${label} أكبر من المتبقي (${params?.max ?? ''}). اكتب مبلغ أقل.`,
+  /** تاريخ قبل النهارده في خانة لازم تكون النهارده أو بعده. */
+  dateTooEarly: ({ label }: FormMessageContext) => `${label} لازم يكون النهارده أو بعده.`,
   /** نص أقصر من الحد المطلوب. `params.min` عدد الحروف (من المتغير، مش مكتوب في الرسالة). */
   minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
   /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */

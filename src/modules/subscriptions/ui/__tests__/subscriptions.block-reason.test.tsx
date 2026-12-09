@@ -134,6 +134,8 @@ describe('الفورم: البداية في الماضي والسبب فاضي',
     // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المدرس هنا واصل الحد، فخانة استثناء السعة بقت إجبارية في العقد.
     // التست ده عن **سبب الأثر الرجعي**، فبنملأ الاستثناء الأول عشان نقيس اللي جايين نقيسه.
     await set('سبب تجاوز سعة المدرس', 'temporary_coverage');
+    // والملاحظة الحرة كمان — عند الحد الخانتين إجباريين في العقد، والتست ده بيقيس سبب الأثر الرجعي.
+    await set('اكتب سبب تجاوز حد الساعات', 'تغطية مؤقتة');
     const reason = fieldByLabel<HTMLTextAreaElement>(host, 'سبب الإدخال بأثر رجعي', 'textarea')!;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, 'تسجيل متأخر'); reason.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.textContent).not.toContain(BACKDATE);

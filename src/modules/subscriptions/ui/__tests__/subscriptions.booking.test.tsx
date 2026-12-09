@@ -41,10 +41,10 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.writeSubscription(actor,changedDraft,family,otherTeacher,pkg,sig,original,bookingNow)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();
   });
   it('initial create has no guessed currency, date, zone or selected IDs',()=>{
-    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',end_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 9 ديسمبر (D6): النهاية خانة اختيارية وبتتبعت فاضية لو مش محددة // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
+    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',end_date:'',tz:'',schedules:[],override_reason:'',override_note:'',backdate_reason:''}); // 9 ديسمبر (D6): النهاية خانة اختيارية وبتتبعت فاضية لو مش محددة // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
   });
   it('change initializes only scheduling fields and never initializes currency or new start date',()=>{
-    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',end_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
+    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',end_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',override_note:'',backdate_reason:''});
   });
   const invalidDrafts:readonly [string,Partial<BookingDraft>][]=[
     ['wrong_family',{family_id:'fictional-other-family'}],['foreign_child',{child_id:'fictional-other-child'}],
@@ -247,8 +247,8 @@ describe('booking DOM, loader gates and submit',()=>{
       await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
       await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
     }
-    // الخانة إجبارية عند الحد، فبنملأها عشان الطلب يوصل للسيرفر ونقيس رفض السعة نفسه.
-    await set('سبب تجاوز سعة المدرس','temporary_coverage');
+    // الخانتين إجباريين عند الحد، فبنملأهم عشان الطلب يوصل للسيرفر ونقيس رفض السعة نفسه.
+    await set('سبب تجاوز سعة المدرس','temporary_coverage');await set('اكتب سبب تجاوز حد الساعات','تغطية مؤقتة');
     await click('تأكيد إنشاء الاشتراك');
     expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
     expect(host.textContent).not.toContain('البيانات اتغيّرت');
@@ -300,7 +300,8 @@ describe('booking DOM, loader gates and submit',()=>{
     expect(host.contains(document.activeElement)).toBe(true);
     await set('عملة الاشتراك','EGP');
     expect(host.textContent).not.toMatch(/12345|123\.45/);expect(host.querySelector('input[name=amount]')).toBeNull();
-    await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);
+    await click('تأكيد إنشاء الاشتراك');expect(write).toHaveBeenCalledTimes(1);// المنسق مالوش حق استثناء السعة (الخانة مش بتترندر ليه)، فالمتبعت هنا هو الدرفت زي ما هو؛ الرفض بييجي من السيرفر.
+    expect(write.mock.calls[0]?.[1]).toEqual(draft);expect(save).toHaveBeenCalledWith(created,capacity);
   });
   it('change no-op disabled, no currency or date control, then sends changed teacher only after confirm',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:changed,capacity});
@@ -309,8 +310,8 @@ describe('booking DOM, loader gates and submit',()=>{
         expect(host.textContent).toContain('هيتعمل اشتراك جديد ويتقفل القديم');expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(true);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(write).not.toHaveBeenCalled();
     await set('المدرس',otherTeacher.id);
-    // المدرس الجديد واصل الحد كمان، فسبب الاستثناء إجباري قبل الإرسال (قرار المالك ٩ ديسمبر ٢٠٢٦).
-    await set('سبب تجاوز سعة المدرس','temporary_coverage');
+    // المدرس الجديد واصل الحد كمان، فسبب الاستثناء وملاحظته إجباريين قبل الإرسال (قرار المالك ٩ ديسمبر ٢٠٢٦).
+    await set('سبب تجاوز سعة المدرس','temporary_coverage');await set('اكتب سبب تجاوز حد الساعات','تغطية مؤقتة');
     expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(false);await click('تأكيد تغيير الاشتراك');
     expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toMatchObject({teacher_id:otherTeacher.id,currency:'',start_date:''});expect(save).toHaveBeenCalledWith(changed,capacity);
   });

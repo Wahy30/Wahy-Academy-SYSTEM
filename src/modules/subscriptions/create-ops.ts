@@ -69,7 +69,7 @@ export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: st
        replaces_subscription_id, schedule_tz, lessons_generated_until, created_at, created_by, updated_at)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?15, 'active', ?9, ?16, ?10, ?11, ?12, ?13, ?14, ?13)`,
     [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor, source, p.endDate],
-    { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override, ...backdateAudit(p.startDate, now, input) } },
+    { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override, capacity_override_note: cap.overrideNote, ...backdateAudit(p.startDate, now, input) } },
   );
   // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): رقم الاشتراك المقروء SUB/YYYY/NNNNN — سنة القاهرة وقت الإنشاء،
   // تسلسل = أعلى رقم في نفس النطاق + 1. بيتحجز بنفس أسلوب الفواتير (insert بدون رقم ثم UPDATE جوه نفس

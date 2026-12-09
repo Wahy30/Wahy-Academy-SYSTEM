@@ -97,7 +97,7 @@ export const familyEligibilityIssue=(f:BookingFamily):FamilyEligibilityIssue|nul
 export const eligibleFamily=(f:BookingFamily)=>familyEligibilityIssue(f)===null;
 export const validBookingTeacher=(t:Teacher)=>t.active&&nonempty(t.user_id);
 export function bookingDraft(old?:Subscription):BookingDraft{
-  return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',end_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',backdate_reason:''};
+  return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',end_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',override_note:'',backdate_reason:''};
 }
 /** إدخال اشتراك بتاريخ بداية في الماضي (قرار 7 ديسمبر 2026): المالك والأدمن بس، وبسبب مكتوب إلزامي. */
 export const canBackdateEntry=(me:{user:{role:string}})=>me.user.role==='owner'||me.user.role==='admin';
@@ -111,7 +111,8 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
   if(!isIanaZone(d.tz)||!Array.isArray(d.schedules)||d.schedules.length!==p.lessons_per_week||!d.schedules.every(s=>record(s)&&validWeekday(s.weekday)&&isLocalTime(s.start_local))||new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return null;
   if(d.override_reason&&(!allowOverride||!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
   const today=localDate(now,CAIRO_TZ),tz=canonicalZone(d.tz),schedules=sortedSlots(d.schedules);
-  const common={family_id:f.id,child_id:d.child_id,teacher_id:t.id,package:{id:p.id,key:p.key,lesson_minutes:p.lesson_minutes,lessons_per_week:p.lessons_per_week},tz,schedules,...(!old&&d.end_date?{end_date:d.end_date}:{}),...(d.override_reason?{override_reason:d.override_reason}:{}),...(canBackdate&&d.start_date<today?{backdate_reason:d.backdate_reason}:{})};
+  const overrideNote=d.override_reason?(d.override_note??'').trim():'';
+  const common={family_id:f.id,child_id:d.child_id,teacher_id:t.id,package:{id:p.id,key:p.key,lesson_minutes:p.lesson_minutes,lessons_per_week:p.lessons_per_week},tz,schedules,...(!old&&d.end_date?{end_date:d.end_date}:{}),...(d.override_reason?{override_reason:d.override_reason,override_note:overrideNote}:{}),...(canBackdate&&d.start_date<today?{backdate_reason:d.backdate_reason}:{})};
   if(old){
     if(old.status!=='active'||!nonempty(old.id)||!instant(old.updated_at)||!isIsoDate(old.start_date)||old.family_id!==f.id||old.child_id!==d.child_id||!old.package||d.currency!==''||d.start_date!=='')return null;
     if(old.package.id===p.id&&old.teacher_id===t.id&&canonicalZone(old.schedule_tz)===tz&&sameSlots(old.schedules,schedules))return null;
@@ -137,6 +138,7 @@ export function bookingMissing(d:BookingDraft,old?:Subscription,opts?:{today:str
   if(!Array.isArray(d.schedules)||d.schedules.some(s=>!record(s)||!validWeekday(s.weekday)||!isLocalTime(s.start_local)))return 'اختار اليوم ووقت البداية لكل موعد.';
   if(new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return 'فيه موعدين بنفس اليوم والوقت، غيّر واحد منهم.';
   if(d.override_reason&&!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS))return 'اختار سبب تجاوز السعة من القائمة.';
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المفتاح تصنيف، والملاحظة هي السبب — والاتنين إجباريين مع بعض.
   return null;
 }
 /** سبب تعطيل زرار التأكيد بالاسم (٩ ديسمبر ٢٠٢٦): كل حالة من حالات `bookingPlan` بترجّع null ليها
@@ -164,7 +166,7 @@ export function bookingBlockReason(d:BookingDraft,c:BookingBlockCtx,old?:Subscri
   return old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'مش قادرين نجهّز الاشتراك بالبيانات دي. حمّل الصفحة تاني وجرب.';
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{
-  const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,...(p.end_date?{end_date:p.end_date}:{}),schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};
+  const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,...(p.end_date?{end_date:p.end_date}:{}),schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason,...(p.override_note?{capacity_override_note:p.override_note}:{})}:{})};
   return p.replaces_subscription_id===null?{...common,child_id:p.child_id,currency:p.currency,start_date:p.start_date,...(p.backdate_reason?{backdate_reason:p.backdate_reason}:{})}:{...common,expected_updated_at:p.expected_updated_at};
 }
 export function parseCapacity(v:unknown):BookingCapacity{
@@ -209,9 +211,10 @@ export function lifecycleRequest(s:Subscription,a:LifecycleAction,allowOverride:
   if(a.kind==='resume')return heldCanResume(s,now)?{body:version,intent:{kind:'resume'}}:null;
   if(a.kind!=='rereserve'||!s.package||!teacher||!validBookingTeacher(teacher)||teacher.id!==a.teacher_id||!isIanaZone(a.tz)||!Array.isArray(a.schedules)||a.schedules.length!==s.package.lessons_per_week||!a.schedules.every(x=>record(x)&&validWeekday(x.weekday)&&isLocalTime(x.start_local))||new Set(a.schedules.map(slotKey)).size!==a.schedules.length)return null;
   if(a.override_reason&&(!allowOverride||!oneOf(a.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
+  if(a.override_reason&&!(a.override_note??'').trim())return null;
   const plan:BookingPlan={family_id:s.family_id,child_id:s.child_id,teacher_id:a.teacher_id,package:s.package,start_date:s.start_date>today?s.start_date:today,tz:canonicalZone(a.tz),schedules:sortedSlots(a.schedules),replaces_subscription_id:s.id,expected_updated_at:s.updated_at};
   // Resume released keeps the historical package and price even if the package is inactive.
-  return {body:{...version,teacher_id:plan.teacher_id,tz:plan.tz,schedules:plan.schedules,...(a.override_reason?{capacity_override_reason_key:a.override_reason}:{})},intent:{kind:'rereserve',plan}};
+  return {body:{...version,teacher_id:plan.teacher_id,tz:plan.tz,schedules:plan.schedules,...(a.override_reason?{capacity_override_reason_key:a.override_reason,...(a.override_note?{capacity_override_note:a.override_note}:{})}:{})},intent:{kind:'rereserve',plan}};
 }
 
 export const CONFLICT_STATUSES=['open','resolved','cancelled'] as const;

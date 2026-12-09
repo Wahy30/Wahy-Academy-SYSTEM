@@ -55,7 +55,12 @@ async function fill() {
     await act(async () => { day.value = String(slots[i]!.weekday); day.dispatchEvent(new Event('change', { bubbles: true })); });
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(time, slots[i]!.start_local); time.dispatchEvent(new Event('input', { bubbles: true })); });
   }
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك، خيار أ): المدرس في الـfixture واصل الحد (at_limit)، فعقد الحقول بيطلب
+  // سبب الاستثناء والملاحظة الحرة قبل أي إرسال — بنملأهم زي ما الموظف بيعملهم بالإيد.
+  await set('سبب تجاوز سعة المدرس', 'temporary_coverage'); await set('اكتب سبب تجاوز حد الساعات', 'تغطية مؤقتة');
 }
+// اللي بيتبعت بقى فيه سبب الاستثناء وملاحظته، لأن الحالتين بقوا خانات في العقد مش سطر تعطيل.
+const sentDraft = { ...draft, override_reason: 'temporary_coverage', override_note: 'تغطية مؤقتة' };
 const reason = client.BOOKING_CONFLICTS['teacher_at_capacity'];
 
 it('تلات ضغطات: رفضين بسبب السيرفر والتالتة بتعمل اشتراك واحد، والفورم مبيتمسحش', async () => {
@@ -91,7 +96,7 @@ it('تلات ضغطات: رفضين بسبب السيرفر والتالتة ب�
   // الضغطة التالتة: بتنجح — اشتراك واحد، واللي اتبعت هو نفس اللي الموظف اختاره.
   await click('تأكيد إنشاء الاشتراك');
   expect(write).toHaveBeenCalledTimes(3);
-  expect(write.mock.calls[2]?.[1]).toEqual(draft);
+  expect(write.mock.calls[2]?.[1]).toEqual(sentDraft);
   expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith(created, capacity);
 });
@@ -173,7 +178,7 @@ it('D6: تاريخ النهاية خانة اختيارية وبتتبعت مع 
   await set('تاريخ النهاية (اختياري)', '2026-12-11');
   await click('تأكيد إنشاء الاشتراك');
   expect(write).toHaveBeenCalledTimes(1);
-  expect(write.mock.calls[0]?.[1]).toEqual({ ...draft, end_date: '2026-12-11' });
+  expect(write.mock.calls[0]?.[1]).toEqual({ ...sentDraft, end_date: '2026-12-11' });
   expect(save).toHaveBeenCalledTimes(1);
 });
 

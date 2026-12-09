@@ -14,7 +14,7 @@ export interface Subscription {
   pause_hold_until:string|null; pause_warning_on:string|null; pause_released_on:string|null; stop_reason_key:StopReason|null;
   replaces_subscription_id:string|null;
   /** ٩ ديسمبر ٢٠٢٦: استثناء حد الساعات من سجل المراجعة — بيظهر بس لو موجود. */
-  capacity_override?:{reason_key:string;by:string|null;at:string}|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
+  capacity_override?:{reason_key:string;note:string|null;by:string|null;at:string}|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
   agreed_amount?:number; currency?:Currency; price_list_id?:string|null; stop_note?:string|null; pause_note?:string|null;
 }
 export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string; /** 0091 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ join_url?:string|null; /** 0092 — مصدر الرابط: الحصة نفسها ولا افتراضي المدرس. */ join_url_source?:'lesson'|'teacher'|null; /** اسم الطفل بس، من الحصة نفسها (المدرس مالوش families.read). */ child_name?:string|null }
@@ -45,16 +45,16 @@ export interface LessonWriteResult { lesson:Lesson; replacement?:Lesson }
 export interface BookingFamily extends FamilyNames { timezone:string|null; stage_key:string; deleted_at:string|null; merged_into_id:string|null; anonymized_at:string|null; /** الأسرة طلبت وقف التواصل (1 = موقوف). */ contact_opt_out?: number }
 export interface BookingFamilyChoice {id:string;parent_name:string|null}
 export interface BookingSlot {weekday:number;start_local:string}
-export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;/** نهاية الاشتراك (غير شاملة) — فاضي = مفتوح (D6). */end_date:string;tz:string;schedules:BookingSlot[];override_reason:string;backdate_reason:string}
+export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;/** نهاية الاشتراك (غير شاملة) — فاضي = مفتوح (D6). */end_date:string;tz:string;schedules:BookingSlot[];override_reason:string;override_note:string;backdate_reason:string}
 export interface BookingCapacity {used_minutes:number;max_minutes:number;percent:number;warn_percent:number;near_limit:boolean;at_limit:boolean}
 /** ٩ ديسمبر ٢٠٢٦: تعارض مواعيد الاشتراك الجديد مع مواعيد المدرس أو الطفل — من نفس فحص الحفظ (تحذير مش منع). */
 export type ClashSide='teacher'|'child'|'both';
 export interface BookingClashRow {slot:number;weekday:number;start_local:string;side:ClashSide;source:string;date:string|null}
-export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;end_date?:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string;backdate_reason?:string;keptMoney?:Pick<Subscription,'agreed_amount'|'price_list_id'>}
+export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;end_date?:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string;override_note?:string;backdate_reason?:string;keptMoney?:Pick<Subscription,'agreed_amount'|'price_list_id'>}
 export interface BookingResult {subscription:Subscription;capacity:BookingCapacity}
 
 export type LifecycleKind='pause'|'resume'|'rereserve'|'stop';
-export type LifecycleAction={kind:'pause';return_date:string;note:string;hold_until?:string}|{kind:'stop';stop_reason_key:string;note:string}|{kind:'resume'}|{kind:'rereserve';teacher_id:string;tz:string;schedules:BookingSlot[];override_reason:string};
+export type LifecycleAction={kind:'pause';return_date:string;note:string;hold_until?:string}|{kind:'stop';stop_reason_key:string;note:string}|{kind:'resume'}|{kind:'rereserve';teacher_id:string;tz:string;schedules:BookingSlot[];override_reason:string;override_note?:string};
 export type LifecycleIntent={kind:'pause';return_date:string}|{kind:'stop';stop_reason_key:StopReason;end_date:string}|{kind:'resume'}|{kind:'rereserve';plan:BookingPlan};
 export interface LifecycleResult {subscription:Subscription;capacity?:BookingCapacity;resumeSummary?:{conflicts:number;regenerated:number;teacher_unavailable:boolean}}
 

@@ -49,6 +49,8 @@ export function bookingFields(options: BookingFieldsOptions): readonly FieldSpec
   // المواعيد مجموعة: العدد المطلوب جاي من الباقة، والصفوف لكل واحد معرّف خاص عشان الملخص يودّي على الصف الغلط.
   if (options.slotsNeeded > 0) fields.push({ name: 'schedules', id: 'booking-slot-0', label: 'مواعيد الحصص', kind: 'group' });
   if (options.capacityOverride) fields.push({ name: 'override_reason', id: 'booking-override', label: 'سبب استثناء حد الساعات', required: options.overrideAtLimit });
+  // ٩ ديسمبر ٢٠٢٦ (QA SUB/2026/00185): المفتاح تصنيف مش سبب — عند الحد السبب الحقيقي ملاحظة حرة إجبارية.
+  if (options.capacityOverride && options.overrideAtLimit) fields.push({ name: 'override_note', id: 'booking-override-note', label: 'اكتب سبب تجاوز حد الساعات', required: true });
   return fields;
 }
 

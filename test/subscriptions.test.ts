@@ -425,16 +425,25 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
     // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء مش اختياري — سبب فاضي أو مفقود فوق الحد بيترفض في السيرفر، مش في الشاشة بس.
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: '' }, 'admin')).status).toBe(400);
-    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
+    // ٩ ديسمبر ٢٠٢٦ (QA SUB/2026/00185): المفتاح لوحده مش سبب — الملاحظة إجبارية والرفض مربوط بخانتها.
+    const noNote = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
+    expect(noNote.status).toBe(400);
+    expect(noNote.json.error).toMatchObject({ code: 'validation', reason: 'field_required', field: 'capacity_override_note' });
+    const blankNote = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage', capacity_override_note: '   ' }, 'admin');
+    expect(blankNote.status).toBe(400);
+    expect(blankNote.json.error).toMatchObject({ field: 'capacity_override_note' });
+    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage', capacity_override_note: 'تغطية مؤقتة — مدرس في إجازة' }, 'admin');
     expect(ok.status).toBe(201);
     const overloaded=await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'owner');
     expect(overloaded.status).toBe(200);
     expect(overloaded.json).toEqual({teacher_id:t,used_minutes:240,max_minutes:200,percent:120,warn_percent:90,near_limit:true,at_limit:true});
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_reason_key') = 'temporary_coverage'")).toBe(1);
+    // الملاحظة نفسها بتتسجل جنب المفتاح في سجل المراجعة، مش المفتاح بس.
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_note') = 'تغطية مؤقتة — مدرس في إجازة'")).toBe(1);
     // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء بيتقرا من سجل المراجعة وقت العرض — مفيش عمود ومفيش backfill.
     const withOverride = await req('GET', `/subscriptions/${ok.json.subscription.id}`, 'owner');
     expect(withOverride.status).toBe(200);
-    expect(withOverride.json.subscription.capacity_override).toMatchObject({ reason_key: 'temporary_coverage' });
+    expect(withOverride.json.subscription.capacity_override).toMatchObject({ reason_key: 'temporary_coverage', note: 'تغطية مؤقتة — مدرس في إجازة' });
     expect(withOverride.json.subscription.capacity_override.by).toBeTruthy();
     expect(typeof withOverride.json.subscription.capacity_override.at).toBe('string');
     // اشتراك من غير استثناء: الصف مش بيرجع خالص.

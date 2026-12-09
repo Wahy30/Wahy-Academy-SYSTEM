@@ -101,13 +101,14 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // D1: السعر للعلم بس، بيتحسب على السيرفر بنفس دالة الإنشاء (باقة + عملة + تاريخ البداية).
   const price=useResource(allowed&&!old&&pkg&&draft.currency&&draft.start_date?'booking-price:'+pkg.id+'|'+draft.currency+'|'+draft.start_date:null,s=>bookingPrice(me,pkg!.id,draft.currency,draft.start_date,s));
   const mutation=useBookingMutation(me);
+  const overrideAtLimit=capacity.resource.status==='ready'&&capacity.resource.data.at_limit;
   function update<K extends keyof BookingDraft>(key:K,value:BookingDraft[K]){setDraft(d=>({...d,[key]:value}));}
   // توقيت الأسرة هو الافتراضي لما التوقيت يكون فاضي (الزرار القديم لسه موجود للتغيير)
   useEffect(()=>{if(!old&&family?.timezone&&draft.tz==='')setDraft(d=>d.tz===''?{...d,tz:family.timezone!}:d);},[old,family?.timezone,draft.tz]);
   const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old,new Date(),canBackdateEntry(me)):null;
   // 9 ديسمبر 2026: الخانات بقت على عقد الحقول — الوصف في `booking-fields.ts`، والشاشة بتربط بس.
   // مفيش `invalid` ولا فوكس مكتوب هنا: الملخص وفوكس أول خانة غلط مسؤولية `useValidatedForm`.
-  const specs=bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me),overrideAtLimit:capacity.resource.status==='ready'&&capacity.resource.data.at_limit});
+  const specs=bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me),overrideAtLimit});
   const problems=bookingScheduleProblem(draft,slotsNeeded);
   const form=useValidatedForm(specs,draft,values=>{void doSave(values);},problems);
   // الحفظ بيمشي بس بعد ما العقد يقبل الخانات؛ الفحص التاني (الخطة/السعة) مش خانة ناقصة، سببه في سطر التعطيل.
@@ -128,6 +129,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // ٩ ديسمبر ٢٠٢٦: رفض السيرفر المربوط بخانة السبب بيظهر تحتها، مش كخطأ عام فوق الفورم.
   const overrideServerMessage=mutation.error&&mutation.error.text&&!draft.override_reason?mutation.error.text:undefined;
   const overrideBinding=overrideServerMessage?{...form.field('override_reason'),message:overrideServerMessage}:form.field('override_reason');
+  // خانة الملاحظة بتربط بنفس العقد، وبتظهر بس لما المدرس واصل الحد (ساعتها الاتنين إجباريين).
+  const noteBinding=overrideAtLimit?form.field('override_note'):undefined;
   const blockReason=lock.message?lock.message
     :teacher&&capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
     :teacher&&capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
@@ -147,7 +150,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} slotErrors={draft.schedules.map((_,i)=>errorForId(form.result,`booking-slot-weekday-${i}`)?.message??errorForId(form.result,`booking-slot-start-${i}`)?.message)} groupMessage={errorForId(form.result,'booking-slot-0')?.message} tzBinding={form.field('tz')} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
-    <CapacityOverride me={me} binding={overrideBinding} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
+    <CapacityOverride me={me} binding={overrideBinding} noteBinding={noteBinding} value={draft.override_reason} note={draft.override_note} disabled={locked} onChange={v=>update('override_reason',v)} onNote={v=>update('override_note',v)}/>
     {!overrideServerMessage&&<MutationError state={mutation.error}/>}
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason)e.preventDefault();}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
 

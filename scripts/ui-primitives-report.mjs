@@ -88,7 +88,7 @@ function childTexts(el) {
 const baselineEarly = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
 const stateExceptions = baselineEarly?.state_text_exceptions ?? [];
 const usedExceptions = new Set();
-const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [], raw_form_control: [], raw_date_input: [], raw_fieldset: [], raw_table: [] };
+const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [], raw_form_control: [], raw_date_input: [], raw_fieldset: [], fieldset_disable_group: [], raw_table: [] };
 for (const p of files) {
   if (isUi(p)) continue;
   const src = readFileSync(join(root, p), 'utf8');
@@ -116,7 +116,13 @@ for (const p of files) {
       }
       // قسم الفورم الخام (٩ ديسمبر ٢٠٢٦ — قاعدة أحمد: «أي حاجة مكررة وملّهاش كومبوننت: اعمله كومبوننت واحد»):
       // `<fieldset><legend>` كان مكتوب بإيده في ٣٥ موضع؛ بقى `FormSection` من src/web/ui.
-      if (name === 'fieldset' && !isFormPrimitive(p)) hits.raw_fieldset.push(at);
+      // `<fieldset>` من غير `<legend>` مش قسم مكتوب بإيد — هو مجموعة تعطيل (`disabled` بينقل لكل جوّاه)،
+      // وده استخدام HTML سليم مش بدائي شكلي. بيتعدّ في عدّاد معلوماتي (`fieldset_disable_group`) من غير سقف،
+      // عشان مايتخباش، لكنه مش «قسم فورم خام».
+      if (name === 'fieldset' && !isFormPrimitive(p)) {
+        const hasLegend = (n.children ?? []).some(c => c && c.type === 'JSXElement' && jsxName(c.openingElement) === 'legend');
+        if (hasLegend) hits.raw_fieldset.push(at); else hits.fieldset_disable_group.push(at);
+      }
       // جدول خام (٩ ديسمبر ٢٠٢٦): `<table>` بإيدها برّه `DataTable`/`ListView` — الجداول المشتركة على `--table-*`.
       if (name === 'table' && !isFormPrimitive(p) && !isListPrimitive(p)) hits.raw_table.push(at);
       if (name && /^[a-z]/.test(name)) {
@@ -135,8 +141,11 @@ for (const p of files) {
   };
   visit(parsed.program);
 }
-const counts = Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, v.length]));
-const fileCounts = Object.fromEntries(Object.entries(hits).map(([k, v]) => [k, new Set(v.map(h => h.split(':')[0])).size]));
+// عدّادات معلوماتية بس (مش بدائي شكلي، ومالهاش سقف): مجموعة تعطيل `<fieldset>` من غير عنوان.
+const INFO_ONLY = new Set(['fieldset_disable_group']);
+const capped = Object.entries(hits).filter(([k]) => !INFO_ONLY.has(k));
+const counts = Object.fromEntries(capped.map(([k, v]) => [k, v.length]));
+const fileCounts = Object.fromEntries(capped.map(([k, v]) => [k, new Set(v.map(h => h.split(':')[0])).size]));
 
 if (args.has('--list')) { for (const [k, v] of Object.entries(hits)) { console.log(`## ${k} (${v.length})`); for (const h of v) console.log('  ' + h); } process.exit(0); }
 
@@ -153,7 +162,7 @@ if (args.has('--update')) {
 }
 if (args.has('--json')) console.log(JSON.stringify({ counts, files: fileCounts, max: baseline?.max ?? null, over, lower }, null, 2));
 else {
-  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs} · حقل فورم خام ${counts.raw_form_control} (${fileCounts.raw_form_control}) · حقل تاريخ خام ${counts.raw_date_input} (${fileCounts.raw_date_input}) · قسم فورم خام ${counts.raw_fieldset} (${fileCounts.raw_fieldset}) · جدول خام ${counts.raw_table} (${fileCounts.raw_table})`);
+  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs} · حقل فورم خام ${counts.raw_form_control} (${fileCounts.raw_form_control}) · حقل تاريخ خام ${counts.raw_date_input} (${fileCounts.raw_date_input}) · قسم فورم خام ${counts.raw_fieldset} (${fileCounts.raw_fieldset}) · جدول خام ${counts.raw_table} (${fileCounts.raw_table}) · مجموعة تعطيل بدون عنوان ${hits.fieldset_disable_group.length} (معلوماتي)`);
   if (lower.length) console.log(`نزل تحت السقف: ${lower.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')} — شغّل --update في نفس الكوميت.`);
 }
 if (!baseline) { console.error('مفيش scripts/ui-primitives-baseline.json — فشل مقصود.'); process.exit(2); }

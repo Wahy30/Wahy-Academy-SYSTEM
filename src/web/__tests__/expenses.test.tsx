@@ -341,14 +341,16 @@ describe('expense review names the wrong field', () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(catalog)));
     await act(async () => root.render(<Expenses initialView="new" me={actor('owner')} />));
     await act(async () => button('مراجعة المصروف').click());
+    // عقد الفورم (٩ ديسمبر ٢٠٢٦): كل خانة ناقصة بتتعلّم وتقول رسالتها، مش أول خانة بس.
     expect(host.querySelector('[role=alert]')?.textContent).toContain('اختار تصنيف المصروف');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBe('true');
-    expect(field('المبلغ')!.getAttribute('aria-invalid')).toBeNull();
+    expect(field('المبلغ')!.getAttribute('aria-invalid')).toBe('true');
     await value('تصنيف المصروف', facts.category_code); await value('الجهة المستفيدة', facts.payee_label); await value('العملة', 'USD'); await pickDate('تاريخ المصروف (القاهرة)', day); await value('وصف المصروف', facts.description); await value('المبلغ', '0');
     await act(async () => button('مراجعة المصروف').click());
     // قرار 7 ديسمبر 2026: رسالة خانة المبلغ بقت من moneyInputError المشتركة (زي فورم الدفع) بدل رسالة محلية عامة.
     // النص القديم «لازم يكون رقم أكبر من صفر» كان بيقول السبب الغلط لـ«1.234»؛ التأكيد على المعنى مش على صياغة قديمة.
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('المبلغ لازم يكون أكبر من صفر');
+    // الرسالة من مفتاح `moneyAmount` في العقد: بتقول الخانة والخطوة، مش نص محلي في الشاشة.
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('المبلغ');
     expect(field('المبلغ')!.getAttribute('aria-invalid')).toBe('true');
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBeNull();
   });

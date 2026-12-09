@@ -13,8 +13,6 @@
   --gold-dark: var(--c-gold-on-container);
   --gold-soft: var(--wahy-gold-light);
   --sidebar: var(--wahy-primary);
-  --sidebar-2: var(--wahy-container);
-  --sidebar-ink: var(--c-paid-border);
   --page: var(--c-canvas);
   /* ارتفاع الزرار المشترك على الديسكتوب. 44 تحت 640 (تحت في بلوك الموبايل). */
   --control-min-h: 30px;

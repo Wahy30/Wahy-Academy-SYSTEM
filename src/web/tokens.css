@@ -98,8 +98,6 @@
   --status-radius: 999px;
 
   /* ---------- طبقات ---------- */
-  --c-scrim: color-mix(in srgb, var(--c-nav) 35%, transparent);
-  --c-shadow-1: color-mix(in srgb, var(--c-text-strong) 6%, transparent);
   --c-shadow-2: color-mix(in srgb, var(--c-text-strong) 8%, transparent);
 
   /* ---------- طباعة: بالِت الفاتورة المطبوعة ----------

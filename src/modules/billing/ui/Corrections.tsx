@@ -8,6 +8,7 @@ import type { Currency } from '../../../contracts/types';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
+import { useOptionalRead } from '../../../web/use-optional-read';
 import { useDirectory } from '../../../web/directory';
 import { cairoDay, formatDate, invoicesText, overdueInvoicesText } from '../../../web/format';
 import { parseMinor } from './money';
@@ -294,13 +295,16 @@ function RefundApprove({ setup }: { setup: Setup }) {
   const approval = useRefundApproval(), key = approval.key, code = approval.done, busy = approval.busy;
   const [error, setError] = useState<ScreenError | null>(null);
   // Credit lots (from confirmed credit notes) on this payment's invoices: a confirmed invoice is refunded only from one of them.
-  const [lots, setLots] = useState<CreditLot[] | null>(null), [lotId, setLotId] = useState('');
-  useEffect(() => {
-    setLots(null); setLotId(''); const f = lookup.facts; if (!f) return; const c = new AbortController();
-    api<{ lots: CreditLot[] }>('GET', '/billing/families/' + f.payment.family_id + '/credit?currency=' + f.payment.currency, undefined, c.signal)
-      .then((r) => { if (!c.signal.aborted) setLots(r.lots.filter((l) => l.balance > 0 && (f.payment.reversed ? l.payment_id === f.payment.id && f.allocations.length === 1 : l.invoice_id !== null && f.allocations.some((a) => a.invoice_id === l.invoice_id)))); }).catch(() => { if (!c.signal.aborted) setLots([]); });
-    return () => c.abort();
-  }, [lookup.facts]);
+  // ٩ ديسمبر ٢٠٢٦: القراءة دي كانت بتقع على `setLots([])` فالفشل كان بيبان «مفيش أرصدة دائنة»،
+  // والفورم يتقفل والموظف واقف مش عارف ليه. دلوقتي الفشل بيقول نفسه والاختيار بيفضل مقفول.
+  const facts = lookup.facts;
+  const lotsKey = facts ? 'credit:' + facts.payment.family_id + ':' + facts.payment.currency : null;
+  const lotsRead = useOptionalRead<CreditLot[]>(lotsKey, (signal) =>
+    api<{ lots: CreditLot[] }>('GET', '/billing/families/' + facts!.payment.family_id + '/credit?currency=' + facts!.payment.currency, undefined, signal)
+      .then((r) => r.lots.filter((l) => l.balance > 0 && (facts!.payment.reversed ? l.payment_id === facts!.payment.id && facts!.allocations.length === 1 : l.invoice_id !== null && facts!.allocations.some((a) => a.invoice_id === l.invoice_id)))));
+  const lots = lotsRead.data, lotsFailed = lotsRead.failed;
+  const [lotId, setLotId] = useState('');
+  useEffect(() => { setLotId(''); }, [lotsKey]);
   const lot = lots?.find((l) => l.id === lotId) ?? null, lotAllocation = lot ? (lot.payment_id ? lookup.facts?.allocations[0] ?? null : lookup.facts?.allocations.find((a) => a.invoice_id === lot.invoice_id) ?? null) : null;
   const p = lookup.facts?.payment, amount = parseMinor(amountText), left = p ? Math.min(p.amount - p.refunded, lot ? Math.min(lot.balance, lotAllocation?.amount ?? 0) : Infinity) : 0;
   const valid = !!p && (!p.reversed || (!!lot && lot.payment_id === p.id)) && amount !== null && amount > 0 && amount <= left && !!who && (!lot || !!lotAllocation);
@@ -317,6 +321,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><FormSection legend="1. موافقة على مرتجع">
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
+      {lotsFailed && <ErrorState code="network" />}
       <LabelSelect label="من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)" value={lotId} disabled={!lots} emptyLabel="من غير رصيد (فاتورة قديمة مش متأكدة)" options={(lots ?? []).map((l) => ({ key: l.id, label: 'رصيد ' + (l.balance / 100).toFixed(2) + ' ' + l.currency + (l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)') }))} onChange={setLotId} />
       <TextField label={p ? 'المبلغ (' + p.currency + ')' : 'المبلغ'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && (amount === null || amount > left)} />
       <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REFUND_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={setReason} />

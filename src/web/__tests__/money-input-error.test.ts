@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { moneyInputError, MONEY_MAX_TEXT, splitProblemText } from '../../modules/billing/ui/money';
+import { moneyInputError, moneyProblemText, MONEY_MAX_TEXT, splitProblemText } from '../../modules/billing/ui/money';
 
 // جدول حالات خانة المبلغ: كل حالة سببها مختلف، وكل رسالة بتقول السبب والقيمة المسموحة.
 // عيب QA 7 ديسمبر: «1.234» رقم صغير سليم الشكل كان بياخد رسالة السقف «أكبر مبلغ مسموح».
@@ -25,10 +25,11 @@ const cases: Array<[string, string | null]> = [
 
 describe('moneyInputError', () => {
   it.each(cases)('%s', (input, expected) => {
-    expect(moneyInputError(input)).toBe(expected);
+    const problem = moneyInputError(input);
+    expect(problem === null ? null : moneyProblemText(problem)).toBe(expected);
   });
   it('السقف نفسه مقبول والسقف + قرش مرفوض', () => {
     expect(moneyInputError('90071992547409.91')).toBeNull();
-    expect(moneyInputError('90071992547409.92')).toBe('أكبر مبلغ مسموح ' + MONEY_MAX_TEXT + '.');
+    expect(moneyProblemText(moneyInputError('90071992547409.92')!)).toBe('أكبر مبلغ مسموح ' + MONEY_MAX_TEXT + '.');
   });
 });

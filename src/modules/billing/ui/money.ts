@@ -1,5 +1,6 @@
 import { type Allocation } from './client';
 import { moneyText } from '../../../shared/ui/money';
+import { formMessage, type FormMessageKey } from '../../../web/form';
 export { moneyText };
 // Both contract currencies use two minor-unit digits. Never multiply a floating decimal by 100.
 export function parseMinor(input:string):number|null {
@@ -11,24 +12,33 @@ export function parseMinor(input:string):number|null {
 /** أكبر مبلغ ممكن في أي خانة فلوس (Number.MAX_SAFE_INTEGER بالقروش) — الرسالة بتقوله للمستخدم بالرقم. */
 export const MONEY_MAX_TEXT='90,071,992,547,409.91';
 /**
- * سبب رفض خانة مبلغ — السبب والقيمة المسموحة والخطوة (قاعدة رسائل الخطأ 4 ديسمبر 2026، عيب QA 7 ديسمبر:
- * خانة المبلغ كانت بتقبل نص ومسافة وفاصلة عشرية وسالب وصفر، وكلهم بيعدّوا لرسالة عامة مش بتقول الخانة).
+ * سبب رفض خانة المبلغ: مفتاح في كتالوج الرسايل، أو مفتاح ببارامتر — نفس شكل `corrections-fields`
+ * و`staff-payroll-fields`. مفيش نص رسالة في الملف ده (٩ ديسمبر ٢٠٢٦).
+ * الحالات والترتيب زي ما كانوا بالحرف: المسافة والفاصلة قبل فحص السقف، وعدد الخانات العشرية قبل السقف.
  */
-export function moneyInputError(input:string):string|null {
+export type MoneyProblem = FormMessageKey | { key: FormMessageKey; params: Record<string, string | number> };
+
+/** نص الرسالة من الكتالوج. الشاشة بترندره، مش بتكتبه. */
+export function moneyProblemText(problem: MoneyProblem): string {
+  return typeof problem === 'string'
+    ? formMessage(problem, { label: 'المبلغ', value: '' })
+    : formMessage(problem.key, { label: 'المبلغ', value: '', params: problem.params });
+}
+
+export function moneyInputError(input:string):MoneyProblem|null {
   const raw=input.trim();
-  if(!raw)return 'اكتب المبلغ. الخانة مطلوبة.';
+  if(!raw)return 'moneyRequired';
   if(parseMinor(raw)!==null)return null;
   // الترتيب مهم: المسافة والفاصلة بتتقال قبل فحص «رقم سليم فوق السقف»، وإلا الاتنين ياخدوا رسالة السقف.
-  if(/\s/.test(raw))return 'المبلغ من غير مسافات — اكتبه زي 120.00.';
-  if(raw.includes(','))return 'المبلغ بالفاصلة العشرية (.) مش بالفواصل — اكتبه زي 120.00.';
+  if(/\s/.test(raw))return 'moneySpaces';
+  if(raw.includes(','))return 'moneyComma';
   const latin=raw.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
-  if(/^[-−]/.test(latin))return 'المبلغ لازم يكون أكبر من صفر — المبلغ السالب مش مسموح.';
-  if(/^0*(?:\.0{1,2})?$/.test(latin))return 'المبلغ لازم يكون أكبر من صفر.';
+  if(/^[-−]/.test(latin))return 'moneyNegative';
+  if(/^0*(?:\.0{1,2})?$/.test(latin))return 'moneyZero';
   // عيب QA 7 ديسمبر (الدفعة التانية): «1.234» كان بياخد رسالة السقف — رقم صغير وبيتقال له أكبر مبلغ مسموح.
-  // السبب الحقيقي هو عدد الخانات العشرية، فبقى ليه رسالته قبل فحص السقف.
-  if(/^\d*\.\d{3,}$/.test(latin))return 'المبلغ بأقصى خانتين عشريتين — اكتبه زي 120.00 أو 120.50.';
-  if(/^\d+(?:\.\d+)?$/.test(latin))return 'أكبر مبلغ مسموح '+MONEY_MAX_TEXT+'.';
-  return 'المبلغ لازم يكون رقم، زي 120.00.';
+  if(/^\d*\.\d{3,}$/.test(latin))return 'moneyDecimals';
+  if(/^\d+(?:\.\d+)?$/.test(latin))return { key: 'moneyCap', params: { max: MONEY_MAX_TEXT } };
+  return 'moneyNotNumber';
 }
 /**
  * سبب رفض توزيع الدفعة — نص واحد بيقول الفرق بالرقم والاتجاه (عيب QA 7 ديسمبر: رسالة واحدة

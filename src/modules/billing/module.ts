@@ -28,8 +28,11 @@ export const def: ModuleDef = {
     // Ahmed 29 Nov 2026: overdue, reversal and refund screens (gate C re-checks owner/admin with the full finance grant set).
     { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/overdue/emit', handler:'overdueEmit', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.recordPayment' },
+    // قرار ٩ ديسمبر ٢٠٢٦ (عيب QA R-32): المسارين قراءة بحتة، وكانوا معلنين على بوابة الكتابة (مالك/إدارة) فكانوا
+    // بيرجعوا 403 للمحاسب اللي بيشوف الدفعات — وواجهة قايمة المدفوعات ماكانتش بتقراهم خالص (stub بترجع null).
+    // الإعلان بقى على القراءة (billing.read بنطاق all)، والكتابة (عكس/مرتجع) لسه على بوابتها (Gate C).
+    { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.read' },
+    { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.read' },
     // قرار 7 ديسمبر 2026 (فحص المحاسب): تاب «القيود» في صفحة الفاتورة بيظهر للمحاسب (billing.readLedger)،
     // لكن المسار كان على بوابة الكتابة (I = مالك/إدارة) فكان بيرجع 403 رغم إن الشاشة بتفتحله. الإعلان بقى على القراءة.
     { method:'GET', path:'/billing/invoices/:id/ledger', handler:'invoiceLedgerRoute', permission:'billing.readLedger' },
@@ -77,6 +80,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
     // M25: audit view (owner only).
     { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },
+    // ٩ ديسمبر ٢٠٢٦: قايمة منفّذي السجل لفلتر «المستخدم» — نفس بوابة السجل بالحرف.
+    { method:'GET', path:'/billing/ledger/audit/actors', handler:'ledgerAuditActorsRoute', permission:'billing.recordPayment' },
     // M6: account catalog (owner only).
     { method:'GET', path:'/billing/ledger/cash-accounts', handler:'cashAccountsRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/opening-balances', handler:'openingBalancesRoute', permission:'billing.recordPayment' },
@@ -161,6 +166,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/staff-payroll/:id/void', handler:'voidStaffPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/staff-payroll/:id/payments', handler:'payStaffPayrollRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/mine', handler:'listOwnPayrollRoute', permission:'payroll.read' },
+    // م٤٦ (عيب QA R-58، ٩ ديسمبر ٢٠٢٦): استحقاق المدرس لنفسه — معرّف المدرس من الجلسة، والمسار قبل /:id.
+    { method:'GET', path:'/billing/payroll/mine/:id', handler:'readOwnPayrollRoute', permission:'payroll.read' },
     // م230/F2: تقرير الفترة — مسار ثابت قبل /:id.
     { method:'GET', path:'/billing/payroll/period', handler:'payrollPeriodRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/payroll/categories', handler:'payrollCategoriesRoute', permission:'payroll.manage' },

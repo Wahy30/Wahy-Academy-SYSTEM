@@ -1,5 +1,7 @@
 import '../control-panel.css';
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from 'react';
+// من الواجهة العامة للطبقة الأولى، مش من ملف جوه `ui/` — `deep_ui_import` بيمنع الاستيراد الجوّه.
+import { PanelCtx, useToolbar, type PanelStore } from '../ui';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
@@ -27,17 +29,10 @@ export function recordPanel(label: string | null, onBackToList: () => void): Pan
   };
 }
 
-type Store = { set: (c: PanelConfig | null) => void };
-const PanelCtx = createContext<Store | null>(null);
-
-/** الصفحة بتعلن شريط التحكم بتاعها من غير ما ترسمه. المفتاح بيوصف الحالة اللي الشريط بيعرضها. */
-export function useToolbar(cfg: PanelConfig, key: string) {
-  const store = useContext(PanelCtx);
-  const ref = useRef(cfg);
-  ref.current = cfg;
-  useEffect(() => { store?.set(ref.current); return () => store?.set(null); }, [store, key]);
-  return store !== null;
-}
+// ٩ ديسمبر ٢٠٢٦: الـcontext والهوك انتقلوا للطبقة الأولى (`web/ui/panel-store`) — الشاشات بتستوردهم من
+// `web/ui` بدل الشِل، فمفيش استيراد مقلوب جديد. بنعيد تصديرهم هنا عشان الشاشات القديمة ماتتغيرش.
+type Store = PanelStore;
+export { PanelCtx, useToolbar } from '../ui/panel-store';
 
 export function PanelHost({ page, args, familyId, onNavigate, me, children }: { page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
   const route = JSON.stringify([page, args, familyId ?? null]);

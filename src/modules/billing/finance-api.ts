@@ -105,6 +105,8 @@ export const listPayrollRoute: RouteHandler = async (c) => { const ctx = await f
 export const listOwnPayrollRoute: RouteHandler = async (c) => { const own = await ownTeacher(c); return c.json(await pay.listOwnPayroll(own.db, own.teacherId, noQuery(c, ['limit', 'cursor']))); };
 export const payrollCategoriesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await pay.payrollCategories(ctx)); };
 export const readPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PR'); noQuery(c); return c.json(await pay.readPayrollDetail(ctx, pathId(c))); };
+/** م٤٦: استحقاق المدرس لنفسه — بوابه `ownTeacher` (دور المدرس + payroll.read بنطاق own)، مش بوابة PR. */
+export const readOwnPayrollRoute: RouteHandler = async (c) => { const own = await ownTeacher(c); noQuery(c); return c.json(await pay.readOwnPayrollDetail(own.db, own.teacherId, pathId(c))); };
 export const createPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); return c.json(await pay.createPayrollRoute(ctx, await readJson(c.req.raw))); };
 export const revisePayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.revisePayrollRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmPayrollRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'PW'); noQuery(c); const id = pathId(c); return c.json(await pay.confirmPayrollRoute(ctx, id, await readJson(c.req.raw))); };

@@ -13,8 +13,10 @@ import { ListView } from '../../../web/list/ListView';
 import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
-import { ScreenContainer, PageHeader } from '../../../web/ui';
+import { ActionButton, DateField, ErrorState, FilterBar, LOCAL_ACTION, PageHeader, RefreshButton, ScreenContainer, useToolbar } from '../../../web/ui';
 import { FormNotices } from '../../../web/form';
+import { filterFacets, FilterSelect, type ActiveFilter } from '../../../web/control-panel/FilterControls';
+import { SearchInput, useDebouncedValue } from '../../../web/search';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
 // مقترح دوت (رِلي المنسق 3:01 م، بند 7 — قسم «مقترح صياغة سجل المراجعة»):
@@ -206,15 +208,76 @@ export function describeEvent(e: AuditEvent): string {
 const when = (iso: string) => new Date(iso).toLocaleString('ar-EG-u-nu-latn', { timeZone: 'Africa/Cairo' });
 // عمود «مين» (قرار المنسق 7:26 م): الاسم لو موجود؛ فاعل النظام «النظام»؛ مستخدم بلا اسم (اتمسح أو اتخفى) «مستخدم غير معروف». معرّف خام ممنوع — موجود في audit_log لمن يتبع.
 export const actorDisplayName = (e: AuditEvent): string => e.actor_name ?? (e.actor.startsWith('user:') ? 'مستخدم مش معروف' : 'النظام');
+/** نوع الحدث بالعربي لفلتر «نوع الحدث» (٩ ديسمبر ٢٠٢٦) — نفس أسماء الوصف في `describeEvent`. */
+export const ENTITY_LABELS: Record<string, string> = {
+  financial_source_types: 'مصادر دفتر الحسابات', period_lock_actions: 'قفل وفتح الشهر', ledger_accounts: 'دليل الحسابات',
+  invoices: 'الفواتير', invoice_notes: 'ملاحظات الفواتير', invoice_drafts: 'مسودات الفواتير', invoice_draft_history: 'مراجعة المسودات',
+  payments: 'الدفعات', payment_allocations: 'تخصيص الدفعات', payment_reversals: 'عكس الدفعات',
+  credit_applications: 'تطبيق الرصيد', credit_notes: 'الإشعارات الدائنة', credit_note_history: 'تأكيد الإشعارات الدائنة',
+  entity_messages: 'التعليقات والملاحظات', ledger_reconciliation_acceptances: 'قبول بنود المطابقة', ledger_reconciliation_acceptance_codes: 'تصحيح أسباب المطابقة',
+};
+const ENTITY_OPTIONS = Object.entries(ENTITY_LABELS).map(([value, label]) => ({ value, label }));
+export interface AuditFilters { after: string | null; search: string; entity: string; actor: string; from: string; to: string }
+/** عنوان طلب السجل — دالة واحدة عشان الشاشة والتست يتفقوا على نفس الشكل بالحرف. */
+export function auditPath(f: AuditFilters, limit = 50): string {
+  const q = new URLSearchParams({ limit: String(limit) });
+  if (f.after) q.set('after', f.after);
+  if (f.search) q.set('q', f.search);
+  if (f.entity) q.set('entity', f.entity);
+  if (f.actor) q.set('actor', f.actor);
+  if (f.from) q.set('from', f.from);
+  if (f.to) q.set('to', f.to);
+  return '/billing/ledger/audit?' + q.toString();
+}
+const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** سجل المراجعة (M25) — ٩ ديسمبر ٢٠٢٦ (عيب QA R-49): كان بيتقرأ بالعين: مفيش مستخدم ولا نوع حدث ولا فترة ولا بحث.
+ *  الفلترة والبحث على السيرفر (نفس المسار)، والقايمة والعدّ بيتقاسوا على نفس الشرط. */
 export function LedgerAudit({ me }: { me: Me }) {
   if (!canReadLedgerScreen(me)) return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
+  const [search, setSearch] = useState(''), [entity, setEntity] = useState(''), [actor, setActor] = useState(''), [from, setFrom] = useState(''), [to, setTo] = useState('');
   const [cursors, setCursors] = useState<string[]>([]), after = cursors.length ? cursors[cursors.length - 1]! : null;
-  const { resource, reload } = useResource(['ledger-audit', me.user.id, after ?? ''].join(':'), (s) => api<{ events: AuditEvent[]; next_cursor: string | null }>('GET', '/billing/ledger/audit?limit=50' + (after ? '&after=' + encodeURIComponent(after) : ''), undefined, s));
+  const settled = useDebouncedValue(search.trim());
+  // تواريخ غير صحيحة أو مقلوبة = استعلام متوقف ورسالة، مش طلب بيرجع 400 من السيرفر (نفس قايمة المدفوعات).
+  const badRange = (!!from && !isDay(from)) || (!!to && !isDay(to)) || (!!from && !!to && from > to);
+  const filters = { after, search: settled, entity, actor, from, to };
+  const key = JSON.stringify(['ledger-audit', me.user.id, after, settled, entity, actor, from, to]);
+  const { resource, reload } = useResource<{ events: AuditEvent[]; next_cursor: string | null; total?: number }>(badRange ? null : key, (s) => api('GET', auditPath(filters), undefined, s));
+  // قايمة المنفّذين للفلتر: أسماء من قاموس المستخدمين، مش معرّفات خام. فشلها مايقفلش السجل — الفلتر يبقى «الكل» بس.
+  const people = useResource('ledger-audit-actors:' + me.user.id, (s) => api<{ actors: { value: string; name: string | null; count: number }[] }>('GET', '/billing/ledger/audit/actors', undefined, s));
+  // الرد المشوّه مايكسرش الشاشة: قاموس المنفّذين غيابُه = فلتر «الكل» بس، والسجل نفسه بيفضل يقرا.
+  const actorRows = people.resource.status === 'ready' && Array.isArray(people.resource.data?.actors) ? people.resource.data.actors : [];
+  const actorOptions = actorRows.map(a => ({ value: a.value, label: a.name ?? (a.value === 'system' ? 'النظام' : 'مستخدم مش معروف') }));
+  const reset = () => setCursors([]);
+  const changeSearch = (v: string) => { setSearch(v.slice(0, 60)); reset(); };
+  const hasFilters = !!(search || entity || actor || from || to);
+  const clearFilters = () => { setSearch(''); setEntity(''); setActor(''); setFrom(''); setTo(''); reset(); };
+  const active: ActiveFilter[] = [
+    { id: 'actor', label: 'المستخدم', value: actor, display: actorOptions.find(o => o.value === actor)?.label, onRemove: () => { setActor(''); reset(); } },
+    { id: 'entity', label: 'نوع الحدث', value: entity, display: ENTITY_LABELS[entity], onRemove: () => { setEntity(''); reset(); } },
+    { id: 'from', label: 'من تاريخ', value: from, onRemove: () => { setFrom(''); reset(); } },
+    { id: 'to', label: 'إلى تاريخ', value: to, onRemove: () => { setTo(''); reset(); } },
+  ];
+  const filterFields = <>
+    <FilterSelect label="المستخدم" value={actor} allLabel="الكل" options={actorOptions} onChange={v => { setActor(v); reset(); }} />
+    <FilterSelect label="نوع الحدث" value={entity} allLabel="الكل" options={ENTITY_OPTIONS} onChange={v => { setEntity(v); reset(); }} />
+    <DateField label="من تاريخ" value={from} max={to || undefined} onChange={v => { setFrom(v); reset(); }} />
+    <DateField label="إلى تاريخ" value={to} min={from || undefined} onChange={v => { setTo(v); reset(); }} />
+    {hasFilters && <ActionButton action={LOCAL_ACTION} tone="utility" label="مسح الفلاتر" onClick={clearFilters} />}
+  </>;
+  const inPanel = useToolbar({
+    actions: <RefreshButton onClick={reload} />,
+    search: { label: 'بحث في السجل', value: search, onChange: changeSearch, placeholder: 'رقم الفاتورة أو اسم المستخدم أو السبب' },
+    filters: <>{filterFields}</>,
+    facets: filterFacets(active),
+  }, key + JSON.stringify([hasFilters, actorOptions.length]));
   return <ScreenContainer className="billing-screen" width="reading">
     <PageHeader><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></PageHeader>
+    {!inPanel && <div className="billing-filters"><SearchInput label="بحث في السجل" value={search} onChange={changeSearch} placeholder="رقم الفاتورة أو اسم المستخدم أو السبب" /><FilterBar>{filterFields}</FilterBar></div>}
     <section aria-label="السجل">
+      {badRange && <ErrorState code="field_invalid_format" detail="فلتر التاريخ: «من تاريخ» لازم يبقى قبله أو نفس «إلى تاريخ»، والتاريخ بالشكل YYYY-MM-DD." />}
       <Result resource={resource} reload={reload}>{(r) => <>
-        {r.events.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: 'مفيش تغييرات مسجلة.' }]} /> : <ListView label="سجل المراجعة" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
+        {typeof r.total === 'number' && <p className="billing-table-note">عدد الأحداث المطابقة: {r.total.toLocaleString('en-US')}</p>}
+        {r.events.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: hasFilters ? 'مفيش أحداث مطابقة للفلاتر. غيّر الفلاتر أو امسحها.' : 'مفيش تغييرات مسجلة.' }]} /> : <ListView label="سجل المراجعة" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[
           {key:'at',label:'الوقت (القاهرة)',headerScope:'col',render:e=><>{when(e.at)}</>},
           {key:'actor',label:'مين',headerScope:'col',render:e=><>{actorDisplayName(e)}</>},
           {key:'event',label:'إيه اللي حصل',headerScope:'col',render:e=><>{describeEvent(e)}</>}

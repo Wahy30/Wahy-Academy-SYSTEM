@@ -60,12 +60,34 @@ const invoiceStatuses:readonly string[]=['open','partial','paid','void'],request
 export interface BillingGaps {
   remaining(invoice:Invoice):number|null;
   method(payment:Payment):string|null;
-  historicalAllocations(payment:Payment):readonly RecordedAllocation[]|null;
   salesInvoiceChoices(familyId:string,currency:Currency):readonly {id:string;label:string}[]|null;
 }
 // remaining comes from the invoice list (server-computed: total minus settled); absent or malformed stays unavailable.
 const optionalName=(v:unknown)=>v===undefined||v===null||typeof v==='string';
-export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,historicalAllocations:()=>null,salesInvoiceChoices:()=>null};
+export const billingGaps:BillingGaps={remaining:i=>typeof i.remaining==='number'&&Number.isSafeInteger(i.remaining)&&i.remaining>=0&&i.remaining<=i.total?i.remaining:null,method:()=>null,salesInvoiceChoices:()=>null};
+/** تخصيصات دفعة واحدة (٩ ديسمبر ٢٠٢٦، عيب QA R-32): نفس المسار اللي شاشة التصحيحات وصفحة الفاتورة بيقروا منه
+ *  (`GET /billing/payments/:id/allocations`) — قراءة بس، وجدول الفواتير المتحصلة منها متاخد من نفس السجل.
+ *  البانل في سجل المدفوعات كان بيقول «مش متاح» لأن `billingGaps.historicalAllocations` كانت stub بترجع null
+ *  دايمًا: مفيش طلب بيتبعت أصلاً. الـstub اتشالت وده المصدر الحقيقي. */
+export interface PaymentAllocation extends Allocation { invoice_status?: string; invoice_balance?: number }
+export async function paymentAllocations(me:Me,paymentId:string,signal:AbortSignal):Promise<PaymentAllocation[]>{
+  if(!readBilling(me))throw denied();if(!validId(paymentId))throw malformed();
+  const r=await api<unknown>('GET','/billing/payments/'+encodeURIComponent(paymentId)+'/allocations',undefined,signal);
+  if(!r||typeof r!=='object'||Array.isArray(r))throw malformed();
+  const rows=(r as {allocations?:unknown}).allocations;
+  if(!Array.isArray(rows)||rows.length>50)throw malformed();
+  return rows.map(a=>{
+    if(!a||typeof a!=='object'||Array.isArray(a))throw malformed();
+    const v=a as Record<string,unknown>;
+    // نفس تحقق صفحة الفاتورة: معرّف فاتورة حقيقي ومبلغ صحيح موجب، والمرجع نص أو غايب. صف مش مفهوم = خطأ، مش صفر.
+    if(!validId(v.invoice_id)||typeof v.amount!=='number'||!Number.isSafeInteger(v.amount)||v.amount<=0)throw malformed();
+    if(!optionalName(v.invoice_reference))throw malformed();
+    if(v.invoice_status!==undefined&&typeof v.invoice_status!=='string')throw malformed();
+    return {invoice_id:v.invoice_id,amount:v.amount,invoice_reference:(v.invoice_reference??null) as string|null,
+      invoice_status:typeof v.invoice_status==='string'?v.invoice_status:undefined,
+      invoice_balance:typeof v.invoice_balance==='number'&&Number.isSafeInteger(v.invoice_balance)?v.invoice_balance:undefined};
+  });
+}
 // حجم صفحة الفواتير من المصدر الواحد اللي كل القوايم بتقرا منه (src/web/list/page-size.ts):
 // 25 صف على الموبايل و80 على الديسكتوب، ونفس الرقم للمسودات — مفيش شاشة بحجمين (ملاحظة QA 5 ديسمبر).
 export const BILLING_PAGE_SIZE_DESKTOP=LIST_PAGE_SIZE_DESKTOP, BILLING_PAGE_SIZE_MOBILE=LIST_PAGE_SIZE_MOBILE, BILLING_MOBILE_MAX_WIDTH=LIST_MOBILE_MAX_WIDTH;

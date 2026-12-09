@@ -34,6 +34,7 @@ jobs:
       - run: npm ci
       - run: npx tsc -p tsconfig.worker.json
       - run: npx tsc -p tsconfig.web.json
+      - run: npx tsc -p tsconfig.test.json
 
   worker:
     name: worker shard ${{ matrix.shard }}/16

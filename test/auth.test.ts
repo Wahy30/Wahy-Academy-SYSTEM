@@ -186,7 +186,10 @@ describe('rate limit — الحساب بيتقفل بعد محاولات غلط�
     expect(r.cookie).toBeNull();
   });
 
-  it('محاولات غلط كتير من نفس الـ IP على يوزرات مختلفة ← الـ IP يتقفل (وحد الحساب مايتأثرش)', async () => {
+  // ٩ ديسمبر ٢٠٢٦: ٥٠ طلب دخول حقيقي متتالي (IP_RATE_LIMIT.maxFails) — أثقل تست في الملف.
+  // على رانر CI مضغوط قعد ٥٤٧٣ ملي على الحد الافتراضي ٥٠٠٠ (فشل #105) وهو مش عيب في الكود ولا في التست.
+  // الحد هنا صريح ومقصود، ومش بيخفّف التست: الـ٥٠ طلب الحقيقية هي اللي بتختبر الحارس.
+  it('محاولات غلط كتير من نفس الـ IP على يوزرات مختلفة ← الـ IP يتقفل (وحد الحساب مايتأثرش)', { timeout: 20000 }, async () => {
     const other = await seedUser('sales');
     for (let i = 0; i < IP_RATE_LIMIT.maxFails; i++) await send('POST', '/auth/login', { body: { username: `ghost_${i}`, password: 'wrong-password-x' }, ip: '192.0.2.50' });
     expect((await send('POST', '/auth/login', { body: { username: other.username, password: PW }, ip: '192.0.2.50' })).status).toBe(429);

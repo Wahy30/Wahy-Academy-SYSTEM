@@ -95,5 +95,12 @@ it('rebuilds a past issued invoice from the stored record, and reports a draft a
   expect(await docJ()).toMatchObject({family_name:null,family_name_state:null});
 });
 
-
-
+// ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): رقم الاشتراك على بند الفاتورة. كل بند = اشتراك واحد
+// (subscription_id إجباري + منع بندين لنفس الاشتراك في فترات متداخلة)، فالرقم بيحدد الاشتراك بدقة.
+it('puts the subscription number on the invoice line',async()=>{
+  const b=await fixture(),d=await createInvoiceDraft(ctx(),b as never),inv=await confirmInvoiceDraft(ctx(),{draft_id:d.draft_id});
+  await run("UPDATE subscriptions SET reference='SUB/2026/00007' WHERE id=?1",b.lines[0].subscription_id);
+  const j=await (await doc(inv.invoice_id)).json<{lines:{subscription_id:string;subscription_reference:string|null;child_name:string|null}[]}>();
+  expect(j.lines).toHaveLength(1);
+  expect(j.lines[0]).toMatchObject({subscription_id:b.lines[0].subscription_id,subscription_reference:'SUB/2026/00007',child_name:'Fake Child'});
+});

@@ -98,3 +98,17 @@ it('filters the statement by posting date and hides unposted rows only while the
   expect((await page('?from=2026-13-01')).status).toBe(400);
   expect((await page('?from=2026-12-01&to=2026-11-01')).status).toBe(400);
 });
+
+// ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): الكشف بيعرض كل اشتراك كسطر مستقل — الباقة · الفترة · الرقم.
+// الصف هنا اشتراك واحد، فالرقم بيحدد الاشتراك بلا لبس حتى لو الأسرة عندها أكتر من اشتراك.
+it('lists each subscription as its own line with its SUB number',async()=>{
+  const b=await fixture();
+  await run("UPDATE subscriptions SET reference='SUB/2026/00042' WHERE family_id=?1",b.family_id);
+  const j=await (await statement(b.family_id)).json<{subscriptions:{id:string;reference:string|null;package_key:string|null;status:string;start_date:string;end_date:string|null}[]}>();
+  expect(j.subscriptions).toHaveLength(1);
+  expect(j.subscriptions[0]).toMatchObject({reference:'SUB/2026/00042',package_key:'m30_w2',status:'active',start_date:'2026-01-01',end_date:null});
+  // الرقم مش جزء من الحركات المالية: فلتر التواريخ مابيشيلش سطر الاشتراك.
+  const filtered=await (await call(frt,'GET','/api/billing/families/'+b.family_id+'/statement?from=2030-01-01&to=2030-12-31',{role:'admin'})).json<{subscriptions:unknown[];invoices:unknown[]}>();
+  expect(filtered.invoices).toHaveLength(0);
+  expect(filtered.subscriptions).toHaveLength(1);
+});

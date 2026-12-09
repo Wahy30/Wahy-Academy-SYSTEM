@@ -7,7 +7,8 @@ import { formatDate, formatInstant, formatBusinessDate } from '../../../web/form
 import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/list/csv';
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
-import { familyStatement, readBilling, validId, type StatementInvoice } from './client';
+import { familyStatement, readBilling, validId, type StatementInvoice, type StatementSubscription } from './client';
+import { PACKAGE_LABELS } from '../../subscriptions/keys';
 import { moneyText } from './money';
 import { Table, Unavailable, UnavailableInline, currencyName } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
@@ -95,6 +96,16 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
         {(d.exceptions ?? []).length > 0 && <div className="family-statement-exceptions" role="status">
           <h4>سطور استثناء</h4>
           <ul>{(d.exceptions ?? []).map((e) => <li key={e.invoice_id}>فاتورة {e.reference ?? 'مش متاح'}: مخصص لها أكتر من إجماليها بمقدار <Money amount={e.amount} currency={e.currency} />. راجع التخصيصات قبل أي إجراء.</li>)}</ul>
+        </div>}
+        {(d.subscriptions ?? []).length > 0 && <div className="family-statement-subscriptions">
+          <h4>الاشتراكات</h4>
+          {/* ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): كل اشتراك سطر مستقل — الباقة · الفترة · الرقم — مش حشره في عمود موجود. */}
+          <ul>{(d.subscriptions ?? []).map((s: StatementSubscription) => <li key={s.id}>
+            <bdi>{s.package_key ? PACKAGE_LABELS[s.package_key as keyof typeof PACKAGE_LABELS] ?? 'باقة مش متاحة' : 'باقة مش متاحة'}</bdi>
+            {' · '}من {ltrIsolate(formatDate(s.start_date))} {s.end_date ? <>إلى {ltrIsolate(formatDate(s.end_date))}</> : '(مفتوح)'}
+            {' · '}اشتراك {s.reference ? <bdi className="billing-id" dir="ltr">{s.reference}</bdi> : <span className="billing-unavailable-inline">بدون رقم</span>}
+            {' · '}{s.status === 'active' ? 'نشط' : s.status === 'paused' ? 'موقوف مؤقتًا' : 'متوقف'}
+          </li>)}</ul>
         </div>}
         <div className="billing-panel-heading">
           <h4>الفواتير</h4>

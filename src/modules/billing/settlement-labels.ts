@@ -1,7 +1,7 @@
 // مصدر واحد لنصوص حالة التسوية وحالة المستند — القايمة والتصدير والصفحة وصورة الفاتورة كلهم بيقروا من هنا.
 // قرار المنسق 7 ديسمبر 2026: «مفيش عمود واحد مدموج. القايمة والتصدير يقرأوا نفس التصنيف.»
 import type { DocumentState, SettlementState } from './invoice-state';
-import type { FormStatusStep } from '../../web/form/form-status-types';
+import type { StatusStep } from '../../shared/status-steps';
 export const SETTLEMENT_TEXT: Record<SettlementState, string> = {
   unsettled: 'غير مسددة',
   partially_settled: 'مسددة جزئيًا',
@@ -35,8 +35,8 @@ export const documentText = (s: string | null | undefined): string =>
  * في `settlementHeadline` ومكانها الشريط المايل.
  */
 export type InvoiceBarState = 'draft' | 'issued' | 'void';
-const INVOICE_LIFECYCLE: FormStatusStep<InvoiceBarState>[] = [{ key: 'draft', label: DOCUMENT_TEXT.draft }, { key: 'issued', label: DOCUMENT_TEXT.issued }];
-export function invoiceBarSteps(document: string | null | undefined): { steps: FormStatusStep<InvoiceBarState>[]; active: InvoiceBarState } {
+const INVOICE_LIFECYCLE: StatusStep<InvoiceBarState>[] = [{ key: 'draft', label: DOCUMENT_TEXT.draft }, { key: 'issued', label: DOCUMENT_TEXT.issued }];
+export function invoiceBarSteps(document: string | null | undefined): { steps: StatusStep<InvoiceBarState>[]; active: InvoiceBarState } {
   if (document === 'draft') return { steps: INVOICE_LIFECYCLE, active: 'draft' };
   if (document === 'void') return { steps: [{ key: 'void', label: DOCUMENT_TEXT.void }], active: 'void' };
   return { steps: INVOICE_LIFECYCLE, active: 'issued' };

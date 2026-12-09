@@ -89,6 +89,20 @@ function webTargetKind(target) {
   return LAYER1_PATHS.has(seg) ? 'layer1' : 'app';
 }
 
+// ── (أ) موديول سيرفر بيستورد من `web/form` (٩ ديسمبر ٢٠٢٦) ─────────────────────────────
+// `web/form` فيه نوع/أدوات فورم، وموديول سيرفر (ملف `.ts` تحت `src/modules` مش في `ui/`) مالوش
+// يدخل عليه: اللي محتاجه نوع مشترك مكانه `src/shared`. التصنيف ده كان بيتحسب «دين» (ب) —
+// بيتطبع ومش بيفشّل، فدخل ٥٩ استيراد والبيسلاين اتوسّع بدل ما يتقفل. بقى P0 ومحروس.
+const FORM_DIR = `${join(srcDir, 'web', 'form')}${sep}`;
+function isServerModule(file) {
+  const rel = relative(srcDir, file).split(sep).join('/');
+  if (!rel.startsWith('modules/')) return false;
+  if (rel.split('/').includes('ui')) return false;
+  if (!rel.endsWith('.ts') || rel.endsWith('.d.ts') || rel.endsWith('.tsx')) return false;
+  if (rel.includes('/__tests__/')) return false;
+  return true;
+}
+
 const VIOLATIONS = {
   'web→domain': { severity: 'P0', rule: 'الشِل بيستورد من موديول — المفروض يستورد registry واحدة' },
   'domain→web': { severity: 'P0', rule: 'موديول بيستورد من الشِل — المشترك المفروض في src/shared' },
@@ -102,9 +116,10 @@ const SPLIT = {
   'domain→web:app': { kind: 'app', rule: 'موديول بيستورد كود تطبيق من الشِل (شِل/شاشة/نقل شبكة)' },
   'core→web:app': { kind: 'app', rule: 'core بيستورد كود تطبيق من الشِل' },
   'domain→web:layer1': { kind: 'layer1', rule: 'موديول بيستورد طبقة أولى مشتركة — دين الحركة الكبيرة' },
+  'domain→web:layer1-server': { kind: 'layer1-server', rule: 'موديول سيرفر بيستورد من web/form — النوع المشترك مكانه src/shared' },
   'core→web:layer1': { kind: 'layer1', rule: 'core بيستورد طبقة أولى مشتركة — دين الحركة الكبيرة' },
 };
-const GATED = ['web→domain', 'core→domain', 'domain→domain', 'domain→web:app', 'core→web:app'];
+const GATED = ['web→domain', 'core→domain', 'domain→domain', 'domain→web:app', 'core→web:app', 'domain→web:layer1-server'];
 
 const counts = Object.fromEntries(Object.keys(VIOLATIONS).map(k => [k, { prod: 0, test: 0, edges: [] }]));
 const split = Object.fromEntries(Object.keys(SPLIT).map(k => [k, { prod: 0, test: 0, edges: [] }]));
@@ -132,7 +147,9 @@ for (const file of walk(srcDir)) {
       const edge = `${relative(root, file)}:${i + 1} → ${spec}`;
       if (!isTest && counts[key].edges.length < 400) counts[key].edges.push(edge);
       if (key === 'domain→web' || key === 'core→web') {
-        const sk = `${key}:${webTargetKind(target)}`;
+        const kind = webTargetKind(target);
+        const serverForm = kind === 'layer1' && isServerModule(file) && target.startsWith(FORM_DIR);
+        const sk = `${key}:${serverForm ? 'layer1-server' : kind}`;
         split[sk][isTest ? 'test' : 'prod'] += 1;
         if (!isTest && split[sk].edges.length < 400) split[sk].edges.push(edge);
       }
@@ -151,6 +168,7 @@ const totals = {
   modulesToWeb: prodOnly['domain→web'] + prodOnly['core→web'],
   modulesToWebApp: splitOnly['domain→web:app'] + splitOnly['core→web:app'],
   modulesToWebLayer1: splitOnly['domain→web:layer1'] + splitOnly['core→web:layer1'],
+  modulesToWebLayer1Server: splitOnly['domain→web:layer1-server'] ?? 0,
   webToModules: prodOnly['web→domain'],
   coreToModules: prodOnly['core→domain'],
   domainToDomain: prodOnly['domain→domain'],
@@ -196,7 +214,9 @@ if (baseline?.counts) {
   for (const key of GATED) {
     const now = allCounts[key] ?? 0;
     const was = baseline.counts[key];
-    if (was === undefined) { tracked.push({ key, note: 'مش في البيسلاين — شغّل --update' }); continue; }
+    // ٩ ديسمبر ٢٠٢٦: مفتاح محروس مش موجود في البيسلاين = التصنيف مش محروس من غيره.
+    // كان بيتطبع «تنبيه» وبيعدّي — نفس عيلة «حارس بيطبع». بقى مخالفة بتفشّل.
+    if (was === undefined) { regressions.push({ key, was: null, now, missing: true }); continue; }
     if (now > was) regressions.push({ key, was, now });
     else if (now < was) improvements.push({ key, was, now });
   }
@@ -238,6 +258,7 @@ if (args.has('--json')) {
     const delta = was === undefined ? '' : now_(splitOnly[key], was);
     console.log(`      ${key.padEnd(16)} ${String(splitOnly[key]).padStart(4)}  (تست: ${split[key].test})  ${delta}`);
   }
+  console.log(`  (أ) موديول سيرفر بيستورد web/form — البوابة بتقفل عليها: ${splitOnly['domain→web:layer1-server'] ?? 0}`);
   if (!baseline) console.log('مفيش بيسلاين — شغّل --update مرة واحدة على الشجرة اللي البوابة هتنزل عليها.');
   if (improvements.length) console.log(`نزل: ${improvements.map(i => `${i.key} ${i.was}→${i.now}`).join(' · ')} — حدّث البيسلاين بـ--update في كوميت لوحده.`);
   for (const t of tracked) {
@@ -245,6 +266,10 @@ if (args.has('--json')) {
     else console.log(`دين الحركة الكبيرة اتغيّر: ${t.key} ${t.was} → ${t.now} (مش سبب لفشل البناء).`);
   }
   for (const r of regressions) {
+    if (r.missing) {
+      console.log(`\nمفتاح محروس مش موجود في البيسلاين: ${r.key} (${SPLIT[r.key]?.rule ?? VIOLATIONS[r.key]?.rule ?? ''}) — التصنيف مش محروس من غيره. شغّل --update.`);
+      continue;
+    }
     console.log(`\nزيادة في ${r.key}: ${r.was} → ${r.now} (${VIOLATIONS[r.key]?.rule ?? SPLIT[r.key]?.rule ?? ''})`);
     console.log('   أمثلة من الفئة (مش بالضرورة الجديدة) — القايمة الكاملة بـ--json:');
     const src = VIOLATIONS[r.key] ? counts[r.key] : split[r.key];
@@ -262,7 +287,9 @@ if (baseline?.provisional && !args.has('--update')) {
   console.error('الأرقام دي مرجع تاريخي مش بيسلاين. شغّل على شجرة التنفيذ: node scripts/layering-report.mjs --update');
   process.exit(3);
 }
-if (baseline?.counts && GATED.some(k => baseline.counts[k] === undefined) && !args.has('--update')) {
+// بيسلاين schema قديم (مفيهوش تقسيم (أ)/(ب)) → exit 3. المفتاح المحروس الناقص مش هنا،
+// ده بقى مخالفة عادية (exit 1) عشان الرسالة تقول اسم المفتاح بدل «البيسلاين قديم».
+if (baseline?.counts && baseline.schema !== 2 && !args.has('--update')) {
   console.error('البيسلاين قديم: مفيهوش تقسيم (أ)/(ب)، فالبوابة مش هتحكم على (أ) من غيره. شغّل: node scripts/layering-report.mjs --update');
   process.exit(3);
 }
@@ -313,7 +340,12 @@ function writeStepSummary() {
 writeStepSummary();
 
 if (regressions.length) {
-  console.error(`\nفشل: ${regressions.length} نوع مخالفة من نوع (أ) زاد. رجّع الاستيراد لمكانه، أو لو الزيادة مقصودة عدّل البيسلاين في نفس الكوميت مع سبب.`);
+  const missing = regressions.filter(r => r.missing).length;
+  const grown = regressions.length - missing;
+  const parts = [];
+  if (grown) parts.push(`${grown} نوع مخالفة من نوع (أ) زاد`);
+  if (missing) parts.push(`${missing} مفتاح محروس مش في البيسلاين`);
+  console.error(`\nفشل: ${parts.join(' · ')}. رجّع الاستيراد لمكانه، أو لو الزيادة مقصودة عدّل البيسلاين في نفس الكوميت مع سبب.`);
   process.exit(1);
 }
 if (!args.has('--json')) console.log('\nتمام: مفيش زيادة في (أ) على البيسلاين.');

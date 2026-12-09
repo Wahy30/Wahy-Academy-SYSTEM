@@ -23,6 +23,8 @@ export const readSubscriptions=(me:Me)=>{const s=permissionScope(me,'subscriptio
 export const readPackages=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
 export const seeMoney=(me:Me)=>permissionScope(me,'billing.read')==='all';
+/** قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): سعر الباقة السارية يتاح لأي حد بيقدر ينشئ اشتراك، مش فلوس. */
+export const seePrices=(me:Me)=>seeMoney(me)||permissionScope(me,'subscriptions.price')==='all';
 export const seeNotes=(me:Me)=>permissionScope(me,'subscriptions.write')==='all';
 export const readFamilyNames=(me:Me)=>readSubscriptions(me)&&!!permissionScope(me,'families.read');
 export const inFamilyNamesScope=(me:Me,f:FamilyNames)=>permissionScope(me,'families.read')==='all'||(permissionScope(me,'families.read')==='own'&&f.assignee_id===me.user.id);
@@ -59,7 +61,7 @@ function parseSubscription(v:unknown,me:Me):Subscription{
 function parsePackage(v:unknown,me:Me):Package{
   if(!record(v)||typeof v.active!=='boolean')throw malformed();
   const out:Package={...parsePackageRef(v),active:v.active};
-  if(seeMoney(me)&&v.prices!==undefined){if(!Array.isArray(v.prices))throw malformed();const prices=v.prices.map(parsePrice);if(!unique(prices))throw malformed();out.prices=prices;}
+  if(seePrices(me)&&v.prices!==undefined){if(!Array.isArray(v.prices))throw malformed();const prices=v.prices.map(parsePrice);if(!unique(prices))throw malformed();out.prices=prices;}
   return out;
 }
 function array(data:unknown,key:string):unknown[]{if(!record(data)||!Array.isArray(data[key]))throw malformed();return data[key] as unknown[];}
@@ -272,7 +274,7 @@ export async function bookingClash(me:Me,p:{teacher_id:string;child_id:string;pa
   });
 }
 export async function bookingPrice(me:Me,packageId:string,currency:string,startDate:string,signal:AbortSignal):Promise<Price|null>{
-  if(!canBookSubscription(me)||!seeMoney(me))throw denied();
+  if(!canBookSubscription(me)||!seePrices(me))throw denied();
   if(!nonempty(packageId)||!validCurrency(currency))throw invalid();
   const q=new URLSearchParams({package_id:packageId,currency,...(isIsoDate(startDate)?{start_date:startDate}:{})});
   const v=await api<unknown>('GET','/subscriptions/booking/price?'+q.toString(),undefined,signal);

@@ -130,8 +130,31 @@ describe('الاشتراك بسعر متنسخ', () => {
     expect(list.json.subscriptions).toHaveLength(1);expect(detail.json.subscription.id).toBe(s.id);
     for(const row of [...list.json.subscriptions,detail.json.subscription])for(const key of ['agreed_amount','price_list_id','currency'])expect(row).not.toHaveProperty(key);
     expect(packages.json.packages.length).toBeGreaterThan(0);
-    for(const pkg of packages.json.packages)expect(pkg).not.toHaveProperty('prices');
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المبيعات بقى ليها سعر الباقة السارية (subscriptions.price) لأنها اللي
+    // بتقول للأسرة بكام. اللي فضل ممنوع عليها هو المبلغ الحقيقي في سطر الاشتراك — وده اللي التست بيقيسه فوق.
+    expect(packages.json.packages[0]).toHaveProperty('prices');
     expect((await req('GET','/subscriptions/packages','admin')).json.packages[0]).toHaveProperty('prices');
+  });
+  // قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): «سعر الباقة السارية» مفتاح ضيق لأي حد بيقدر ينشئ اشتراك،
+  // والفلوس الحقيقية (agreed_amount/العملة/قائمة السعر) تفضل على billing.read. التست ده بيقيس الحدين مع بعض.
+  it('P1-T09-15: coordinator reads the active package price and no real money',async()=>{
+    const t=await teacher(),f=await family('+12125550906'),s=await subscribed(f.childId,t,30,[['18:00']]);
+    const packages=await req('GET','/subscriptions/packages','coordinator'),detail=await req('GET',`/subscriptions/${s.id}`,'coordinator');
+    expect(packages.status).toBe(200);
+    expect(packages.json.packages.some((p:{prices?:unknown[]})=>Array.isArray(p.prices)&&p.prices.length>0)).toBe(true);
+    expect(detail.status).toBe(200);
+    for(const key of ['agreed_amount','price_list_id','currency'])expect(detail.json.subscription).not.toHaveProperty(key);
+  });
+  // قرار المالك ٩ ديسمبر ٢٠٢٦: المبيعات بتشوف سعر الباقة السارية، ومش بتشوف المبلغ الحقيقي.
+  it('P1-T09-16: sales reads the active package price and no agreed amount',async()=>{
+    const t=await teacher(),f=await family('+12125550907'),s=await subscribed(f.childId,t,30,[['18:00']]);
+    const packages=await req('GET','/subscriptions/packages','sales'),detail=await req('GET',`/subscriptions/${s.id}`,'sales');
+    expect(packages.status).toBe(200);
+    expect(packages.json.packages.some((p:{prices?:unknown[]})=>Array.isArray(p.prices)&&p.prices.length>0)).toBe(true);
+    expect(detail.status).toBe(200);
+    for(const key of ['agreed_amount','price_list_id','currency'])expect(detail.json.subscription).not.toHaveProperty(key);
+    // والمدرس (من غير subscriptions.write ولا subscriptions.price) لسه من غير أسعار.
+    expect((await req('GET','/subscriptions/packages','teacher')).json.packages[0]).not.toHaveProperty('prices');
   });
 });
 

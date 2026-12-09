@@ -79,6 +79,10 @@ export async function commit(tx: Tx, ctx?: Pick<Ctx, 'deferCommit'>): Promise<vo
 
 // ---------- العرض ----------
 
+/** قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): «سعر الباقة السارية» مش فلوس — أي حد بيقدر ينشئ اشتراك لازم يشوفه
+ *  عشان يختار. الفلوس الفعلية (agreed_amount، الفواتير، المدفوعات، كشف حساب الأسرة) تفضل على billing.read. */
+const canSeePrices = (auth: Authorization) => canSeeMoney(auth) || effectiveScope(auth.principal, 'subscriptions.price') === 'all';
+
 /** الحقول المالية بتتشال من الرد لو الدور مش مسموحله (CLAUDE.md §١١) — agreed_amount للي معاه billing.read بس. */
 const canSeeMoney = (auth: Authorization) =>
   effectiveScope(auth.principal,'billing.read')==='all';
@@ -243,7 +247,7 @@ export async function enqueueLessonGeneration(ctx: Ctx): Promise<{ queued: boole
 
 export async function packages(ctx: Ctx) {
   const pk = await listPackages(ctx.db);
-  const prices = canSeeMoney(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;
+  const prices = canSeePrices(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;
   return {
     packages: pk.map((p) => ({
       id: p.id, key: p.key, lesson_minutes: p.lesson_minutes, lessons_per_week: p.lessons_per_week, active: p.active === 1,
@@ -400,7 +404,7 @@ function endDateOf(input: Input, startDate: string, fallback: string | null): st
  *  ومفيش تعديل من الفورم: السعر بيتغير من قائمة الأسعار بس (CLAUDE.md §٣).
  *  مين مش شايف فلوس بياخد null — مفيش تسريب مبلغ. */
 export async function bookingPrice(ctx: Ctx, q: Record<string, string | undefined>) {
-  if (!canSeeMoney(ctx.auth)) return { price: null };
+  if (!canSeePrices(ctx.auth)) return { price: null };
   const packageId = id(q.package_id, 'package_id');
   const currency = oneOf(q.currency, CURRENCIES, 'currency');
   const onDate = q.start_date !== undefined && isIsoDate(q.start_date) ? q.start_date : cairoToday(ctx.now);

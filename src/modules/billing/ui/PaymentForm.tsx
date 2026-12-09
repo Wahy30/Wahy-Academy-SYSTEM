@@ -2,13 +2,16 @@ import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, A
 import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
-import { CheckField, FormErrorSummary, RequiredMark, TextField, errorForId, useValidatedForm } from '../../../web/form';
+import { CheckField, FormErrorSummary, RequiredMark, TextField, errorForId, formMessage, useValidatedForm, type FormMessageKey } from '../../../web/form';
+import { FORBIDDEN_TEXT } from '../../../shared/error-text';
+/** كل نص الموظف بيقراه في الشاشة دي بييجي من كتالوج الرسايل. */
+const msg = (key: FormMessageKey, params?: Record<string, string | number>) => formMessage(key, { label: '', value: '', params });
 import { paymentFields, type PaymentDraft } from './payment-fields';
 import { cairoDateToUtc, todayInCairo } from '../../../web/format';
 /** B8-04: سبب تعطيل حذف التخصيص الوحيد. */
 /** سقف سطور التخصيص في الدفعة الواحدة — السبب بيتقال للمستخدم مش يتساب في tooltip. */
-export const ALLOC_MAX_REASON='أقصى ٥٠ سطر تخصيص في الدفعة الواحدة. قسّم الدفعة على دفعتين لو محتاج أكتر.';
-const ALLOC_MIN_REASON='لازم تفضل جهة واحدة على الأقل للدفعة. ضيف تخصيص تاني لو عايز تحذف ده.';
+export const ALLOC_MAX_REASON = msg('payAllocMax');
+const ALLOC_MIN_REASON = msg('payAllocMin');
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { usePanelHistory } from '../../../web/use-panel-history';
@@ -16,14 +19,14 @@ import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
 import { externalRefProblem } from '../../../shared/external-ref';
-import { moneyText, parseMinor, splitProblemText } from './money';
+import { moneyProblemText, moneyText, parseMinor, splitProblemText } from './money';
 import { AllocationList, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference, statusLabels, requestTone } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 type Line={id:string;invoice:string;amount:string};
 type Props={me:Me;mode:Mode;fixedFamily?:Pick<FamilySummary,'id'|'parent_name'>;initialInvoice?:Invoice;onSaved?:()=>void;onClose?:()=>void};
 export function PaymentForm(props:Props){
-  if(props.mode==='record'?!canRecord(props.me):!canRequest(props.me))return <ErrorState message="حسابك ملوش صلاحية يعمل الإجراء ده. كلّم المالك أو المحاسب المسؤول."/>;
-  if(!canRecord(props.me)&&!props.fixedFamily)return <ErrorState message="اختار الأسرة من بطاقة الأسرة الخاص بيها."/>;
+  if(props.mode==='record'?!canRecord(props.me):!canRequest(props.me))return <ErrorState message={FORBIDDEN_TEXT}/>;
+  if(!canRecord(props.me)&&!props.fixedFamily)return <ErrorState message={msg('payFamilyFromCard')}/>;
   return <Form {...props}/>;
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
@@ -73,14 +76,14 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
     if(total===null||!paidAt||!currency)return;
     const splitProblem=splitProblemText(total,allocations,currency);
-    if(splitProblem){setError(splitProblem);return;}
+    if(splitProblem){setError(moneyProblemText(splitProblem));return;}
     // QA المرحلة 2 (5 ديسمبر): تخصيص أكبر من المتبقي كان بيرجع رسالة حالة عامة. الرسالة بقت تقول المتبقي بالرقم.
     const rows=choices.resource.status==='ready'?choices.resource.data.rows:[];
     for(const a of allocations){
       const row=rows.find(r=>r.id===a.invoice_id);
       if(!row||typeof row.total!=='number')continue;
       const left=row.total-(row.allocated??0);
-      if(a.amount>left){setError(`المبلغ المخصص أكبر من المتبقي على الفاتورة ${row.reference??''} — المتبقي ${moneyText(left,currency)}.`.replace('  ',' '));return;}
+      if(a.amount>left){setError(msg('payOverRemaining', { reference: row.reference ?? '', left: moneyText(left, currency) }).replace('  ',' '));return;}
     }
     const external=externalRef.trim();
     // الرسالة والنمط من src/shared/external-ref.ts — نفس قاعدة السيرفر بالحرف، وكل حالة ليها رسالتها.
@@ -104,22 +107,22 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   if(receipt)return <Panel variant="billing" className="billing-receipt" role="status"><h3>{'payment_id' in receipt?(receipt.reference?<>إيصال دفع <bdi className="billing-id" dir="ltr">{receipt.reference}</bdi></>:'اتسجلت الدفعة'):'اتستلم طلب التسجيل'}</h3>{'payment_id' in receipt?<><Money amount={receipt.amount} currency={receipt.currency}/><p>رقم الدفعة: {receipt.reference?<bdi className="billing-id" dir="ltr">{receipt.reference}</bdi>:<UnavailableInline/>}</p><AllocationList items={receipt.allocations} currency={receipt.currency} label="الفواتير اللي اتوزّعت عليها الدفعة"/></>:<><StatusPill tone={requestTone(receipt.status)}>{statusLabels[receipt.status] ?? 'مش متاحة'}</StatusPill><p>مرجع الطلب: <bdi className="named-id billing-id" title={receipt.request_id}>{receipt.request_id}</bdi></p><p>الطلب المعلق مش دفعة مؤكدة ولا إيراد.</p></>}{onClose&&<ActionButton action={LOCAL_ACTION} label="رجوع" onClick={onClose} />}</Panel>;
   return <Panel variant="billing" className="billing-form"><header className="screen-heading"><div><h3>{mode==='record'?'تسجيل دفعة':'طلب تسجيل دفعة'}</h3><p className="hint">{mode==='record'?'تسجيل مبلغ اتستلم بالفعل، بدون تحصيل إلكتروني.':'الطلب بيتراجع بواسطة مسؤول تاني قبل تسجيله كدفعة.'}</p></div>{onClose&&<ActionButton busy={busy} action={LOCAL_ACTION} label="رجوع" onClick={onClose} />}</header>
     {error&&!mutation.uncertain&&<ErrorState message={error}/>}
-    {duplicate&&!mutation.uncertain&&<div className="billing-gap" role="alert"><p>{dupText||DUPLICATE_WARNING}</p><CheckField ariaLabel="اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين" checked={separate} onChange={setSeparate} label="اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين" /><div className="screen-actions"><ActionButton tone="primary" busy={mutation.pending} label="سجّلها كدفعة منفصلة" action={{visible:true,allowed:separate,reason:'علّم إن دي دفعة منفصلة الأول.'}} onClick={()=>void send({...duplicate,duplicate_ack:true})} /><ActionButton busy={mutation.pending} action={LOCAL_ACTION} label="إلغاء" onClick={()=>setDuplicate(null)} /></div></div>}
-    {mutation.uncertain&&<div className="billing-gap" role="alert"><p>{REASON_TEXT.result_uncertain}</p><CheckField ariaLabel="راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف" checked={retryReviewed} onChange={setRetryReviewed} label="راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف" /><ActionButton label="مراجعة إعادة المحاولة" action={{visible:true,allowed:retryReviewed&&!!attempt.current,reason:'راجع العملية وعلّم إنك عايز تعيد بنفس البيانات.'}} onClick={()=>{const draft=attempt.current;if(draft){setReview(draft);reviewPanel.openPanel('review');}}} /></div>}
+    {duplicate&&!mutation.uncertain&&<div className="billing-gap" role="alert"><p>{dupText||DUPLICATE_WARNING}</p><CheckField ariaLabel={msg('payMarkSeparateFirst')} checked={separate} onChange={setSeparate} label={msg('payMarkSeparateFirst')} /><div className="screen-actions"><ActionButton tone="primary" busy={mutation.pending} label="سجّلها كدفعة منفصلة" action={{visible:true,allowed:separate,reason:msg('payMarkSeparateFirst')}} onClick={()=>void send({...duplicate,duplicate_ack:true})} /><ActionButton busy={mutation.pending} action={LOCAL_ACTION} label="إلغاء" onClick={()=>setDuplicate(null)} /></div></div>}
+    {mutation.uncertain&&<div className="billing-gap" role="alert"><p>{REASON_TEXT.result_uncertain}</p><CheckField ariaLabel={msg('payReviewRetryFirst')} checked={retryReviewed} onChange={setRetryReviewed} label={msg('payReviewRetryFirst')} /><ActionButton label="مراجعة إعادة المحاولة" action={{visible:true,allowed:retryReviewed&&!!attempt.current,reason:msg('payReviewRetryFirst')}} onClick={()=>{const draft=attempt.current;if(draft){setReview(draft);reviewPanel.openPanel('review');}}} /></div>}
     <form noValidate onSubmit={form.onSubmit} autoComplete="off"><FormErrorSummary {...form.summary}/><FormSection disabled={busy} legend="بيانات الدفعة"><div className="billing-fields">
-      {fixedFamily?<TextField label="الأسرة" value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly />:<div><SearchSelect label="الأسرة" {...form.field('family_id')} value={family} emptyLabel="اختار الأسرة" placeholder="اكتب جزء من اسم الأسرة" noResultsLabel="مفيش أسرة قريبة من الاسم ده." load={loadFamilies} selectedLabel={familyName||null} onChange={v=>{setFamily(v);setFamilyName(familyLabels.current.get(v)??'');resetLines();}} /></div>}
+      {fixedFamily?<TextField label="الأسرة" value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly />:<div><SearchSelect label="الأسرة" {...form.field('family_id')} value={family} emptyLabel={msg('payFamilyEmpty')} placeholder={msg('payFamilyPlaceholder')} noResultsLabel="مفيش أسرة قريبة من الاسم ده." load={loadFamilies} selectedLabel={familyName||null} onChange={v=>{setFamily(v);setFamilyName(familyLabels.current.get(v)??'');resetLines();}} /></div>}
       <LabelSelect label="العملة" {...form.field('currency')} value={currency} emptyLabel="اختار العملة" options={CURRENCIES.map(c => ({ key: c, label: c }))} onChange={v => { setCurrency(v as Currency | ''); resetLines(); }} />
       <TextField label="المبلغ المستلم (بالعملة المختارة)" {...form.field('amount')} dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" />
       <DateField label="تاريخ الدفع (القاهرة)" {...form.field('paid_at')} value={date} onChange={setDate}/>
-      {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder="مثال: TRX-88213" help="نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين." />:null}
+      {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder={msg('payRefPlaceholder')} help={msg('payRefHelp')} />:null}
     {mode==='record'&&(accounts.resource.status==='error'
       // ٩ ديسمبر ٢٠٢٦: قايمة الحسابات فشلت = الحقل مش بيتعرض كأنه شغال وفاضي. قبل كده كان بيترسم بقايمة
       // فاضية من غير أي رسالة، فالموظف يسجّل على «الافتراضي (كاش)» وهو فاكر إنه اختار.
       ? <div className="billing-full"><ErrorState code={accounts.resource.code} read network={accounts.resource.network} retry={accounts.reload}/></div>
       // ليبل واحد للحقل: النص اللي كان برّه في `<label>` خام بقى ليبل الحقل نفسه، مش ليبلين لنفس الخانة.
       : <SearchSelect className="billing-full" label="الحساب المستلِم (نقدي، بنك، بوابة، محفظة)" value={accountId} emptyLabel="الافتراضي (كاش)" disabled={accounts.resource.status!=='ready'} help={accounts.resource.status!=='ready'?'بنجيب حسابات التحصيل…':undefined} options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} />)}
-    </div></FormSection><FormSection disabled={busy} legend="توزيع الدفعة على الفواتير"><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
-      {!privileged&&!salesChoices&&<p className="hint">اكتب معرّف الفاتورة اللي مع الأسرة في خانة «الفاتورة». الأسعار والأرصدة مش معروضة لحسابك.</p>}
+    </div></FormSection><FormSection disabled={busy} legend="توزيع الدفعة على الفواتير"><p className="hint">{msg('payAllocHint')}</p>
+      {!privileged&&!salesChoices&&<p className="hint">{msg('payInvoiceHint')}</p>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<EmptyState message={`مفيش فواتير غير مسددة أو مسددة جزئيًا بالعملة دي في الصفحة الحالية.`} />}</>}</Result>}
       {lines.map((line,i)=><div className="billing-allocation-edit" key={line.id}>
         {privileged||salesChoices?<label>الفاتورة {(i+1).toLocaleString('ar-EG-u-nu-latn')}<RequiredMark/><LabelSelect bare label={'الفاتورة '+(i+1).toLocaleString('ar-EG-u-nu-latn')} ariaLabel={'الفاتورة '+(i+1).toLocaleString('ar-EG-u-nu-latn')} id={`pay-line-${i}-invoice`} message={errorForId(form.result,`pay-line-${i}-invoice`)?.message} required value={line.invoice} disabled={!family||!currency} describedBy={(!family||!currency)?'alloc-invoice-reason':undefined} title={!family ? 'اختار الأسرة الأول.' : !currency ? 'اختار العملة الأول.' : undefined} emptyLabel="اختار الفاتورة" options={[...(line.invoice&&!selectable.some(a=>a.id===line.invoice)&&!salesChoices?.some(a=>a.id===line.invoice)?[{key:line.invoice,label:line.invoice}]:[]),...(privileged?selectable.map(a=>({key:a.id,label:'فاتورة '+(a.reference ?? noInvoiceReference)+' · '+a.due_date,reason:a.id})):(salesChoices??[]).map(a=>({key:a.id,label:a.label})))]} onChange={v=>changeLine(line.id,{invoice:v})} /></label>:<TextField label={'الفاتورة '+(i+1).toLocaleString('ar-EG-u-nu-latn')} ariaLabel={'الفاتورة '+(i+1).toLocaleString('ar-EG-u-nu-latn')} id={`pay-line-${i}-invoice`} error={errorForId(form.result,`pay-line-${i}-invoice`)?.message} required dir="ltr" value={line.invoice} onChange={v=>changeLine(line.id,{invoice:v})} maxLength={26} />}

@@ -129,7 +129,14 @@ describe('معيار التمام: إتاحة ٨ مساءً القاهرة لع�
     const t = await teacher();
     const r = await slot(t.teacher.id, { weekday: 6, start_local: '22:00', end_local: '02:00' });
     expect(r.status).toBe(201);
-    expect(r.json.availability.map((a: any) => [a.weekday, a.start_local, a.end_local])).toEqual([[0, '00:00', '02:00'], [6, '22:00', '24:00']]);
+    // 0208: التخزين لسه صفين (تصميم مقصود)، والـAPI بقى بيرجّع **فترة واحدة** بسطر واحد.
+    const raw = await env.DB.prepare('SELECT weekday, start_local, end_local, span_id FROM teacher_availability ORDER BY weekday').all<any>();
+    expect(raw.results.map((a: any) => [a.weekday, a.start_local, a.end_local])).toEqual([[0, '00:00', '02:00'], [6, '22:00', '24:00']]);
+    expect(raw.results[0].span_id).toBeTruthy();
+    expect(raw.results[0].span_id).toBe(raw.results[1].span_id);
+    expect(r.json.availability.map((a: any) => [a.weekday, a.start_local, a.end_local])).toEqual([[6, '22:00', '02:00']]);
+    expect(r.json.availability[0]).toMatchObject({ overnight: true, broken: false });
+    expect(r.json.availability[0].ids).toHaveLength(2);
     const o = (await occ(t.teacher.id, '2026-01-03', 2, NY)).json.occurrences;
     expect(o).toHaveLength(1);
     expect(o[0]).toMatchObject({ cairo: { date: '2026-01-03', start: '22:00', end: '02:00', end_date: '2026-01-04' } });

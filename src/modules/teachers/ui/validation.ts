@@ -5,7 +5,16 @@ import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS, DEFAULT_
 // من غير حافة موديول→موديول. لسه بيتصدّر من هنا زي الأول، فكل الاستيرادات القديمة شغالة.
 import type { Teacher } from '../../../shared/teacher-choice';
 export type { Teacher } from '../../../shared/teacher-choice';
-export interface Slot { id:string; weekday:number; start_local:string; end_local:string; tz:string; updated_at:string }
+/**
+ * فترة إتاحة واحدة زي ما الشاشة بتشوفها (0208).
+ * - `id` = عنوان الفترة في المسار (PATCH/DELETE /availability/:slotId)؛ الخدمة بتلاقي الفترة كلها منه.
+ * - `span_id` = الفترة العابرة لنص الليل بتتخزن صفين بنفس الـspan_id، والشاشة بتعرضها **سطر واحد**.
+ * - `ids` = الصفوف اللي بتكوّن الفترة (واحد، أو اتنين لو عابرة نص الليل).
+ * - `broken` = نص فترة: النص التاني مش موجود. بيظهر بعلامة، مش بيتخفي.
+ * التلاتة اختيارية في النوع لأن كل فترة قديمة (من غير span) معناها بالظبط ids=[id] و span_id=null و broken=false؛
+ * parsePeriod بيملّيهم من الواير دايمًا، والمساعدين تحت بيعملوا نفس الافتراض في مكان واحد.
+ */
+export interface Slot { id:string; weekday:number; start_local:string; end_local:string; tz:string; updated_at:string; span_id?:string|null; ids?:string[]; broken?:boolean }
 export interface Profile { teacher:Teacher; availability:Slot[]; /** 0092 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ default_join_url?:string|null }
 export interface Staff { id:string; name:string; role:string; active:boolean }
 export type TeacherDraft={name:string;gender:string;subjects:string[];languages:string[];max_weekly_minutes:string;active:boolean;user_id:string|null};
@@ -18,7 +27,16 @@ const hasKey=(keys:readonly string[],value:string)=>keys.includes(value);
 const keysIn=(values:string[],keys:readonly string[])=>values.every(v=>keys.includes(v));
 export const compareText=(a:string,b:string)=>a<b?-1:a>b?1:0;
 export const orderedTeachers=(rows:readonly Teacher[])=>[...rows].sort((a,b)=>compareText(a.name,b.name)||compareText(a.id,b.id));
-export const orderedSlots=(rows:readonly Slot[])=>[...rows].sort((a,b)=>a.weekday-b.weekday||compareText(a.start_local,b.start_local)||compareText(a.id,b.id));
+export const periodIds=(s:Slot)=>s.ids??[s.id];
+export const periodKey=(s:Slot)=>s.span_id??s.id;
+export const isBroken=(s:Slot)=>!!s.broken;
+export const isOvernight=(s:Slot)=>s.end_local<s.start_local;
+/** الفترة ← فترات بسيطة على الأيام (العابرة لنص الليل = اتنين). مصدر واحد للمقارنة والتداخل. */
+export function periodRanges(s:Slot):Range[]{
+  if(!isOvernight(s))return [{weekday:s.weekday,start_local:s.start_local,end_local:s.end_local,tz:s.tz}];
+  return [{weekday:s.weekday,start_local:s.start_local,end_local:'24:00',tz:s.tz},{weekday:(s.weekday+1)%7,start_local:'00:00',end_local:s.end_local,tz:s.tz}];
+}
+export const orderedSlots=(rows:readonly Slot[])=>[...rows].sort((a,b)=>a.weekday-b.weekday||compareText(a.start_local,b.start_local)||compareText(periodKey(a),periodKey(b)));
 /**
  * خانات ملف المدرس — الوصف هنا، والشاشة بتربط بس (قرار أحمد، ٨ ديسمبر ٢٠٢٦).
  * القواعد بترجّع مفاتيح من كتالوج `web/form/messages.ts`: مفيش نص رسالة في الملف ده ولا في الشاشة.
@@ -62,19 +80,21 @@ export function teacherBody(d:TeacherDraft,original:Teacher|undefined,staff:read
   return body;
 }
 export const slotDraft=(slots:readonly Slot[],slot?:Slot):SlotDraft=>({weekday:slot?String(slot.weekday):'',start_local:slot?.start_local??'',end_local:slot?.end_local??'',tz:slot?.tz??slots[0]?.tz??DEFAULT_AVAILABILITY_TZ});
-export function splitRange(d:SlotDraft,editing:boolean):Range[]|null {
+export function splitRange(d:SlotDraft):Range[]|null {
   const weekday=Number(d.weekday);
   if(d.weekday===''||!Number.isInteger(weekday)||weekday<0||weekday>6||!isLocalTime(d.start_local)||!isLocalTime(d.end_local,true)||!isIanaZone(d.tz))return null;
-  const start=d.start_local,end=!editing&&d.end_local==='00:00'&&start!=='00:00'?'24:00':d.end_local,tz=canonicalZone(d.tz);
+  // 0208: نفس القاعدة على الإنشاء والتعديل — «00:00» في النهاية = آخر اليوم، والنهاية الأقل من البداية = فترة عابرة.
+  const start=d.start_local,end=d.end_local==='00:00'&&start!=='00:00'?'24:00':d.end_local,tz=canonicalZone(d.tz);
   if(start===end)return null;
   if(end>start)return [{weekday,start_local:start,end_local:end,tz}];
-  if(editing)return null;
   return [{weekday,start_local:start,end_local:'24:00',tz},{weekday:(weekday+1)%7,start_local:'00:00',end_local:end,tz}];
 }
 export function slotChange(d:SlotDraft,slots:readonly Slot[],original?:Slot):{body:Range&{expected_updated_at?:string};ranges:Range[]}|null {
-  const ranges=splitRange(d,!!original);
+  const ranges=splitRange(d);
   if(!ranges)return null;
-  const other=slots.filter(s=>s.id!==original?.id);
+  // استبعاد الفترة اللي بتتعدّل كلها (صف واحد أو اتنين)، مش صف واحد بس.
+  const skip=original?periodIds(original):[];
+  const other=slots.filter(s=>!skip.includes(s.id)).flatMap(periodRanges);
   if(!original&&slots.length+ranges.length>MAX_RANGES)return null;
   if(other.some(s=>canonicalZone(s.tz)!==ranges[0]!.tz))return null;
   if(ranges.some(r=>other.some(s=>s.weekday===r.weekday&&s.start_local<r.end_local&&s.end_local>r.start_local)))return null;

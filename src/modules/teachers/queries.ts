@@ -26,7 +26,49 @@ export interface AvailabilityRow {
   start_local: string;
   end_local: string;
   tz: string;
+  /** 0208: نصّي الفترة العابرة لنص الليل ليهم نفس القيمة. NULL = فترة عادية. */
+  span_id: string | null;
   updated_at: string;
+}
+
+/** الفترة اللي بتتعرض للموظف: نصّي الفترة العابرة سطر واحد، والصف اليتيم بيطلع `broken`. */
+export interface AvailabilityPeriod {
+  span_id: string | null;
+  ids: string[];
+  weekday: number;
+  start_local: string;
+  end_local: string;
+  tz: string;
+  overnight: boolean;
+  broken: boolean;
+  updated_at: string;
+}
+
+/**
+ * التجميع الوحيد (مصدر واحد): الصفوف الخام ← فترات.
+ * - صفوف بنفس `span_id` = فترة عابرة واحدة (يومين متتاليين).
+ * - صف واحد بـ`span_id` = نص فترة (النص التاني اتمسح) ← `broken: true` وبيتعرض بعلامة، مش بيتخفي.
+ */
+export function spansOf(rows: readonly AvailabilityRow[]): AvailabilityPeriod[] {
+  const groups = new Map<string, AvailabilityRow[]>();
+  const out: AvailabilityPeriod[] = [];
+  for (const r of rows) {
+    if (!r.span_id) {
+      out.push({ span_id: null, ids: [r.id], weekday: r.weekday, start_local: r.start_local, end_local: r.end_local, tz: r.tz, overnight: false, broken: false, updated_at: r.updated_at });
+      continue;
+    }
+    const g = groups.get(r.span_id);
+    if (g) g.push(r); else groups.set(r.span_id, [r]);
+  }
+  for (const [span, g] of groups) {
+    const first = g.find((r) => r.end_local === '24:00') ?? [...g].sort((a, b) => a.weekday - b.weekday || a.start_local.localeCompare(b.start_local))[0]!;
+    const second = g.find((r) => r.id !== first.id);
+    const updated = g.map((r) => r.updated_at).sort().at(-1) ?? '';
+    out.push(second
+      ? { span_id: span, ids: [first.id, second.id], weekday: first.weekday, start_local: first.start_local, end_local: second.end_local, tz: first.tz, overnight: true, broken: false, updated_at: updated }
+      : { span_id: span, ids: [first.id], weekday: first.weekday, start_local: first.start_local, end_local: first.end_local, tz: first.tz, overnight: false, broken: true, updated_at: updated });
+  }
+  return out.sort((a, b) => a.weekday - b.weekday || a.start_local.localeCompare(b.start_local));
 }
 
 export interface RateRow {
@@ -131,7 +173,7 @@ export const availabilitySnapshot = (rows: readonly { id: string; updated_at: st
 export async function availabilityOf(db: D1Database, teacherId: string): Promise<AvailabilityRow[]> {
   const { results } = await db
     .prepare(
-      `SELECT id, teacher_id, weekday, start_local, end_local, tz, updated_at FROM teacher_availability
+      `SELECT id, teacher_id, weekday, start_local, end_local, tz, span_id, updated_at FROM teacher_availability
        WHERE teacher_id = ?1 AND deleted_at IS NULL ORDER BY weekday, start_local, id`,
     )
     .bind(teacherId)

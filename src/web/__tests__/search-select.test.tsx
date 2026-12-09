@@ -1,0 +1,87 @@
+// اختبار الكومبوننت المشترك للاختيار القابل للبحث (٨ ديسمبر ٢٠٢٦).
+// اللي بيتأكد هنا: الكتابة جزئية بتفلتر بالتطبيع العربي، الكيبورد بيختار، الخيار المقفول ما بيتختارش،
+// والبحث بالسيرفر بيتنده بالكلمة اللي اتكتبت (مش فلترة محلية) وبيرجّع نتايجه في القايمة.
+import { afterEach, expect, it, vi } from 'vitest';
+import { act, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { SearchSelect } from '../ui';
+
+const settle = async (ms = 450) => { await act(async () => { await new Promise((resolve) => setTimeout(resolve, ms)); }); };
+const type = async (box: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+    box.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+};
+const key = async (box: HTMLInputElement, name: string) => {
+  await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })); });
+};
+const shown = (host: HTMLElement) => [...host.querySelectorAll('[role="option"]')].map((option) => option.textContent ?? '');
+
+async function mount(element: React.ReactElement) {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(element));
+  const box = host.querySelector<HTMLInputElement>('[data-search-select-input]')!;
+  return { host, root, box, close: async () => { await act(async () => root.unmount()); host.remove(); } };
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+it('typing part of a name returns every close name, with Arabic normalization', async () => {
+  const options = [{ key: 'a', label: 'أحمد علي' }, { key: 'b', label: 'هالة محمد' }, { key: 'c', label: 'محمود أحمد' }];
+  const page = await mount(<SearchSelect label="الاسم" value="" onChange={() => {}} options={options} />);
+  await act(async () => page.box.focus());
+  expect(shown(page.host)).toEqual(['أحمد علي', 'هالة محمد', 'محمود أحمد']);
+  // «احمد» بالهمزة المكسورة والكتابة العادية بيلاقوا «أحمد» — ومطابقة جزئية في أي موضع.
+  await type(page.box, 'احمد');
+  expect(shown(page.host)).toEqual(['أحمد علي', 'محمود أحمد']);
+  await type(page.box, 'هاله');
+  expect(shown(page.host)).toEqual(['هالة محمد']);
+  await page.close();
+});
+
+function Controlled({ options, onChoose }: { options: { key: string; label: string }[]; onChoose: (key: string) => void }) {
+  const [value, setValue] = useState('');
+  return <SearchSelect label="الأسرة" value={value} onChange={(key) => { setValue(key); onChoose(key); }} options={options} />;
+}
+
+it('the keyboard picks the highlighted name and the field shows the name, never the id', async () => {
+  const chosen = vi.fn();
+  const options = [{ key: 'ID-01M8W90N', label: 'أسرة تجريبية' }, { key: 'ID-01M8W90P', label: 'أسرة تانية' }];
+  const page = await mount(<Controlled options={options} onChoose={chosen} />);
+  await act(async () => page.box.focus());
+  await key(page.box, 'ArrowDown');
+  await key(page.box, 'Enter');
+  expect(chosen).toHaveBeenCalledWith('ID-01M8W90P');
+  expect(page.box.value).toBe('أسرة تانية');
+  expect(page.box.value).not.toMatch(/01M8W90/);
+  await page.close();
+});
+
+it('a disabled option is skipped by the keyboard and cannot be clicked', async () => {
+  const chosen = vi.fn();
+  const options = [{ key: 'a', label: 'مدرس من غير حساب', disabled: true, reason: 'المدرس ده من غير حساب دخول' }];
+  const page = await mount(<SearchSelect label="المدرس" value="" onChange={chosen} options={options} />);
+  await act(async () => page.box.focus());
+  const option = page.host.querySelector('[role="option"]')!;
+  expect(option.getAttribute('aria-disabled')).toBe('true');
+  await act(async () => { option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  await key(page.box, 'Enter');
+  expect(chosen).not.toHaveBeenCalled();
+  await page.close();
+});
+
+it('a server search is called with what was typed, not with the whole list', async () => {
+  const load = vi.fn(async (query: string) => ({ options: query ? [{ key: 'f1', label: 'أسرة ' + query }] : [], nextCursor: null }));
+  const page = await mount(<SearchSelect label="الأسرة" value="" onChange={() => {}} load={load} />);
+  await act(async () => page.box.focus());
+  await settle();
+  expect(load).toHaveBeenLastCalledWith('', expect.any(AbortSignal));
+  await type(page.box, 'سلمى');
+  await settle();
+  expect(load).toHaveBeenLastCalledWith('سلمى', expect.any(AbortSignal));
+  expect(shown(page.host)).toEqual(['أسرة سلمى']);
+  await page.close();
+});

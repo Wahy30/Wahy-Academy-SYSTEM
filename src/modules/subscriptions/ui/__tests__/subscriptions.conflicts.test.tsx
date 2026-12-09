@@ -144,7 +144,7 @@ describe('conflict DOM gates, display and input handling',()=>{
   });
   it('resolved detail says a lesson was created and never prints internal ids',async()=>{
     await render(<ConflictDetail me={actor} conflict={made} onBack={vi.fn()} onSaved={vi.fn()}/>);
-    expect(host.textContent).toContain('تم إنشاء حصة بديلة');expect(host.textContent).not.toContain(makeupLesson.id);expect(host.textContent).not.toContain(made.id);expect(host.textContent).not.toContain(made.subscription_id);expect(host.querySelector('[data-id="'+makeupLesson.id+'"]')).not.toBeNull();expect(host.textContent).toContain('تعويض');expect(host.textContent).toContain('اتحل');
+    expect(host.textContent).toContain('اتعملت حصة بديلة');expect(host.textContent).not.toContain(makeupLesson.id);expect(host.textContent).not.toContain(made.id);expect(host.textContent).not.toContain(made.subscription_id);expect(host.querySelector('[data-id="'+makeupLesson.id+'"]')).not.toBeNull();expect(host.textContent).toContain('تعويض');expect(host.textContent).toContain('اتحل');
   });
   it('list limit notice even when empty',async()=>{await render(<ConflictList data={{rows:[],limitReached:true}} onOpen={vi.fn()}/>);expect(host.textContent).toContain('النتائج ممكن تكون غير كاملة');});
   it('direct sales resolution form cannot load or submit',async()=>{

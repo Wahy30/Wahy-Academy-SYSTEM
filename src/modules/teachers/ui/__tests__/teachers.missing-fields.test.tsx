@@ -19,19 +19,19 @@ describe('teacher form missing fields (B8-16)',()=>{
   async function set(id:string,value:string){const el=host.querySelector<HTMLInputElement|HTMLSelectElement>('#'+id)!;await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});}
   it('names only what is still missing, marks each field, and focuses the first one',async()=>{
     await act(async()=>root.render(<TeacherForm me={me} labels={labels} busy={false} onSave={d=>saved.push(d)} onCancel={()=>{}}/>));
-    expect(button('حفظ الملف').disabled).toBe(false);
-    await click('حفظ الملف');
+    expect(button('حفظ').disabled).toBe(false);
+    await click('حفظ');
     expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: اسم المدرس، النوع، الحد الأسبوعي بالدقائق.');
     expect(host.textContent).toContain('اكتب اسم المدرس، 120 حرف كحد أقصى.');expect(host.textContent).toContain('اختار النوع.');expect(host.textContent).toContain('اكتب الحد الأسبوعي بالدقائق');
     expect(document.activeElement).toBe(host.querySelector('#teacher-name'));
-    await set('teacher-name','مدرس تجريبي');await click('حفظ الملف');
+    await set('teacher-name','مدرس تجريبي');await click('حفظ');
     expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: النوع، الحد الأسبوعي بالدقائق.');
     expect(host.textContent).not.toContain('اكتب اسم المدرس، 120 حرف كحد أقصى.');
     expect(document.activeElement).toBe(host.querySelector('#teacher-gender'));
-    await set('teacher-gender','female');await click('حفظ الملف');
+    await set('teacher-gender','female');await click('حفظ');
     expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: الحد الأسبوعي بالدقائق.');
     expect(document.activeElement).toBe(host.querySelector('#teacher-max_weekly_minutes'));
-    await set('teacher-max_weekly_minutes','600');await click('حفظ الملف');
+    await set('teacher-max_weekly_minutes','600');await click('حفظ');
     expect(saved).toHaveLength(1);expect(host.querySelector('.field-error')).toBeNull();
   });
 });

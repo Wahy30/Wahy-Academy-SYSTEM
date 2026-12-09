@@ -56,7 +56,7 @@ it('اسم المدرس المكرر بيسأل الأول، والإعادة ب
     await type(host.querySelector<HTMLInputElement>('#teacher-name')!, 'مدرس مكرر');
     await type(host.querySelector<HTMLSelectElement>('#teacher-gender')!, 'male');
     await type(host.querySelector<HTMLInputElement>('#teacher-max_weekly_minutes')!, '600');
-    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الملف')!;
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ')!;
     await act(async () => save.click());
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(posts).toHaveLength(1);
@@ -115,7 +115,7 @@ it('اسم الأسرة المكرر بيسأل الأول، والإعادة ب
     if (when) await pickDateTime(host, when, '2027-01-01T10:00');
     const phone = host.querySelector<HTMLInputElement>('#family-phone-0') ?? byLabel('رقم التواصل');
     if (phone) await type(phone, '+201000000001');
-    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ الأسرة');
+    const save = [...host.querySelectorAll('button')].find((b) => b.textContent === 'حفظ');
     expect(save, 'زرار حفظ الأسرة').toBeDefined();
     await act(async () => save!.click());
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });

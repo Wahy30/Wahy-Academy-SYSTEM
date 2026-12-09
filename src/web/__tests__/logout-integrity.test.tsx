@@ -126,7 +126,7 @@ describe('family portal (PublicPages)', () => {
       return response({ ok: true });
     });
     await render(<Portal />);
-    expect(host.textContent).toContain('مقدرناش نسجّل خروجك'); // شاشة إعادة المحاولة مش loading للأبد
+    expect(host.textContent).toContain('تعذر تسجيل خروجك'); // شاشة إعادة المحاولة مش loading للأبد
     expect(meCalls).toBe(0);
   });
   // QA 4 Dec 2026: إيميل زي «abc» كان بيرجّع صفحة خطأ عامة والفورم بتختفي — لازم رسالة تحت الخانة والفورم تفضل.

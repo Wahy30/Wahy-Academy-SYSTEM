@@ -21,7 +21,7 @@ const FIELDS: { key: Exclude<keyof AcademyInfo, 'logo_has_name'>; label: string;
 /** بيانات الأكاديمية: المصدر الوحيد لاسم الأكاديمية والشعار والتواصل في الفواتير. للمالك فقط. الحقل الفاضي مش بيظهر في أي مستند. */
 export function AcademySettings({ canEdit }: { canEdit: boolean }) {
   const [form, setForm] = useState<AcademyInfo | null>(null), [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false);
-  useEffect(() => { const ac = new AbortController(); api<unknown>('GET', '/settings/academy', undefined, ac.signal).then(v => { if (!ac.signal.aborted) setForm(normalizeAcademy(v)); }).catch(() => { if (!ac.signal.aborted) setMsg({ ok: false, text: 'معرفتش أحمّل بيانات الأكاديمية، حاول تاني.' }); }); return () => ac.abort(); }, []);
+  useEffect(() => { const ac = new AbortController(); api<unknown>('GET', '/settings/academy', undefined, ac.signal).then(v => { if (!ac.signal.aborted) setForm(normalizeAcademy(v)); }).catch(() => { if (!ac.signal.aborted) setMsg({ ok: false, text: 'تعذر تحميل بيانات الأكاديمية، حاول تاني.' }); }); return () => ac.abort(); }, []);
   async function save(e: FormEvent) {
     e.preventDefault(); if (!form || busy || !canEdit) return;
     const bad = profileProblem(form);
@@ -43,7 +43,7 @@ export function AcademySettings({ canEdit }: { canEdit: boolean }) {
       const after = normalizeAcademy(await api<unknown>('POST', '/settings/academy/logo', { data_base64 }, undefined, { 'image must be PNG, JPG or WebP': 'الشعار لازم يكون PNG أو JPG أو WebP. اختار صورة بإحدى الصيغ دي.', 'image too large': 'حجم الشعار أكبر من 512 كيلوبايت.', 'body too large': 'حجم الشعار أكبر من المسموح.' }));
       setForm(after);
       setMsg({ ok: true, text: 'اترفع الشعار الجديد وبيظهر دلوقتي في الفاتورة وصفحة دخول ولي الأمر وهيدر السيستم.' });
-    } catch { setMsg({ ok: false, text: 'معرفتش أرفع الشعار، حاول تاني.' }); }
+    } catch { setMsg({ ok: false, text: 'تعذر رفع الشعار، حاول تاني.' }); }
     finally { setLogoBusy(false); }
   }
   return <Panel variant="config" aria-labelledby="academy-h"><h3 id="academy-h">بيانات الأكاديمية</h3>

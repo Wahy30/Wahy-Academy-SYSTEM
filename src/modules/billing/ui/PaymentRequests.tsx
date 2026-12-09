@@ -18,14 +18,14 @@ export function PaymentRequests({me,familyName,onChanged,status,onStatus}:{me:Me
   function open(row:PaymentRequest,kind:'confirm'|'reject'){if(busy)return;setReason('');setNote('');setNotice('');setAction({row,kind});}
   async function confirmSeparate(row:PaymentRequest){if(busy)return;setDuplicate(null);
     const result=await mutation.run(s=>decide(me,row,'confirm',{duplicate_ack:true},s));
-    if(result.status==='success'){setNotice('تم تأكيد الطلب وتسجيل الدفعة.');panel.closePanel();list.reload();onChanged();}
+    if(result.status==='success'){setNotice('اتأكد الطلب واتسجلت الدفعة.');panel.closePanel();list.reload();onChanged();}
     if(result.status==='error')list.reload();
     if(result.status==='uncertain'){setUncertainId(row.id);setReviewing(false);}
   }
   async function apply(){if(!action||busy)return;setDuplicate(null);
     if(action.kind==='reject'&&(!selected||(selected.requires_note&&!note.trim())||Array.from(note).length>200))return;
     const result=await mutation.run(s=>decide(me,action.row,action.kind,action.kind==='confirm'?{}:{reason_code:reason,...(note.trim()?{reason_note:note.trim()}:{})},s));
-    if(result.status==='success'){setNotice(action.kind==='confirm'?'تم تأكيد الطلب وتسجيل الدفعة.':'تم رفض الطلب.');setAction(null);panel.closePanel();list.reload();onChanged();}
+    if(result.status==='success'){setNotice(action.kind==='confirm'?'اتأكد الطلب واتسجلت الدفعة.':'اترفض الطلب.');setAction(null);panel.closePanel();list.reload();onChanged();}
     if(result.status==='error'){if(action.kind==='confirm'&&result.code==='conflict'&&isDuplicateMessage(result.message)){setDuplicate(action.row);}setAction(null);list.reload();}
     if(result.status==='uncertain'){setUncertainId(action.row.id);setAction(null);setReviewing(false);}
   }

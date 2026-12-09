@@ -71,14 +71,20 @@ function expenseNotDraft(e:ExpenseState|null,version:number):never{
   return conflict('expense draft changed','record_changed');
 }
 export async function reviseExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
+  // تعديل المسودة صلاحية كتابة مصروف مش إدارة دفتر (قرار 9 ديسمبر 2026، خلية ٧): المحاسب بيعدّل مسودة، والمرحّل بيتقفل.
+  const actor=await expenseWriteAuth(ctx),v=fields(input,['expense_id','expected_version','expense']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),f=expenseFacts(ctx,v.expense),e=await expenseState(ctx.db,id);
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   await expenseCategory(ctx,f.category_code);if(sameFacts(e,f))return {expense_id:id,version};
   const stored=newExpenseFacts(f,id,true);if(sameFacts(e,stored))return {expense_id:id,version};
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'draft',stored,null,null,null,null,false,e);await commitExpense(ctx);return {expense_id:id,version:version+1};
 }
 export async function cancelExpense(ctx:Ctx,input:unknown){
-  const actor=await ledgerAuth(ctx),v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
+  // إلغاء مسودة = نفس سياسة تعديل المسودة (قرار ٩ ديسمبر ٢٠٢٦). المصروف المرحّل يفضل على ledgerAuth (مالك/أدمن).
+  const preId=typeof (input as {expense_id?:unknown})?.expense_id==='string'?(input as {expense_id:string}).expense_id:'';
+  const pre=preId?await expenseState(ctx.db,preId):null;
+  const actor=await expenseWriteAuth(ctx);
+  if(!pre||pre.status!=='draft')await ledgerAuth(ctx);
+  const v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=pre??await expenseState(ctx.db,id);
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   requireAccountingReason('expense_cancel',why);

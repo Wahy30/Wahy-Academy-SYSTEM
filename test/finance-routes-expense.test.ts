@@ -162,7 +162,7 @@ describe('AD-01/02 manual ad spend (owner only, AC-AD0)', () => {
   });
 });
 
-it('accountant can read a real expense, create a draft and see the catalog/drafts, but cannot revise, confirm, cancel, void or pay', async () => {
+it('accountant can read a real expense, create a draft, see the catalog/drafts and revise a draft, but cannot confirm, cancel, void or pay', async () => {
   const acct=storedRoleOf('accountant'); // users.role CHECK allows six roles only (migration 0005); the accountant is stored as coordinator with role_key='accountant' (migration 0156)
   // تنظيف قبل الإدخال: id ثابت من غير تنظيف بيكسر الملف لو اتشغّل بعد ملف تاني في نفس العملية (UNIQUE users.id).
   await run("DELETE FROM users WHERE id='u_accountant'");
@@ -170,21 +170,50 @@ it('accountant can read a real expense, create a draft and see the catalog/draft
   const id=await draft();
   const read=await ok<{expense:{expense_id:string}}>(http('GET',e(id),{role:'accountant'}));
   expect(read.expense.expense_id).toBe(id);
-  // قرار ٧ ديسمبر ٢٠٢٦ (EXPENSE_ACCESS.write + تريجر 0188): المحاسب بيسجّل المصروف — **الإنشاء بس**.
+  // قرار ٧ ديسمبر ٢٠٢٦ (EXPENSE_ACCESS.write + تريجر 0188): المحاسب بيسجّل المصروف.
   // مبلغ مختلف عن مصروفات التستات التانية عشان حارس التكرار ما يرفضوش.
   const made=await ok<{expense_id:string}>(http('POST','/billing/expenses',{role:'accountant',body:{expense:facts({amount:1300}),idempotency_key:uuid()}}));
   expect(made.expense_id).toBeTruthy();
   // وبيشوف كتالوج التصنيفات والمسودات، وإلا ينشئ ومايعرفش يختار تصنيف.
   expect((await ok<{rows:unknown[]}>(http('GET','/billing/expense-categories',{role:'accountant'}))).rows.length).toBeGreaterThan(0);
   await ok(http('GET','/billing/expenses',{role:'accountant'}));
+  // قرار ٩ ديسمبر ٢٠٢٦ (خلية ٧): المحاسب بيعدّل **مسودة** — بوابة ED + expenseWriteAuth.
+  const revised=await ok<{expense_id:string;version:number}>(http('PATCH',e(id),{role:'accountant',body:{expense_id:id,expected_version:1,expense:facts({amount:2100})}}));
+  expect(revised).toEqual({expense_id:id,version:2});
+  // إلغاء مسودة = نفس سياسة تعديل المسودة (قرار ٩ ديسمبر ٢٠٢٦).
+  const cancelled=await ok<{expense_id:string;version:number}>(http('POST',e(id,'cancel'),{role:'accountant',body:{expense_id:id,expected_version:2,reason_code:'duplicate'}}));
+  expect(cancelled).toEqual({expense_id:id,version:3});
   // وباقي العمليات زي ما هي: بوابة الكتابة الإدارية (ledgerAuth) جوه الخدمة بترفضه.
   for(const [method,path,body] of [
-    ['PATCH',e(id),{expense_id:id,expected_version:1,expense:facts({amount:2000})}],
-    ['POST',e(id,'confirm'),{expense_id:id,expected_version:1,deferral_reason:null}],
+    ['POST',e(id,'confirm'),{expense_id:id,expected_version:3,deferral_reason:null}],
     ['POST',e(id,'payments'),{expense_id:id,idempotency_key:uuid(),amount:100,currency:'EGP',paid_at:'2026-12-07',method:'cash'}],
-    ['POST',e(id,'cancel'),{expense_id:id,expected_version:1,reason_code:'duplicate'}],
-    ['POST',e(id,'void'),{expense_id:id,expected_version:1,reason_code:'correction'}],
+    ['POST',e(id,'void'),{expense_id:id,expected_version:3,reason_code:'correction'}],
   ] as [string,string,unknown][]) await expectError(snapshot,()=>http(method,path,{role:'accountant',body}),403,'forbidden');
+});
+
+// خلية ٧ (قرار ٩ ديسمبر ٢٠٢٦): مسودة ٢٠٠ للمحاسب · مرحّل ٤٠٩ · باقي الأدوار ٤٠٣.
+it('cell 7: accountant edits a draft (200), a confirmed expense is closed (409), other roles are denied (403)', async () => {
+  const acct=storedRoleOf('accountant');
+  await run("DELETE FROM users WHERE id='u_accountant'");
+  await run("INSERT INTO users(id,name,username,email,password_hash,role,role_key,active,created_at,updated_at) VALUES('u_accountant','Fake Accountant','fake_acct','fake_acct@example.test','x',?1,?2,1,?3,?3)",acct.stored,acct.key,new Date().toISOString());
+  const id=await draft({amount:1710});
+  const draftEdit={expense_id:id,expected_version:1,expense:facts({amount:1720})};
+  expect(await ok(http('PATCH',e(id),{role:'accountant',body:draftEdit}))).toEqual({expense_id:id,version:2});
+  // المصروف المرحّل مقفول على المحاسب: 409 بسبب بيقول الحالة، مش 403.
+  await setSource('expense',true);
+  // المسودة اتولدت من الأدمن، فالتأكيد لازم يكون من شخص تاني (maker_checker) — المالك.
+  await ok(http('POST',e(id,'confirm'),{role:'owner',body:{expense_id:id,expected_version:2,deferral_reason:null}}));
+  await expectError(snapshot,()=>http('PATCH',e(id),{role:'accountant',body:{expense_id:id,expected_version:3,expense:facts({amount:1730})}}),409,'conflict');
+  // وإلغاء مصروف مرحّل يفضل على ledgerAuth: 403 للمحاسب.
+  await expectError(snapshot,()=>http('POST',e(id,'cancel'),{role:'accountant',body:{expense_id:id,expected_version:3,reason_code:'duplicate'}}),403,'forbidden');
+  // وباقي الأدوار ما بتوصلش للمسار أصلًا.
+  for(const role of ['sales','marketing','coordinator','teacher'] as const){
+    const r=await http('PATCH',e(id),{role,body:{expense_id:id,expected_version:3,expense:facts({amount:1740})}});
+    const j=await r.json<{error:{code:string;reason?:string}}>();
+    // 403 في الحالتين: الدور مش من كتاب المصروفات (expense_writer_not_permitted)، أو مش معاه مفتاح المسار أصلًا (not_permitted).
+    expect({role,status:r.status,code:j.error.code}).toEqual({role,status:403,code:"forbidden"});
+    expect(["expense_writer_not_permitted","not_permitted"]).toContain(j.error.reason);
+  }
 });
 
 // تريجر 0188: الفاعل الغلط لازم يطلع 403 بسبب بيقول مين المسموح له — مش 409 تعارض.

@@ -41,8 +41,7 @@ export function FxRateSettings({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">السعر بيتجاب تلقائي مرة في اليوم من مصدرين متفقين (فرق أقل من 1%). لو اتغيّر أكتر من 3% بيتوقف لحد ما المالك يأكده. لازم مصدرين على الأقل يفضلوا شغالين. الدولار والجنيه مش بيتجمعوا.</p></PageHeader>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(d) => <>
-      <Panel variant="billing" aria-label="المصادر">
-        <h3>المصادر (قائمة ثابتة)</h3>
+      <Panel variant="billing" aria-label="المصادر" title="المصادر (قائمة ثابتة)">
         <p className="hint" data-last-rate>{d.last_rate ? 'آخر سعر: ' + formatDate(d.last_rate.effective_date) + ' — 1 USD = ' + rateText(d.last_rate.rate_scaled, 1_000_000) + ' EGP (' + (STATUS[d.last_rate.status] ?? 'مش معروف') + ')' : 'مفيش سعر لسه.'}</p>
         <ListView label="مصادر سعر الصرف" rows={d.sources} rowKey={s=>s.code} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش مصادر سعر صرف مسجّلة. أضف مصدر الأول."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',render:s=><>{s.label}{s.attribution && <><br /><a href={s.attribution.url} target="_blank" rel="noopener noreferrer">{s.attribution.text}</a></>}</>},
@@ -50,8 +49,7 @@ export function FxRateSettings({ me }: { me: Me }) {
           {key:'test',label:'تجربة',headerScope:'col',render:s=><><ActionButton shape="legacy" reasonVisible={false} label="جرّب الاتصال" action={LOCAL_ACTION} onClick={() => void test(s.code)} /> <span role="status">{tests[s.code]}</span></>}
         ]}/>
       </Panel>
-      <Panel variant="billing" aria-label="سعر يدوي">
-        <h3>سعر يدوي (لو الجلب التلقائي فشل)</h3>
+      <Panel variant="billing" aria-label="سعر يدوي" title="سعر يدوي (لو الجلب التلقائي فشل)">
         <p className="hint">بيتقبل بس لو مفيش سعر تلقائي سليم لليوم ده. لازم مصدر ومرجع. السعر اليدوي مش بيتغيّر ولا بيتحذف تلقائيًا.</p>
         <div className="billing-fields">
           <DateField label="ساري من" value={day} onChange={setDay} />

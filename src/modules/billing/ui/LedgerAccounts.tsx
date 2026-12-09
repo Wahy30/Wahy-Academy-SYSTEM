@@ -54,8 +54,7 @@ export function LedgerAccounts({ me }: { me: Me }) {
       ]}/>; }}</Result>
     </Panel>
     {!owner && <p className="hint" role="note">إضافة حساب أو إيقافه للمالك بس.</p>}
-    {owner && <Panel variant="billing" aria-label="إضافة حساب">
-      <h3>إضافة حساب</h3>
+    {owner && <Panel variant="billing" aria-label="إضافة حساب" title="إضافة حساب">
       <div className="billing-fields">
         <TextField label="الرقم المحاسبي (٤ أرقام إنجليزي، فريد)" dir="ltr" inputMode="numeric" value={num} onChange={(v) => setNum(v.replace(/\s+/g, ''))} placeholder="1110" />
         <TextField label="الكود الداخلي (حروف إنجليزي صغيرة وأرقام و_)" dir="ltr" value={code} onChange={setCode} placeholder="vodafone_cash" />

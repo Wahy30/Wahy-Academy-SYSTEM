@@ -104,7 +104,7 @@ export async function generate(
         const off = !avail.some(([x, y]) => x <= a && b <= y);
         if (tb || cb || off) {
           const reason: ConflictReason = tb && cb ? 'both_busy' : tb ? 'teacher_busy' : cb ? 'child_busy' : 'teacher_unavailable';
-          if (o.strict) throw new BookingError('conflict', `the lesson on ${d} ${reason === 'teacher_unavailable' ? "is outside the teacher's availability" : `collides with an existing booking (${reason})`}`, reason === 'teacher_unavailable' ? 'teacher_unavailable' : 'schedule_conflict', reason === 'teacher_unavailable' ? 'teacher_unavailable' : undefined);
+          if (o.strict) throw new BookingError('conflict', `the lesson on ${d} ${reason === 'teacher_unavailable' ? "is outside the teacher's availability" : `collides with an existing booking (${reason})`}`, reason === 'teacher_unavailable' ? 'teacher_unavailable' : 'schedule_conflict', reason);
           if (prev?.status === 'open') continue; // متسجل ومهمته مفتوحة
           const cid = prev?.id ?? ulid();
           tx.run(

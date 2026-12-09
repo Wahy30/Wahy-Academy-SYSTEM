@@ -25,8 +25,17 @@ export const MFA_REQUIRED_ROLES: readonly Role[] = ['owner', 'admin', 'accountan
  * شرطين لازم يتحققوا مع بعض: `APP_ENV === 'staging'` **و**الاسم في الإعداد. لو الإعداد اتنسخ بالغلط للبرودكشن،
  * شرط البيئة لوحده بيمنع الإعفاء — والحارس `mfa-exempt-config.test.ts` بيفشل لو الإعداد ظهر في vars الإنتاج.
  */
+/** البيئة إنتاج؟ بوابة صريحة مستقلة عن شرط الستيدج، عشان أي ترخية مستقبلية على الشرط التاني ماتفتحش الإعفاء لوحدها. */
+export const isProductionEnv = (appEnv: string | undefined): boolean => appEnv === 'production';
+
+/** إعفاء متظبط في بيئة إنتاج = غلط نشر. مكانه الإعداد مش الكود، والحارس `scripts/mfa-exempt-guard.mjs` بيفشل البناء عليه. */
+export const mfaExemptMisconfigured = (appEnv: string | undefined, configured?: string): boolean =>
+  isProductionEnv(appEnv) && (configured ?? '').trim() !== '';
+
 export const mfaStagingExempt = (username: string | null | undefined, appEnv: string | undefined, configured?: string): boolean => {
-  if (appEnv !== 'staging' || !username || !configured) return false;
+  // الشرطين مع بعض وبالصيغة الصريحة: ستيدج **و** مش إنتاج. `!== 'staging'` لوحده كفاية منطقيًا،
+  // و`!isProductionEnv` زيادة مقصودة (طلب أحمد ٩ ديسمبر ٢٠٢٦) عشان الشرط يبان في الكود مش يتفهم.
+  if (appEnv !== 'staging' || isProductionEnv(appEnv) || !username || !configured) return false;
   return configured.split(',').map(name => name.trim()).filter(name => name !== '').includes(username);
 };
 export const SESSION_TTL_MS = 12 * 60 * 60 * 1000;

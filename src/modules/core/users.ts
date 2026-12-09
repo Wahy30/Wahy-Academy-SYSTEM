@@ -28,7 +28,7 @@ export interface UserView {
   active: boolean;
   totp_enabled: boolean;
   mfa_required: boolean;
-  /** معفى من التحقق بخطوتين على الستيدج بس (`MFA_STAGING_EXEMPT_USERNAMES`) — الشاشة لازم تقول الحقيقة. */
+  /** معفى من التحقق بخطوتين على الستيدج بس (`MFA_STAGING_EXEMPT` في `wrangler.toml`، مش قايمة في الكود) — الشاشة لازم تقول الحقيقة. */
   mfa_exempt?: boolean;
   last_login_at: string | null;
   updated_at: string;

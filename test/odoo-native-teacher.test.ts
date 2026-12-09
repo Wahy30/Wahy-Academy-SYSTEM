@@ -2,7 +2,7 @@
 // No remote bindings, deployments or production records.
 // @ts-expect-error The experimental native Odoo bridge is shared JS, not a TypeScript module.
 import { teacherBridge, MODEL } from '../experiments/odoo-native/teacher_adapter.mjs';
-import { beforeEach, expect, it } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import { env } from 'cloudflare:test';
 import { resetFamilies } from './support/families-harness';
 import { seedUser, loginFull, send } from './support/auth-harness';
@@ -129,4 +129,35 @@ it('rejects anonymous, marketing, and revoked sessions at the Worker', async () 
   expect((await send('POST', '/auth/logout', { cookie: f.ownerCookie })).status).toBe(200);
   await expect(active.rpc('web_save', [[1], { name: 'Logged-out edit' }])).rejects.toMatchObject({ status: 401 });
   expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.mine.id).first())?.name).toBe('Native fixture');
+});
+
+it('a profile write advances its version even when the clock has not ticked', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const f = await setup();
+    const a = bridge(f.ownerCookie, f.mine.id, f.other.id);
+    const b = bridge(f.ownerCookie, f.mine.id, f.other.id);
+    await a.rpc('web_read', [[1]]);
+    await b.rpc('web_read', [[1]]);
+    await a.rpc('web_save', [[1], { name: 'First edit at the same instant' }]);
+    await expect(b.rpc('web_save', [[1], { name: 'Stale edit' }])).rejects.toMatchObject({ status: 409 });
+    const row = await env.DB.prepare('SELECT name, updated_at FROM teachers WHERE id = ?1').bind(f.mine.id).first();
+    expect(row?.name).toBe('First edit at the same instant');
+    expect(Date.parse(String(row?.updated_at))).toBeGreaterThan(Date.parse(f.mine.updated_at));
+
+    const join = await send('POST', `/teachers/${f.mine.id}/default-join-url`, {
+      cookie: f.teacherCookie, body: { default_join_url: 'https://zoom.us/j/123456789' },
+    });
+    expect(join.status).toBe(200);
+    expect(Date.parse(join.json.teacher.updated_at)).toBeGreaterThan(Date.parse(String(row?.updated_at)));
+    const suspended = await send('POST', `/teachers/${f.mine.id}/suspend`, {
+      cookie: f.ownerCookie,
+      body: { expected_updated_at: join.json.teacher.updated_at, reason_key: 'other', note: 'Synthetic verification' },
+    });
+    expect(suspended.status).toBe(200);
+    expect(suspended.json.teacher.active).toBe(false);
+    expect(Date.parse(suspended.json.teacher.updated_at)).toBeGreaterThan(Date.parse(join.json.teacher.updated_at));
+  } finally {
+    vi.useRealTimers();
+  }
 });

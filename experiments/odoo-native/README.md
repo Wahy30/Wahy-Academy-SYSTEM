@@ -16,6 +16,8 @@ Wahy source contract: src/modules/teachers/ui/client.ts and validation.ts. Only 
 
 The integration suite sends the bridge requests to the regular Worker routes in workerd, using actual sign-in, session cookies, migrated local D1 and synthetic users. Tests cover field-level PATCH, a single audit row with authenticated actor and before/after values, cross-user concurrency, scoped teacher access, read-only profile roles, missing/revoked sessions, and a fault injected after a real successful write. A stale retry must return conflict and preserve the committed values. The browser HOOT test still uses synthetic transport and is separate from this Worker evidence.
 
+A frozen-clock Worker/D1 test reproduces a committed profile edit that kept its original `updated_at`. This invalidated optimistic versioning even though the write itself succeeded. Teacher profile edits, default join URL changes and emergency suspension now advance the row version in the same SQL statement as the write. The regression checks conflict handling and version advancement for all three paths with the clock held fixed.
+
 Run locally: `npx vitest run test/odoo-native-teacher.test.ts`.
 
 ## Standalone strict CSP probe

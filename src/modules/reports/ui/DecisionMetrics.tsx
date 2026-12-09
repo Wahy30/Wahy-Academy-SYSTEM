@@ -41,10 +41,10 @@ function CacLtvChart({ currency, metrics }: { currency: DecisionCurrency; metric
   const reason = (m?: DecisionMetric) => !m ? reasonLabel('missing_input') : suppressSample(m) ? reasonLabel('privacy_suppressed') : reasonLabel(m.reason_code);
   const ready = parts.every(p => p.m && metricAvailable(p.m));
   const rows = ready ? parts.map(p => ({ label: METRICS[p.key].label, value: p.m!.value!, text: formatMetric(p.m!.value!, p.m!.unit, currency) })) : [];
-  const table = <table aria-label="تكلفة الاكتساب مقابل قيمة الأسرة"><thead><tr><th>المؤشر</th><th>القيمة</th></tr></thead><tbody>{rows.map(r => <tr key={r.label}><td>{r.label}</td><td><bdi dir="ltr">{r.text}</bdi></td></tr>)}</tbody></table>;
+  const tableRows = rows.map(r => [r.label, <bdi dir="ltr">{r.text}</bdi>]);
   return <section className="decision-chart" aria-label="تكلفة الاكتساب مقابل قيمة الأسرة" data-chart="cac-ltv">
     <h4>تكلفة الاكتساب مقابل قيمة الأسرة</h4>
-    {ready ? <ChartFrame id={'cac-ltv-' + currency} table={table}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة الأسرة ' + currency} items={rows} /></ChartFrame>
+    {ready ? <ChartFrame id={'cac-ltv-' + currency} label="تكلفة الاكتساب مقابل قيمة الأسرة" columns={['المؤشر', 'القيمة']} rows={tableRows}><CompareBars ariaLabel={'تكلفة الاكتساب مقابل قيمة الأسرة ' + currency} items={rows} /></ChartFrame>
       : <div data-unavailable><p className="decision-value">مش متاح</p>{parts.filter(p => !p.m || !metricAvailable(p.m)).map(p => <p className="hint" key={p.key}>{METRICS[p.key].label}: {reason(p.m)}</p>)}</div>}
   </section>;
 }

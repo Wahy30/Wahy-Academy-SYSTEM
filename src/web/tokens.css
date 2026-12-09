@@ -194,7 +194,6 @@
   --control-radius: 10px;
   --control-font-size: 13px;
   --control-line-height: 19.5px;
-  --button-min-h: 44px;
   --button-padding-block: 4px;
   --button-padding-inline: 16px;
   --button-font-size: 14.72px;
@@ -213,7 +212,6 @@
     --control-radius: 10px;
     --control-font-size: 13px;
     --control-line-height: 19.5px;
-    --button-min-h: 30px;
     --button-padding-block: 4px;
     --button-padding-inline: 16px;
     --button-font-size: 14.72px;

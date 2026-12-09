@@ -4,11 +4,26 @@ import './charts.css';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { LinkButton } from '../ui';
 
-export function ChartFrame({ id, table, children }: { id: string; table: ReactNode; children: ReactNode }) {
+export function ChartFrame({ id, table, label, columns, rows, children }: {
+  id: string;
+  /** جدول جاهز (توافق قديم). الأفضل `columns` + `rows` عشان الجدول يتولّد هنا. */
+  table?: ReactNode;
+  /** اسم الجدول الميسور (`aria-label`) — بيتحط على `<table>` اللي بيتولّد هنا. */
+  label?: string;
+  columns?: readonly ReactNode[];
+  rows?: readonly (readonly ReactNode[])[];
+  children: ReactNode;
+}) {
   const [view, setView] = useState<'chart' | 'table'>('chart');
   return <div className="chart-frame" data-chart-frame={id} data-chart-view={view}>
     <div className="chart-frame-head"><LinkButton type="button" data={{ 'data-chart-toggle': true }} aria-pressed={view === 'table'} onClick={() => setView(view === 'chart' ? 'table' : 'chart')}>{view === 'chart' ? 'عرض البيانات' : 'عرض الرسم'}</LinkButton></div>
-    {view === 'chart' ? children : <div className="screen-table-scroll">{table}</div>}
+    {view === 'chart' ? children : <div className="screen-table-scroll">{
+      // جدول البيانات الميسور: بيتولّد هنا بدل ما كل شاشة تكتب `<table>` بإيدها.
+      table ?? (columns && rows
+        ? <table aria-label={label}><thead><tr>{columns.map((c, i) => <th key={i}>{c}</th>)}</tr></thead>
+            <tbody>{rows.map((r, ri) => <tr key={ri}>{r.map((c, ci) => <td key={ci}>{c}</td>)}</tr>)}</tbody></table>
+        : null)
+    }</div>}
   </div>;
 }
 

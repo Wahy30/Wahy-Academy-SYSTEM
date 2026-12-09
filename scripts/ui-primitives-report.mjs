@@ -41,6 +41,9 @@ const isFormPrimitive = p => p.startsWith('src/web/form/');
 // ملف الليست نفسه هو تعريف البدائي: `<table>` جوّاه هو مكتبة الجدول مش جدول مكتوب بإيد برّه المكتبة.
 // موضعه على main هو `src/web/list/ListView.tsx` (نقل المكوّنات لـ`src/web/ui` برّه نطاق الليلة).
 const isListPrimitive = p => p === 'src/web/list/ListView.tsx' || p === 'src/web/ui/list/ListView.tsx';
+// `ChartFrame` (src/web/charts/Charts.tsx) هو اللي بيولّد جدول البيانات الميسور للرسم —
+// الجدول بتاعه ماركب الكومبوننت نفسه، مش جدول مكتوب بإيد في شاشة. الملف بالاسم، مش الفولدر.
+const isChartPrimitive = p => p === 'src/web/charts/Charts.tsx';
 const DATE_INPUT_TYPES = new Set(['date', 'datetime-local', 'time', 'month']);
 const files = walk('src').filter(inScope);
 
@@ -124,7 +127,7 @@ for (const p of files) {
         if (hasLegend) hits.raw_fieldset.push(at); else hits.fieldset_disable_group.push(at);
       }
       // جدول خام (٩ ديسمبر ٢٠٢٦): `<table>` بإيدها برّه `DataTable`/`ListView` — الجداول المشتركة على `--table-*`.
-      if (name === 'table' && !isFormPrimitive(p) && !isListPrimitive(p)) hits.raw_table.push(at);
+      if (name === 'table' && !isFormPrimitive(p) && !isListPrimitive(p) && !isChartPrimitive(p)) hits.raw_table.push(at);
       if (name && /^[a-z]/.test(name)) {
         const cls = attr(op, 'className');
         if (cls && staticStrings(cls.value).some(s => s.split(/\s+/).some(PANEL_TOKEN))) hits.raw_panel.push(at);

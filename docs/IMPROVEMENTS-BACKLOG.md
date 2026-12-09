@@ -18,3 +18,8 @@ status: open
   يعني `data-form-density` على جذر الشاشة مش ضمان وصول. الحل: `FormSection` (الليجند) و`SectionTitle` (عنوان سكشن/بانل)
   بيحملوا الكاريير `.wahy-section-title` / `.wahy-form-section-legend` من `form-section.css`، والسكيل من `--heading-h3-size`.
   أي عنوان جديد محتاج سكيل يبقى على كومبوننت، مش على سيليكتور.
+- **سجل السقوف:** `fieldset_disable_group` كان **10** قبل تحويل العشرة لـ`FieldGroup`، وبعد التحويل بقى **0** والسقف اتثبّت على 0.
+  اللي يقرا البيسلاين بعد كده مايفتكرش إنه كان 0 من الأول — الصفر ده نتيجة التحويل مش نقطة البداية.
+- **pattern للإثبات:** أي كومبوننت جديد بيستبدل ماركب موجود، ليه تست `renderToStaticMarkup` بيتأكد إن المخرَج
+  **متطابق حرفيًا** مع الماركب القديم (`field-group-markup.test.tsx` للـ`FieldGroup`، `chart-frame-table.test.tsx`
+  لجدول `ChartFrame`). ده أرخص إثبات «صفر تغيير بصري» في السيستم: ماركب مطابق ⇒ مفيش CSS يفرّق ⇒ مفيش بيكسل يتغير.

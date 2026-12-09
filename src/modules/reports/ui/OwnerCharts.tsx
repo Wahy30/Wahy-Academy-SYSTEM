@@ -24,14 +24,18 @@ const total12 = (series: RevenueSeries, currency: 'USD' | 'EGP'): number | null 
 
 export function RevenueSeriesChart({ series }: { series: RevenueSeries }) {
   const partial = series.current_month_partial ? series.to_month : null;
-  const table = <table aria-label="الإيراد الشهري"><thead><tr><th>الشهر</th>{CURRENCIES.map(c => <th key={c}>صافي <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'cr' + c}>رصيد أسر (محوّل من دفعات) <bdi dir="ltr">{c}</bdi></th>)}{CURRENCIES.map(c => <th key={'rc' + c}>مرتجع نقدي من رصيد <bdi dir="ltr">{c}</bdi></th>)}</tr></thead>
-    <tbody>{series.months.map(m => <tr key={m.month}><td><bdi dir="ltr">{m.month}</bdi>{m.month === partial ? ' (لسه مش كامل)' : ''}</td>
-      {CURRENCIES.map(c => { const v = net(series, m.month, c); return <td key={c}>{!m.recorded || v === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>}</td>; })}
-      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'cr' + c}>{!m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>}</td>; })}
-      {CURRENCIES.map(c => { const x = cell(series, m.month, c); return <td key={'rc' + c}>{!m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.refunded_from_credit, 'minor', c)}</bdi>}</td>; })}</tr>)}</tbody></table>;
+  const columns = ['الشهر', ...CURRENCIES.map(c => <>صافي <bdi dir="ltr">{c}</bdi></>),
+    ...CURRENCIES.map(c => <>رصيد أسر (محوّل من دفعات) <bdi dir="ltr">{c}</bdi></>),
+    ...CURRENCIES.map(c => <>مرتجع نقدي من رصيد <bdi dir="ltr">{c}</bdi></>)];
+  const tableRows = series.months.map(m => [
+    <><bdi dir="ltr">{m.month}</bdi>{m.month === partial ? ' (لسه مش كامل)' : ''}</>,
+    ...CURRENCIES.map(c => { const v = net(series, m.month, c); return !m.recorded || v === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(v, 'minor', c)}</bdi>; }),
+    ...CURRENCIES.map(c => { const x = cell(series, m.month, c); return !m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.reversed_to_credit, 'minor', c)}</bdi>; }),
+    ...CURRENCIES.map(c => { const x = cell(series, m.month, c); return !m.recorded || x === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(x.refunded_from_credit, 'minor', c)}</bdi>; }),
+  ]);
   // عيب 8 ديسمبر: لما مفيش رقم لأي عملة، السطر كان بيتكرر مرة لكل عملة.
   const allUnavailable = CURRENCIES.every(c => total12(series, c) === null);
-  return <ChartFrame id="revenue-series" table={table}>
+  return <ChartFrame id="revenue-series" label="الإيراد الشهري" columns={columns} rows={tableRows}>
     {allUnavailable && <p className="chart-total">إجمالي آخر 12 شهر: مش متاح</p>}
     {CURRENCIES.map(c => { const t = total12(series, c); return <section key={c} className="chart-currency" data-currency={c} aria-label={c}><h4><bdi dir="ltr">{c}</bdi></h4>
       {!allUnavailable && <p className="chart-total">إجمالي آخر 12 شهر: <strong data-total={c} data-value={t ?? ''}>{t === null ? 'مش متاح' : <bdi dir="ltr">{formatMetric(t, 'minor', c)}</bdi>}</strong></p>}
@@ -65,11 +69,11 @@ export function FunnelChart({ funnel: f, stageName, onStage }: { funnel: Funnel;
       bigGaps.push(`بين «${stageName(keys[i - 1]!)}» و«${stageName(keys[i]!)}»: ${numberText(prev - cur)} أسرة من ${numberText(prev)} وقفت عند «${stageName(keys[i - 1]!)}»`);
   }
   const undocTotal = ev?.undocumented[keys[0]!] ?? null;
-  const table = <table aria-label="قمع التحويل"><thead><tr><th>المرحلة</th><th>وصلها أو عدّاها</th><th>منهم مسارهم مش موثّق</th></tr></thead>
-    <tbody>{keys.map(k => <tr key={k}><td>{stageName(k)}</td><td>{numberText(f.entered[k])}</td><td>{ev?.undocumented[k] === null || ev?.undocumented[k] === undefined ? 'مش متاح' : numberText(ev.undocumented[k]!)}</td></tr>)}</tbody></table>;
+  const tableRows = keys.map(k => [stageName(k), numberText(f.entered[k]),
+    ev?.undocumented[k] === null || ev?.undocumented[k] === undefined ? 'مش متاح' : numberText(ev.undocumented[k]!)]);
   return <>
     <p className="chart-note" data-funnel-caption>وصل المرحلة دي أو عدّاها.{undocTotal !== null && undocTotal > 0 ? <> منهم {numberText(undocTotal)} أسرة مسارها غير موثّق: مرحلتها الحالية «تجربة محجوزة» أو أبعد، ومفيش عندها أي ترحيل مسجّل لتجربة أو عرض.</> : null}</p>
-    <ChartFrame id="funnel" table={table}><Bars label="قمع التحويل" onSelect={onStage ? (i) => onStage(keys[i]!) : undefined} items={keys.map((k, i) => ({ label: stageName(k), value: f.entered[k], note: notesFor(k, f.entered[k], i === 0 ? 0 : ev?.undocumented[keys[i - 1]!]) }))} /></ChartFrame>
+    <ChartFrame id="funnel" label="قمع التحويل" columns={['المرحلة', 'وصلها أو عدّاها', 'منهم مسارهم مش موثّق']} rows={tableRows}><Bars label="قمع التحويل" onSelect={onStage ? (i) => onStage(keys[i]!) : undefined} items={keys.map((k, i) => ({ label: stageName(k), value: f.entered[k], note: notesFor(k, f.entered[k], i === 0 ? 0 : ev?.undocumented[keys[i - 1]!]) }))} /></ChartFrame>
     {bigGaps.length > 0 && <p className="chart-note" role="status" data-funnel-gap>فرق كبير بين مرحلتين: {bigGaps.join(' · ')}.</p>}
     <p className="chart-note" data-conversion>التحويل = وصل مدفوع ÷ أسر الكوهورت: <strong data-value={conv.percent ?? ''}>{conv.percent === null ? 'مش متاح' : <bdi dir="ltr">{numberText(conv.percent)}% ({numberText(conv.paid)} من {numberText(conv.newFamilies)})</bdi>}</strong> · محسوب على الأسر اللي أول محادثة ليها وقعت في الفترة.</p>
   </>;

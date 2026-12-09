@@ -67,7 +67,7 @@ export function ConfigGroup({ me, group }: { me: Me; group: string }) {
   if (!canEditFinanceSettings(me)) return null;
   return <>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'config', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-    <ResourceResult resource={resource} reload={reload}>{g=><div className="config-settings">
+    <ResourceResult resource={resource} reload={reload}>{g=><div className="config-settings" data-form-density="compact">
       {g.invalidKeys.length > 0 && <FormNotices items={[{ key: 'invalid-keys', tone: 'config', role: 'status', content: 'فيه إعدادات محفوظة بشكل مش مفهوم، فرجّعناها للافتراضي: ' + g.invalidKeys.map((k) => META[k]?.label ?? 'إعداد مش معروف').join('، ') + '. راجع القيمة قبل ما تعتمد عليها.' }]} />}
       {[...g.ints].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
       <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}

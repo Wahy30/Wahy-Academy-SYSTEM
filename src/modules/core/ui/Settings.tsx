@@ -64,7 +64,7 @@ export function Settings({ canEdit, canManageMeta = false, canImportOldChats = f
   const pick = (k: IntegrationKey) => { if (k === 'drive') { setTab('backup'); return; } setIntegration(k); requestAnimationFrame?.(() => document.getElementById('integration-detail')?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })); };
 
   return (
-    <ScreenContainer className="settings-screen" width="wide" data-form-density="compact">
+    <ScreenContainer className="settings-screen" width="wide">
       <PageHeader>
         <div>
           

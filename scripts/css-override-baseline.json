@@ -5,14 +5,14 @@
     "commit": "2e7a74b1"
   },
   "max": {
-    "overrides": 87,
-    "screen_scoped": 166,
+    "overrides": 84,
+    "screen_scoped": 163,
     "important_in_scope": 0,
     "unclassified_root": 0
   },
   "files": {
     "src/modules/billing/ui/billing.css": 77,
-    "src/web/styles.css": 10
+    "src/web/styles.css": 7
   },
   "roots": {
     "billing-screen": 15,

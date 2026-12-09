@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { focusField } from './focus';
-import { emptyValidation, errorFor, fieldId, generalMessageAllowed, validateFields, type FieldName, type FieldProblems, type FieldSpec, type FieldValues, type ValidationResult } from './validation';
+import { remainingFieldsText } from './messages';
+import { emptyValidation, errorFor, fieldId, generalMessageAllowed, isBlank, validateFields, type FieldName, type FieldProblems, type FieldSpec, type FieldValues, type ValidationResult } from './validation';
 
 /**
  * اللي الشاشة بتحطه على الخانة. حقن واحد (`{...form.field('name')}`) بيدي الحقل:
@@ -30,6 +31,10 @@ export type ValidatedForm<V extends FieldValues> = {
   /** الرسالة العامة مسموحة؟ بتتحط على التنبيه العام في الشاشة (`rejected` وأخواته) — قاعدة D9. */
   general: boolean;
   field: (name: FieldName<V>) => FieldBinding;
+  /** كام خانة إجبارية لسه فاضية — العدّاد اللي بيقف جنب الزرار. */
+  remaining: number;
+  /** نص العدّاد من الكتالوج، أو `null` لما مفيش ناقص (العدّاد بيختفي). */
+  remainingText: string | null;
   /** يرجع الفورم لحالة «لسه ما اتحققتش» (بعد حفظ ناجح أو لما الشاشة تفتح سجل تاني). */
   reset: () => void;
 };
@@ -70,6 +75,8 @@ export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpe
     const error = result.valid ? undefined : errorFor(result, name)?.message;
     return { id: spec ? fieldId(spec) : name, name, required: spec?.required ?? false, invalid: error ? true : undefined, error, message: error };
   }, [specsByName, result]);
+  // العدّاد بيتحسب من الخانات نفسها مش من نتيجة التحقق، عشان يشتغل قبل أول ضغط على الزرار كمان.
+  const remaining = useMemo(() => specs.filter(spec => spec.required && isBlank(spec.value ? spec.value(values) : values[spec.name])).length, [specs, values]);
   const reset = useCallback(() => setAttempts(0), []);
-  return { result, onSubmit, summary: { result }, general: generalMessageAllowed(result), field, reset };
+  return { result, onSubmit, summary: { result }, general: generalMessageAllowed(result), field, remaining, remainingText: remainingFieldsText(remaining), reset };
 }

@@ -3,7 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
-import { chooseSearchOption, openSearchOptions, searchOptions } from './helpers/search-select';
+import { chooseSearchOption, openSearchOptions } from './helpers/search-select';
 import { Staff } from '../../modules/billing/ui/Staff';
 import { PanelHost } from '../shell/ControlPanel';
 import { pickDay } from './date-picker-helpers';
@@ -118,23 +118,34 @@ describe('شاشة العاملين', () => {
     await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('عامل administration'); });
     expect(host.textContent).not.toContain('عامل sales');
     // فلتر القسم هو حقل البحث المشترك اللي ليبله «القسم» (الشريط فيه خانة بحث تانية باسم تاني).
-    const shown = () => searchOptions(host).map((o) => o.textContent ?? '');
-    // الحقل بيتعمل من جديد مع كل تغيير في الاختيار، فبنقراه من الشاشة كل مرة (مش بنحتفظ بعقدة قديمة).
-    const boxAt = () => { const l = Array.from(host.querySelectorAll('label')).find((x) => (x.textContent ?? '').trim() === 'القسم'); const forId = l?.getAttribute('for'); return (l?.control ?? (forId ? host.querySelector<HTMLInputElement>('[id="' + forId + '"]') : null) ?? l?.querySelector<HTMLInputElement>('input')) as HTMLInputElement | undefined; };
-    // فتح قائمة الفلاتر أولًا: الحقل جوه details، ومينفعش نختبر فوكس عنصر مخفي.
+    // Wait for the real Owl portal, not the temporary React fallback: its inputs
+    // are remounted when the island finishes mounting.
+    await vi.waitFor(() => {
+      expect(host.querySelector('.control-panel-fallback')).toBeNull();
+      expect(host.querySelector('.control-panel-filter-menu input[role="combobox"]')).not.toBeNull();
+    });
+    const boxAt = () => host.querySelector<HTMLInputElement>('.control-panel-filter-menu input[role="combobox"]')!;
     const menu = host.querySelector<HTMLDetailsElement>('.control-panel-filter-menu')!;
     expect(menu).not.toBeNull();
     await act(async () => { menu.querySelector('summary')!.click(); });
     expect(menu.open).toBe(true);
-    await vi.waitFor(() => expect(boxAt(), 'فلتر القسم').toBeTruthy());
-    await act(async () => { boxAt()!.focus(); });
-    await vi.waitFor(() => expect(boxAt()?.getAttribute('aria-expanded')).toBe('true'));
-    await act(async () => { const b = boxAt()!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(b, 'المبي'); b.dispatchEvent(new Event('input', { bubbles: true })); });
-    await vi.waitFor(() => {
-      expect(shown()).toEqual(['المبيعات']);
-      expect(boxAt()?.getAttribute('aria-activedescendant')).toBe(searchOptions(host)[0]?.id);
+    expect(boxAt().value).toBe('الإدارة');
+    // JSDOM does not reproduce browser focus/layout in nested details reliably.
+    // Exercise the input event itself; the real Chromium test separately covers focus and typing.
+    await act(async () => {
+      const box = boxAt();
+      box.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'المبي');
+      box.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    await act(async () => { boxAt()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await vi.waitFor(() => {
+      expect(boxAt().getAttribute('aria-expanded')).toBe('true');
+      const list = document.getElementById(boxAt().getAttribute('aria-controls')!);
+      const options = [...(list?.querySelectorAll('[role="option"]') ?? [])];
+      expect(options.map(o => o.textContent)).toEqual(['المبيعات']);
+      expect(boxAt().getAttribute('aria-activedescendant')).toBe(options[0]?.id);
+    });
+    await act(async () => { boxAt().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
     await vi.waitFor(() => expect(urls.some(url => url.includes('department=sales'))).toBe(true));
     // الجدول اتغيّر: عامل المبيعات ظهر وعامل الإدارة اختفى.
     await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('عامل sales'); });

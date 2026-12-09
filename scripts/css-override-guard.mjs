@@ -22,12 +22,40 @@
 //   node scripts/css-override-guard.mjs --json
 //   node scripts/css-override-guard.mjs --update   // يكتب السقف — بيرفض لو أي عدّاد زاد
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transform } from 'lightningcss';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// ٩ ديسمبر ٢٠٢٦: `--root <dir>` عشان الحارس يتجرّب على شجرة مؤقتة في التستات.
+const argv = process.argv.slice(2);
+const rootIdx = argv.indexOf('--root');
+const root = rootIdx > -1 && argv[rootIdx + 1] ? resolve(argv[rootIdx + 1]) : join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(root, 'scripts', 'css-override-baseline.json');
-const args = new Set(process.argv.slice(2));
+const args = new Set(argv);
+
+// الحارس بيفشل على ملف مش قابل للتحليل (٩ ديسمبر ٢٠٢٦).
+// قبل كده كان بيعدّ الترقيعات بـregex على النص، فملف بقوس ناقص عدّى «صفر ترقيع جديد» — واللي وقع
+// هو البيلد. حارس بيدّي إشارة خضرا على ملف مكسور أسوأ من مفيش حارس، لأنه بيمنع حد إنه يشك.
+function syntaxProblems(file, css) {
+  const problems = [];
+  let depth = 0, negativeLine = null;
+  const lines = css.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    for (const ch of lines[i]) {
+      if (ch === '{') depth++;
+      else if (ch === '}') { depth--; if (depth < 0 && negativeLine === null) negativeLine = i + 1; }
+    }
+  }
+  if (negativeLine !== null) problems.push({ line: negativeLine, message: 'قوس إغلاق زيادة — الأقواس مش متوازنة' });
+  else if (depth !== 0) problems.push({ line: lines.length, message: `أقواس غير متوازنة: ${depth > 0 ? `ناقص ${depth} قوس إغلاق` : `زيادة ${-depth} قوس إغلاق`}` });
+  try {
+    transform({ filename: file, code: Buffer.from(css), minify: false });
+  } catch (e) {
+    const line = e && e.loc && e.loc.line ? e.loc.line : (problems[0] ? problems[0].line : 1);
+    problems.push({ line, message: `تحليل CSS فشل: ${(e && e.message) || e}` });
+  }
+  return problems;
+}
 
 // جذور الشاشات: من docs/PER-SCREEN-OVERRIDES + أي `-screen`/`-route` في الـCSS.
 const SCREEN_ROOTS = new Set([
@@ -107,8 +135,11 @@ const perRoot = {};
 const unclassified = [];
 let rulesTotal = 0, scoped = 0, importantInScope = 0;
 
+const syntaxFailures = [];
 for (const file of files) {
-  const css = stripComments(readFileSync(join(root, file), 'utf8'));
+  const raw = readFileSync(join(root, file), 'utf8');
+  for (const problem of syntaxProblems(file, raw)) syntaxFailures.push({ file, ...problem });
+  const css = stripComments(raw);
   for (const rule of parse(css)) {
     rulesTotal++;
     const selectors = rule.selector.split(',').map(s => s.trim()).filter(Boolean);
@@ -132,6 +163,13 @@ for (const file of files) {
     perFile[file] = (perFile[file] ?? 0) + 1;
     roots.forEach(r => { perRoot[r] = (perRoot[r] ?? 0) + 1; });
   }
+}
+
+// ملف مش قابل للتحليل = فشل صريح بالملف والسطر، قبل أي عدّ.
+if (syntaxFailures.length) {
+  console.error(`✖ ${syntaxFailures.length} مشكلة تحليل في CSS — الحارس مش بيعدّي على ملف مش مفهوم:`);
+  for (const f of syntaxFailures) console.error(`  ${f.file}:${f.line} — ${f.message}`);
+  process.exit(1);
 }
 
 // العدّادات اللي البوابة بتقفل عليها. `screen_scoped` معلومة بس: قاعدة بتصمّم كلاسات الشاشة نفسها

@@ -200,19 +200,17 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [t.id, nowIso, lessonsSnapshot(tLessons)], 'teacher_lessons_changed');
   tx.assert(CHILD_UPCOMING_SNAPSHOT_SQL, [p.childId, nowIso, bookedSnapshot(cTrials)], 'child_trials_changed');
   tx.assert(CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, [p.childId, nowIso, lessonsSnapshot(cLessons)], 'child_lessons_changed');
-  const oneOffs = [
-    ...tTrials, ...cTrials,
-    // M-09: من الاشتراك القديم (التغيير) بيتشال المتولد بس — المتأجلة والتعويض (من غير schedule_id) بتفضل، فبتتفحص.
-    ...tLessons.filter((l) => !l.schedule_id || (l.subscription_id !== excl && l.teacher_id !== l.sub_teacher_id)),
-    ...cLessons.filter((l) => !l.schedule_id),
-  ];
-  for (const o of oneOffs) {
+  // M-09: من الاشتراك القديم (التغيير) بيتشال المتولد بس — المتأجلة والتعويض (من غير schedule_id) بتفضل، فبتتفحص.
+  const teacherOneOffs = [...tTrials, ...tLessons.filter((l) => !l.schedule_id || (l.subscription_id !== excl && l.teacher_id !== l.sub_teacher_id))];
+  const childOneOffs = [...cTrials, ...cLessons.filter((l) => !l.schedule_id)];
+  const hitsOneOff = (list: readonly { starts_at: string; duration_min: number }[]) => list.some((o) => {
     const os = Date.parse(o.starts_at);
     const oe = os + o.duration_min * 60_000;
-    for (const it of items) {
-      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson', 'schedule_conflict', 'teacher_trial_or_lesson_clash');
-    }
-  }
+    return items.some((it) => occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end));
+  });
+  // جهة الطفل أهم (قرار ٩ ديسمبر ٢٠٢٦): لو الطفل مشغول الموظف مش هيقدر يتصرف حتى لو المدرس فاضي، فلو الجهتين اتعارضوا الكود هو الطفل.
+  if (hitsOneOff(childOneOffs)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson of this child', 'schedule_conflict', 'child_trial_or_lesson_clash');
+  if (hitsOneOff(teacherOneOffs)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson of this teacher', 'schedule_conflict', 'teacher_trial_or_lesson_clash');
 }
 
 /** الفحص الفعلي للإتاحة جوه شبابيك تغيير التوقيت: كل ميعاد لازم يبقى جوه موعد إتاحة (متجمع) في نفس التاريخ. */

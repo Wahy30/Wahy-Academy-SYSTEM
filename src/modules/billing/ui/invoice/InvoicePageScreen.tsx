@@ -36,7 +36,7 @@ import { usePanelHistory } from '../../../../web/use-panel-history';
 /** غلاف جدول بنود الفاتورة: نفس الـCSS القديم (invoice-lines-wrap/invoice-lines) والصفوف من الليست الموحّد. */
 function InvoiceLinesTable({label,children}:{label:string;children:ReactNode}){return <DataTable label={label} tableClassName="invoice-lines" scrollClassName="table-scroll invoice-lines-wrap">{children}</DataTable>;}
 type Action = ActionView;
-type Line = { subscription_id: string; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
+type Line = { subscription_id: string; subscription_reference?: string | null; amount: number; discount_amount: number; child_name: string | null; package_key: string | null };
 type DraftDoc = { id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string; family_name: string | null; lines: Line[]; returned?: boolean; origin_invoice_id?: string | null };
 type IssuedDoc = { invoice: { id: string; family_id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number; status: string }; reference?: string | null; family_name: string | null; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: Line[]; returned_as_credit?: number | null };
 type Lot = { id: string; reference?: string | null; balance?: number; reserved?: number; available?: number; created_at?: string };
@@ -252,6 +252,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           <ListView label="بنود الفاتورة" rows={lines} rowKey={l=>l.subscription_id} empty={<EmptyState message="الفاتورة مفيهاش بنود."/>} tableLayout="plain" tableAdapter={InvoiceLinesTable} columns={[
               {key:'child',label:'الطالب',render:l=>l.child_name ?? 'مش متاح'},
               {key:'package',label:'الباقة',render:l=>l.package_key ? PACKAGE_LABELS[l.package_key as keyof typeof PACKAGE_LABELS] ?? 'مش متاح' : 'مش متاح'},
+              {key:'subscription_reference',label:'رقم الاشتراك',render:l=>l.subscription_reference?<bdi dir="ltr">{l.subscription_reference}</bdi>:'مش متاح'},
               {key:'amount',label:'المبلغ',render:l=><Money amount={l.amount} currency={currency}/>},
               {key:'discount',label:'الخصم',render:l=>l.discount_amount>0?<Money amount={l.discount_amount} currency={currency}/>:'مفيش خصم'},
               {key:'net',label:'الصافي',render:l=><Money amount={l.amount-l.discount_amount} currency={currency}/>},

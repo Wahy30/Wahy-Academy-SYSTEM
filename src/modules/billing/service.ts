@@ -285,9 +285,12 @@ export async function invoiceDocument(ctx:Ctx,id:string){
     if(!d)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
     return {draft:{status:d.status,invoice_id:d.invoice_id,family_id:d.family_id,reference:d.reference}}; // المرجع من العمود بس: مسودة بلا مرجع مخزن ← null والشاشة بتقول «مسودة» (رِلي المنسق 7:35 م)
   }
-  const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
+  // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): رقم الاشتراك على بند الفاتورة. كل بند = اشتراك واحد
+  // (invoice_lines.subscription_id إجباري وصف واحد لكل اشتراك، وSUB_LINE_NO_OVERLAP_SQL بيمنع بندين
+  // لنفس الاشتراك في فترات متداخلة)، فالرقم بيحدد الاشتراك بلا لبس.
+  const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,s.reference AS subscription_reference,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key
     FROM invoice_lines l LEFT JOIN subscriptions s ON s.id=l.subscription_id LEFT JOIN children c ON c.id=s.child_id LEFT JOIN packages p ON p.id=s.package_id
-    WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
+    WHERE l.invoice_id=?1 AND l.deleted_at IS NULL ORDER BY l.created_at,l.id`).bind(id).all<{subscription_id:string;subscription_reference:string|null;amount:number;discount_amount:number;child_name:string|null;package_key:string|null}>()).results;
   // المستند بيقرا اللقطة اللي اتكتبت وقت الإصدار، مش دليل الأسر الحيّ (قرار 5 ديسمبر): الدمج وإعادة التسمية
   // مش بيغيّروا مستند صادر. صف قديم من غير لقطة = «مش مثبت» ← المستند يقفل، وممنوع الرجوع للاسم الحيّ.
   const p=ctx.auth.principal;

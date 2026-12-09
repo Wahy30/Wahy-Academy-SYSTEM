@@ -45,6 +45,12 @@ export interface StatementReversal {
   mode: string; reason_code: string; reversal_reason: string | null;
   posted_on: string | null;
 }
+// ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): سطر اشتراك في الكشف — الباقة · الفترة · الرقم.
+// كل صف هنا اشتراك واحد (صف واحد في subscriptions)، فالرقم بيحدد الاشتراك بلا لبس.
+export interface StatementSubscription {
+  id: string; reference: string | null; package_key: string | null; status: string;
+  start_date: string; end_date: string | null;
+}
 export interface StatementTotal {
   // الحساب مقفول: invoiced − paid − credited = remaining بالظبط.
   // المرتجعات (refunds) برة المعادلة: بترجع فلوس للأسرة ومابتغيّرش المتبقي على الفاتورة، وبتتعرض في كارت لوحده.
@@ -65,6 +71,8 @@ export interface FamilyStatement {
   credit_notes: StatementCreditNote[];
   refunds: StatementRefund[];
   reversals: StatementReversal[];
+  /** اشتراكات الأسرة كسطور مستقلة (الباقة · الفترة · الرقم) — قراءة بس، مالهاش علاقة بفلتر التواريخ. */
+  subscriptions: StatementSubscription[];
   totals: StatementTotal[];
   /** أرصدة الأسرة الدائنة (دائن متاح/محجوز) لكل عملة لوحدها — إضافة بس. */
   balances?: FamilyBalance[];
@@ -174,13 +182,20 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string, range: Sta
      JOIN payment_reversal_receipts s ON s.id=v.id JOIN payments p ON p.id=v.payment_id
      WHERE p.family_id IN ${FAMILY_AND_MERGED_SQL} AND p.deleted_at IS NULL AND ${between(POSTED_ON('v'))} GROUP BY v.currency`,
   ).bind(...args).all<{ currency: Currency; total: number }>()).results;
+  // الاشتراكات مش حركة مالية، فمش متفلترة بتاريخ الترحيل: الأسرة بتشوف كل اشتراكاتها ورقم كل واحد.
+  const subscriptions = (await ctx.db.prepare(
+    `SELECT s.id AS id, s.reference AS reference, p.key AS package_key, s.status AS status, s.start_date AS start_date, s.end_date AS end_date
+     FROM subscriptions s LEFT JOIN packages p ON p.id = s.package_id
+     WHERE s.family_id IN ${FAMILY_AND_MERGED_SQL} AND s.deleted_at IS NULL
+     ORDER BY s.start_date DESC, s.id DESC LIMIT ${LIMIT + 1}`,
+  ).bind(...args).all<StatementSubscription>()).results;
   const emptyTotal = (currency: Currency): StatementTotal => ({ currency, invoiced: 0, paid: 0, credited: 0, remaining: 0, refunds: 0, reversals: 0, over_allocated: 0 });
   const totalsMap = new Map<Currency, StatementTotal>();
   for (const a of aggInvoices) totalsMap.set(a.currency, { currency: a.currency, invoiced: a.invoiced, paid: a.paid, credited: a.credited, remaining: a.remaining, refunds: 0, reversals: 0, over_allocated: a.over_allocated });
   for (const r of aggRefunds) { const t = totalsMap.get(r.currency) ?? emptyTotal(r.currency); t.refunds = r.total; totalsMap.set(r.currency, t); }
   for (const v of aggReversals) { const t = totalsMap.get(v.currency) ?? emptyTotal(v.currency); t.reversals = v.total; totalsMap.set(v.currency, t); }
   const totals = [...totalsMap.values()].filter((t) => t.invoiced || t.paid || t.credited || t.remaining || t.refunds || t.reversals || t.over_allocated);
-  const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT || reversals.length > LIMIT;
+  const truncated = invoices.length > LIMIT || payments.length > LIMIT || notes.length > LIMIT || refunds.length > LIMIT || reversals.length > LIMIT || subscriptions.length > LIMIT;
   const invoiceRows: StatementInvoice[] = invoices.slice(0, LIMIT).map((r) => ({
     ...r,
     // مفيش Math.max: السالب معناه تخصيص أكتر من الإجمالي (عيب بيانات) وبيظهر زي ما هو + سطر استثناء تحت.
@@ -208,6 +223,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string, range: Sta
     credit_notes: notes.slice(0, LIMIT),
     refunds: refunds.slice(0, LIMIT),
     reversals: reversals.slice(0, LIMIT),
+    subscriptions: subscriptions.slice(0, LIMIT),
     totals,
     balances,
     range: { from: range.from, to: range.to },

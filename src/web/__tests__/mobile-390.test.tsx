@@ -11,6 +11,8 @@ import type { FamilySummary } from '../../modules/families/ui/client';
 import type { Trial } from '../../modules/trials/ui/validation';
 import { menuItem } from './shell-nav';
 
+const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
+
 // Vitest 4.1.12 disables CSS imports by default, including .css?raw. Read the real file in this Node-backed test.
 const css=readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
 const width=390;
@@ -99,7 +101,11 @@ it.each([
     if(nav==='المهام'){
       expect(declaration(base,'.task-workspace','overflow-wrap')).toBe('anywhere');
       // الارتفاع بقى من القاعدة المشتركة (main button في بلوك الموبايل) مش من قاعدة الشاشة
-      expect(declaration(rules,'main button','min-height')).toBe('44px');
+      // ٩ ديسمبر ٢٠٢٦: القاعدة بتقرا التوكن، والتوكن معرّف في :root على الكثافتين —
+      // الرقم ٤٤ على الموبايل جزء من تعريف التوكن مش مكتوب في القاعدة.
+      expect(declaration(rules,'main button','min-height')).toBe('var(--control-min-h)');
+      expect(stylesCss).toMatch(/:root\s*\{[^}]*--control-min-h:\s*30px/);
+      expect(stylesCss).toMatch(/:root\s*\{\s*--control-min-h:\s*44px/);
       expect(declaration(base,'.task-workspace input','min-width')).toBe('0');
       expect(declaration(rules,'.task-workspace .sales-fields','grid-template-columns')).toBe('minmax(0,1fr)');
       const create=Array.from(host.querySelectorAll('button')).find(b=>b.textContent==='إضافة مهمة');

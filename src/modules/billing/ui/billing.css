@@ -7,7 +7,7 @@
 .billing-intro, .billing-panel-heading p, .billing-form header p { margin: .25rem 0 0; color: var(--c-gold); }
 .billing-screen button, .billing-form button { font-weight: 600; }
 .billing-panel { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 16px; padding: clamp(.85rem, 2.3vw, 1.6rem); box-shadow: 0 5px 22px color-mix(in srgb, var(--c-gold-ink) 4%, transparent); min-width: 0; }
-.billing-panel h3 { margin: 0; color: var(--c-gold); font-size: 1.13rem; }
+.billing-panel h3 { margin: 0; color: var(--c-gold); font-size: var(--heading-panel-size, 1.13rem); }
 .billing-panel-heading { margin-block-end: 1.15rem; }
 /* شريط كشف حساب الأسرة على ٣٩٠: تاريخين + ٣ أزرار. بيلف على سطور بدل ما يمد سطر واحد
    ويدفع الأزرار بره الشاشة (قرار الأب 7 ديسمبر: التفاف، مفيش تمرير أفقي مخفي). */

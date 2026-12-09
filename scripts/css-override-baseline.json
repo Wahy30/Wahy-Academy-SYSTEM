@@ -5,19 +5,19 @@
     "commit": "2e7a74b1"
   },
   "max": {
-    "overrides": 87,
-    "screen_scoped": 166,
+    "overrides": 84,
+    "screen_scoped": 163,
     "important_in_scope": 0,
     "unclassified_root": 0
   },
   "files": {
     "src/modules/billing/ui/billing.css": 77,
-    "src/web/styles.css": 10
+    "src/web/styles.css": 7
   },
   "roots": {
-    "billing-screen": 17,
-    "billing-form": 20,
-    "billing-dialog": 10,
+    "billing-screen": 15,
+    "billing-form": 18,
+    "billing-dialog": 9,
     "payroll-form": 2,
     "payroll-screen": 9,
     "invoice-screen": 28,
@@ -28,10 +28,7 @@
     "subscription-booking-form": 1,
     "subscription-lifecycle-form": 1,
     "conflict-resolution-form": 1,
-    "reports-screen": 1,
-    "followup-screen": 1,
-    "decision-screen": 1,
-    "config-form": 3,
+    "config-form": 2,
     "report-form": 2
   }
 }

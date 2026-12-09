@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AssigneeField } from '../../modules/tasks/ui/TaskFields';
 import type { Me } from '../api';
+import { openSearchOptions } from './helpers/search-select';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -18,13 +19,15 @@ const users = [
   { id: id(3), name: 'Coordinator Added', role: 'coordinator', active: true, receives_tasks: true },
   { id: id(4), name: 'Marketing', role: 'marketing', active: true, receives_tasks: false },
 ];
-const options = () => Array.from(host.querySelectorAll('select option')).map(o => o.textContent);
+// ٩ ديسمبر ٢٠٢٦: الحقل بقى كومبوننت البحث المشترك (combobox) مش `<select>` — بنقرا الخيارات بالهيلبر المشترك.
+const options = async () => (await openSearchOptions(host, 'اختيار المسؤول')).map(o => o.textContent);
 
 it('القايمة بتعرض اللي السيرفر قال إنهم يستلموا مهام بس', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ users }), { status: 200, headers: { 'content-type': 'application/json' } })));
   await act(async () => root.render(<AssigneeField me={owner} scope="family" value="" onChange={() => {}} busy={false} />)); await act(async () => {});
-  expect(options()).toContain('Sales Kept');
-  expect(options()).toContain('Coordinator Added');
-  expect(options()).not.toContain('Sales Removed');
-  expect(options()).not.toContain('Marketing');
+  const shown = await options();
+  expect(shown).toContain('Sales Kept');
+  expect(shown).toContain('Coordinator Added');
+  expect(shown).not.toContain('Sales Removed');
+  expect(shown).not.toContain('Marketing');
 });

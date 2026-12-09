@@ -22,17 +22,20 @@ export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;q
   const statusOptions:FilterOption[]=SUBSCRIPTION_STATUS_KEYS.map(k=>({value:k,label:labelFor(labels.subscription_statuses,k)}));
   // The selected teacher stays selectable even when it is not in the directory page (same as before).
   const teacherOptions=(selected:string):FilterOption[]=>[...teachers.map(t=>({value:t.id,label:t.name})),...(selected&&!teachers.some(t=>t.id===selected)?[{value:selected,label:'المدرس المختار مش في القايمة'}]:[])];
-  const clear=(k:'status'|'pause_reservation_state'|'teacher_id'|'child_id'|'family_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  const clear=(k:'status'|'pause_reservation_state'|'teacher_id'|'child_id'|'family_id'|'reference')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
   const facets=filterFacets([
     {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
     {id:'pause_reservation_state',label:'حجز المكان',value:query.pause_reservation_state,display:optionLabel(RESERVATION_OPTIONS,query.pause_reservation_state),onRemove:clear('pause_reservation_state')},
     {id:'teacher_id',label:'المدرس',value:query.teacher_id,display:optionLabel(teacherOptions(query.teacher_id),query.teacher_id),onRemove:clear('teacher_id')},
     {id:'child_id',label:'معرف الطفل',value:query.child_id,onRemove:clear('child_id')},
     {id:'family_id',label:'معرف الأسرة',value:query.family_id,onRemove:clear('family_id')},
+    // ٠٢٠٧ (قرار المالك): الموظف بيدوّر بالرقم اللي الأسرة بتقوله في التليفون — بحث من السيرفر مش فلتر محلي.
+    {id:'reference',label:'رقم الاشتراك',value:query.reference,display:query.reference,onRemove:clear('reference')},
   ]);
   const filters = <form noValidate onSubmit={submit}><FilterBar><FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
     <FilterSelect label="حجز المكان" value={draft.pause_reservation_state} options={RESERVATION_OPTIONS} allLabel="الكل" onChange={v=>update('pause_reservation_state',v as SubscriptionQuery['pause_reservation_state'])}/>
     {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}
+    <FilterInput label="رقم الاشتراك" dir="ltr" placeholder="SUB/2026/00001" value={draft.reference} onChange={v=>update('reference',v.trim().toUpperCase())}/>
     <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
   const registered = useToolbar({ filters, facets, actions: onCreate ? <AddButton noun="اشتراك" onClick={onCreate} /> : undefined }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers, !!onCreate]));
   return registered ? null : filters;
@@ -47,7 +50,7 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
     {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill>},
   ];
   if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});
-  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <LinkButton type="button" className="ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>فتح الاشتراك</LinkButton>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
+  columns.push({key:'open',label:'رقم الاشتراك',render:s=>{const child=names.child(s.family_id,s.child_id),openLabel='فتح اشتراك '+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');return <LinkButton type="button" className="ref-link" data-id={s.id} title={openLabel} aria-label={openLabel} onClick={()=>onOpen(s.id)}>{s.reference?<bdi dir="ltr">{s.reference}</bdi>:'فتح الاشتراك'}</LinkButton>;},renderText:s=>{const child=names.child(s.family_id,s.child_id);return (s.reference??'')+(s.reference?' · ':'')+(child??'مش متاح')+(s.package?' — '+labelFor(labels.packages,s.package.key):'');}});
   return <>{!data.rows.length?<EmptyState/>:<ListView label="قائمة الاشتراكات" rows={data.rows} rowKey={s=>s.id} columns={columns} tableLayout="responsive"/>}</>;
 }
 

@@ -114,6 +114,8 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
   const from = s.start_date !== null && s.start_date > cairoToday ? s.start_date : cairoToday;
   return {
     id: s.id,
+    // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦): الرقم المقروء اللي الأسرة بتتكلم بيه في التليفون. null = صف قديم قبل الترحيل.
+    reference: s.reference,
     child_id: s.child_id,
     family_id: s.family_id,
     teacher_id: s.teacher_id,
@@ -240,6 +242,13 @@ export async function list(ctx: Ctx, q: Record<string, string | undefined>) {
   if (q.family_id) (where.push('family_id = ?'), params.push(await canonicalFamilyId(ctx.db, q.family_id)));
   if (q.teacher_id) (where.push('teacher_id = ?'), params.push(q.teacher_id));
   if (q.status) (where.push('status = ?'), params.push(oneOf(q.status, ['active', 'paused', 'stopped'] as const, 'status')));
+  // ٠٢٠٧ (قرار المالك): بحث بالرقم من السيرفر زي بحث الفواتير بالـreference — الموظف بيدوّر بالرقم اللي
+  // الأسرة بتقوله في التليفون، مش لازم يفتح القايمة كلها. مطابقة تامة بعد توحيد الشكل (حروف كبيرة ومسافات).
+  if (q.reference !== undefined) {
+    const ref = String(q.reference).trim().toUpperCase();
+    if (!/^SUB\/\d{4}\/\d{5}$/.test(ref)) fail('reference must be SUB/YYYY/NNNNN');
+    where.push('reference = ?'), params.push(ref);
+  }
   if (q.pause_reservation_state) {
     const state = oneOf(q.pause_reservation_state, ['held', 'released'] as const, 'pause_reservation_state');
     where.push("status = 'paused'", state === 'held' ? 'pause_released_on IS NULL' : 'pause_released_on IS NOT NULL');

@@ -210,7 +210,10 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     owner: 'subscriptions',
     personal: { stop_note: R, pause_note: R },
     other: [
-      ...BASE, 'child_id', 'family_id', 'teacher_id', 'package_id', 'price_list_id', 'agreed_amount', 'currency', 'source', 'status', 'start_date',
+      // ٠٢٠٧: رقم الاشتراك SUB/YYYY/NNNNN — رقم مستند متسلسل بيولّده النظام، مش نص من المستخدم ومش بيان
+      // شخصي: بيحدد الاشتراك كسجل مش شخص، وزي reference الفواتير (invoice_drafts.other) بيتحفظ بعد الإخفاء
+      // كحقيقة محاسبية مربوطة بالفاتورة.
+      ...BASE, 'reference', 'child_id', 'family_id', 'teacher_id', 'package_id', 'price_list_id', 'agreed_amount', 'currency', 'source', 'status', 'start_date',
       'end_date', 'paused_at', 'pause_return_date', 'pause_id', 'pause_hold_until', 'pause_warning_on', 'pause_warned_at', 'pause_released_on', 'stop_reason_key', 'replaces_subscription_id', 'schedule_tz', 'lessons_generated_until',
     ],
   },

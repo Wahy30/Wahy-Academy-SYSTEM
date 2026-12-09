@@ -47,6 +47,14 @@ describe('نص التحذير بيسمّي اللي بيتكرر', () => {
     expect(duplicateRepeats(s, draft)).toEqual([]);
     expect(duplicateText(s, draft, subLabels)).toContain('مفيش تشابه');
   });
+  // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): السطر بيعرض رقم الاشتراك المقروء، مش الـULID الداخلي.
+  it('بيعرض SUB/YYYY/NNNNN في التحذير ومش بيعرض الـULID', () => {
+    const s = sibling({ package: { ...otherPackage }, teacher_id: teacher.id });
+    const text = duplicateText(s, draft, subLabels);
+    expect(s.reference).toBe('SUB/2026/00001');
+    expect(text).toContain('SUB/2026/00001');
+    expect(text).not.toContain(s.id);
+  });
 });
 
 describe('نص تعارض المواعيد بيسمّي الطرف واليوم والساعة', () => {

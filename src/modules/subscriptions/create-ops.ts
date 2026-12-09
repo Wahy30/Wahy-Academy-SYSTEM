@@ -8,6 +8,18 @@ import { generate, horizonDays, type GenSub } from './lesson-generation';
 
 // Preparation buffer for the existing Tx interface: only operations used by booking/generation.
 // Emit return values are not consumed by these operations. Actual outbox IDs are allocated by the real Tx on flush.
+/**
+ * ٠٢٠٧ (قرار المالك): بادئة رقم الاشتراك = `SUB/` + سنة القاهرة **وقت الإنشاء** + `/`.
+ * السنة بتتغيّر مع تغيّر تاريخ القاهرة (مش UTC)، فاشتراك ٣١ ديسمبر ٢٣:٥٩ القاهرة بياخد سنة ٢٠٢٦
+ * واللي بعده بدقيقة (١ يناير ٠٠:٠١) بياخد ٢٠٢٧ وتبدأ من 00001.
+ */
+export const subscriptionReferencePrefix = (now: Date): string => 'SUB/' + cairoToday(now).slice(0, 4) + '/';
+/** التسلسل = أعلى رقم في نفس النطاق + 1، ٥ خانات. مبيتصفّرش غير مع تغيّر السنة، ومفيش إعادة استخدام. */
+export const subscriptionReference = (prefix: string, max: number): string => prefix + String(max + 1).padStart(5, '0');
+
+/** ٠٢٠٧: تصادم فهرس رقم الاشتراك (نادر — كتابة D1 متسلسلة) ← المسار بيعيد المحاولة برقم محسوب من جديد. */
+export const isSubscriptionNumberRace = (e: unknown) => /UNIQUE constraint failed.*(uq_subscriptions_reference|subscriptions\.reference)/i.test(String(e));
+
 export function bookingBuffer(target: HandlerTx) {
   const ops: (()=>void)[] = []; let writes=0, flushed=false;
   const tx: Tx = {
@@ -58,6 +70,13 @@ export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: st
     [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor, source, p.endDate],
     { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override, ...backdateAudit(p.startDate, now, input) } },
   );
+  // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): رقم الاشتراك المقروء SUB/YYYY/NNNNN — سنة القاهرة وقت الإنشاء،
+  // تسلسل = أعلى رقم في نفس النطاق + 1. بيتحجز بنفس أسلوب الفواتير (insert بدون رقم ثم UPDATE جوه نفس
+  // المعاملة + فهرس فريد) عشان إنشاء فاشل مبيحرقش رقم، وإنشاءين متزامنين مبيتصادموش (المسار بيعيد المحاولة).
+  const prefix = subscriptionReferencePrefix(now);
+  const maxRef = (await db.prepare("SELECT MAX(CAST(SUBSTR(reference, LENGTH(?1) + 1) AS INTEGER)) AS m FROM subscriptions WHERE reference LIKE ?1 || '%'").bind(prefix).first<{ m: number | null }>())?.m ?? 0;
+  const reference = subscriptionReference(prefix, maxRef);
+  tx.run('UPDATE subscriptions SET reference = ?2 WHERE id = ?1 AND reference IS NULL', [subId, reference], { entity: 'subscriptions', entityId: subId, action: 'update', before: { reference: null }, after: { reference } });
   const inserted = insertSchedules(tx, subId, p, at);
   // التوليد الأول في نفس الطلب — كل حصة بتتفحص لوحدها كمان (H-02). قرار أحمد: تضارب معروف وقت الإنشاء/التغيير ← 409 (strict)،
   // مش تضارب متسجل — lesson_conflicts للتوليد بالـ Cron والرجوع من الإيقاف بس.

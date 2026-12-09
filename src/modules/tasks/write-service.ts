@@ -3,7 +3,7 @@ import { ApiError, type Authorization } from '../../contracts/api';
 import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { effectiveScope } from '../../contracts/effective-grants';
-import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskScope, type TaskTypeKey } from '../../contracts/types';
+import { TASK_SCOPES, TASK_TYPE_KEYS, type Role, type TaskScope, type TaskTypeKey } from '../../contracts/types';
 import { sha256Hex } from '../../shared/crypto';
 import { isUlid, ulid } from '../../shared/ulid';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
@@ -41,12 +41,37 @@ function version(v:unknown):number{
 }
 function knownType(v:string):v is TaskTypeKey{return (TASK_TYPE_KEYS as readonly string[]).includes(v);}
 
-async function requireWrite(ctx:WriteCtx){
+type Actor={userId:string;role:Role};
+type Guard=()=>Promise<Actor>;
+/** المالك/الإدارة بصلاحية كتابة كاملة على المهام — نفس شرط requireWrite من غير قراءة الحساب (بتتكرر في الإغلاق). */
+function fullWriter(ctx:WriteCtx):Actor|null{
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.permission!=='tasks.write'||ctx.auth.scope!=='all'||effectiveScope(p,'tasks.write')!=='all'||effectiveScope(p,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return denied();
+  if(p.kind!=='user'||!['owner','admin'].includes(p.role)||ctx.auth.scope!=='all'||effectiveScope(p,'tasks.write')!=='all'||effectiveScope(p,'tasks.read')!=='all'||ctx.tx.actor!=='user:'+p.userId)return null;
+  return {userId:p.userId,role:p.role};
+}
+async function requireWrite(ctx:WriteCtx):Promise<Actor>{
+  if(ctx.auth.permission!=='tasks.write')return denied();
+  const actor=fullWriter(ctx);
+  if(!actor)return denied();
+  const live=await getUserRef(ctx.db,actor.userId);
+  if(!live?.active||live.role!==actor.role)return denied();
+  return actor;
+}
+/**
+ * إغلاق المهمة (٩ ديسمبر ٢٠٢٦): المسؤول عن المهمة هو اللي يقفلها. المالك/الإدارة ببوابة الكتابة الكاملة زي ما هي،
+ * وأي دور تاني (مبيعات/تنسيق) يقفل المهمة المسندة له هو بس — من غير ما ياخد إنشاء أو توزيع أو إعادة جدولة.
+ * مسار complete بقى على قراءة المهام في الراوتر، والقيد الحقيقي هنا: المسؤول عن الصف نفسه.
+ */
+async function requireComplete(ctx:WriteCtx):Promise<Actor>{
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||ctx.tx.actor!=='user:'+p.userId)return denied();
+  const admin=['owner','admin'].includes(p.role);
+  if(admin&&!fullWriter(ctx))return denied();
+  if(!admin&&ctx.auth.permission!=='tasks.read')return denied();
   const live=await getUserRef(ctx.db,p.userId);
   if(!live?.active||live.role!==p.role)return denied();
-  return p;
+  if(!admin&&!canReceiveTasks(p.role,effectiveGrants(p.role,await readOverrides(ctx.db))))return denied();
+  return {userId:p.userId,role:p.role};
 }
 async function identity(op:Operation,input:Input,facts:readonly unknown[]):Promise<RequestIdentity>{
   const raw=input.idempotency_key;
@@ -56,23 +81,23 @@ async function identity(op:Operation,input:Input,facts:readonly unknown[]):Promi
 async function visibleTask(ctx:WriteCtx,id:string):Promise<TaskReadRow>{
   const row=await getTaskRow(ctx.db,ctx.auth,id);if(!row)return missing();return row;
 }
-async function replay(ctx:WriteCtx,id:RequestIdentity):Promise<Ack|null>{
+async function replay(ctx:WriteCtx,id:RequestIdentity,guard:Guard):Promise<Ack|null>{
   const old=await ctx.db.prepare('SELECT task_id,request_hash,created_by FROM task_write_requests WHERE key_hash=?1').bind(id.key).first<Receipt>();
   if(!old)return null;
   if(old.request_hash!==id.hash||old.created_by!==ctx.tx.actor)return conflict();
-  await requireWrite(ctx);
+  await guard();
   await visibleTask(ctx,old.task_id);
   return {task_id:old.task_id};
 }
-async function execute(ctx:WriteCtx,id:RequestIdentity,stage:()=>Promise<string>):Promise<Ack>{
-  const p=await requireWrite(ctx),old=await replay(ctx,id);if(old)return old;
+async function execute(ctx:WriteCtx,id:RequestIdentity,stage:()=>Promise<string>,guard:Guard=()=>requireWrite(ctx)):Promise<Ack>{
+  const p=await guard(),old=await replay(ctx,id,guard);if(old)return old;
   ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[p.userId,p.role]);
   ctx.tx.assert(NO_RECEIPT,[id.key]);
   let task:string;
   try{task=await stage();}
   catch(e){
     if(e instanceof ApiError&&e.code==='conflict'&&ctx.tx.pending===0){
-      const winner=await replay(ctx,id);if(winner)return winner;
+      const winner=await replay(ctx,id,guard);if(winner)return winner;
     }
     throw e;
   }
@@ -81,7 +106,7 @@ async function execute(ctx:WriteCtx,id:RequestIdentity,stage:()=>Promise<string>
   try{await ctx.tx.commit();}
   catch(e){
     if(!(e instanceof ApiError)||e.code!=='conflict')throw e;
-    const winner=await replay(ctx,id);if(winner)return winner;
+    const winner=await replay(ctx,id,guard);if(winner)return winner;
     throw e;
   }
   return {task_id:task};
@@ -174,13 +199,16 @@ export async function rescheduleTask(ctx:WriteCtx,rawId:string,input:Input):Prom
   });
 }
 export async function completeTask(ctx:WriteCtx,rawId:string,input:Input):Promise<Ack>{
-  await requireWrite(ctx);
   keys(input,['idempotency_key','expected_version']);
   const id=taskId(rawId),expected=version(input.expected_version);
   const request=await identity('complete',input,[id,expected]);
   return execute(ctx,request,async()=>{
-    await openTask(ctx,id,expected);
+    const row=await openTask(ctx,id,expected);
+    // المالك/الإدارة زي ما هم؛ وغيرهم يقفل المهمة المسندة له هو بس (الصف نفسه هو الشرط، مش الدور).
+    const p=ctx.auth.principal;
+    if(p.kind!=='user')return denied();
+    if(!['owner','admin'].includes(p.role)&&row.assignee_id!==p.userId)return denied();
     await completeOpenTasks(ctx.db, ctx.tx, [], 'manual_completion', ctx.now, id);
     return id;
-  });
+  },()=>requireComplete(ctx));
 }

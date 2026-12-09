@@ -11,6 +11,7 @@ import { def } from '../src/modules/billing/module';
 import { createRequest, decide } from '../src/modules/billing/requests';
 import { record, type Ctx } from '../src/modules/billing/service';
 import { createCard, resetFamilies } from './support/families-harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const at='2026-01-15T12:00:00.000Z',now=new Date(at);
 const sales:Principal={kind:'user',userId:'u_sales',role:'sales'},admin:Principal={kind:'user',userId:'u_admin',role:'admin'},owner:Principal={kind:'user',userId:'u_owner',role:'owner'},token:Principal={kind:'service',tokenId:'fake_billing',scopes:['billing.recordPayment']};
@@ -115,8 +116,8 @@ describe('E1 request domain mutation survivors (no HTTP routes yet)',()=>{
     for(const decision of ['approve','pending',null,undefined])await unchanged(()=>decide(ctx(admin),r.request_id,{decision,reason_code:'no_proof'}),'validation','invalid payment request decision');
   });
   it('08 notfound: valid missing request ID returns not_found',async()=>{
-    await unchanged(()=>confirm(ulid()),'not_found','payment request not found');
-    await unchanged(()=>reject(ulid()),'not_found','payment request not found');
+    await unchanged(()=>confirm(ulid()),'not_found',REASON_TEXT.payment_not_found);
+    await unchanged(()=>reject(ulid()),'not_found',REASON_TEXT.payment_not_found);
   });
   it('09 decided: terminal status errors precede self-decision and financial checks',async()=>{
     const {body}=await fixture(),r=await createRequest(ctx(),body);await confirm(r.request_id);

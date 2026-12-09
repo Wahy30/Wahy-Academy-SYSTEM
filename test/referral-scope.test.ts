@@ -5,6 +5,7 @@ import { beforeEach,expect,it } from 'vitest';
 import { ulid } from '../src/shared/ulid';
 import { createCard,n,req,resetFamilies } from './support/families-harness';
 import { expectErrorBody } from './support/reason-body';
+import { REASON_TEXT } from '../src/shared/reason-text';
 beforeEach(resetFamilies);
 const post=(referrer_family_id:string,referred_family_id:string)=>req('POST','/referrals','sales',{referrer_family_id,referred_family_id});
 // عقد جسم الخطأ (قرار أحمد 4 ديسمبر): code + نص عربي + التفصيل الإنجليزي في details.detail
@@ -22,7 +23,7 @@ it('sales can link only families in own scope; missing and out-of-scope endpoint
   expect(await counts()).toEqual(before);
   const ok=await post(A,B);expect(ok.status).toBe(201);expect(ok.json.referral).toMatchObject({referrer_family_id:A,referred_family_id:B,reward_status:'open'});
   const stable=await counts();
-  {const r=await post(B,A);expect(r.status).toBe(409);expectErrorBody(r.json,'conflict','مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');}
+  {const r=await post(B,A);expect(r.status).toBe(409);expectErrorBody(r.json,'conflict',REASON_TEXT.referral_cycle);}
   expect(await counts()).toEqual(stable);
   expect(await n('SELECT COUNT(*) AS n FROM referrals WHERE deleted_at IS NULL')).toBe(1);
   // The existing all-scope admin can still connect families assigned to different sales staff.

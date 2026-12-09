@@ -99,8 +99,8 @@ describe('2FA — إجباري للمالك والإدارة', () => {
     ]);
     expect([ra.status, rb.status].sort()).toEqual([200, 401]);
     const loser = ra.status === 401 ? ra : rb;
-    // ٨ ديسمبر ٢٠٢٦: النص بقى عربي من القاموس (reason `invalid_code`) — الرسالة الإنجليزية الخام ممنوعة تطلع.
-    expect(loser.json).toMatchObject({ error: { code: 'unauthorized', reason: 'invalid_code' } });
+    // ٩ ديسمبر ٢٠٢٦: إعادة استخدام نفس كود TOTP ليها سببها الخاص (`totp_code_used`) مش `invalid_code` العام.
+    expect(loser.json).toMatchObject({ error: { code: 'unauthorized', reason: 'totp_code_used' } });
     expect(loser.cookie).toBeNull();
     // جلسة full واحدة بس، وسطر audit واحد للجلسة (الـ batch الخسران اترفض كله)
     expect(await count("SELECT COUNT(*) AS n FROM user_sessions WHERE user_id = ?1 AND stage = 'full'", u.id)).toBe(sessionsBefore + 1);

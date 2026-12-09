@@ -32,10 +32,9 @@ async function denied(run:()=>Promise<Response>,expected=message,status=403,code
   const body=await r.json() as {error:{code:string;message:string;reason?:string;details?:Record<string,string>}};
   expect(body.error.code).toBe(code);
   if(expected.startsWith('token ')){
-    // مسار توكن الخدمة: مفيش سبب منظم، فالنص الإنجليزي بيتسجل في details.detail والرسالة المعروضة عربي.
-    expect(body.error.reason).toBeUndefined();
-    expect(body.error.details).toEqual({detail:expected});
-    expect(body.error.message).toMatch(/[\u0600-\u06FF]/);
+    // ٩ ديسمبر ٢٠٢٦: توكن الخدمة بقى له سبب منظم زي كل رفض تاني، ورسالته من القاموس.
+    expect(body.error.reason).toBe('not_permitted');
+    expect(body.error.message).toBe(REASON_TEXT.not_permitted);
   }else{
     expect(body.error.reason).toBe('not_permitted');
     expect(body.error.message).toBe(REASON_TEXT.not_permitted);

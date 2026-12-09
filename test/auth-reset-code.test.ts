@@ -5,6 +5,7 @@ import { runOutbox } from '../src/worker/outbox';
 import { runJobBatch } from '../src/worker/jobs';
 import { codeFor, loginFull, PW, resetAuth, rt, seedUser, send } from './support/auth-harness';
 import { RUN_AFTER_COMMIT_JOBS } from '../src/contracts/module';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 beforeEach(async () => {
   // password_reset_codes فيها FK على users ← بتمسح قبل resetAuth.
@@ -90,14 +91,14 @@ describe('استعادة كلمة السر بكود مرة واحدة', () => {
     const r = await issue(cookie, t.id);
     const wrong = await redeem({ username: t.username, code: 'ZZZZZZZZZZ', password: 'fake-NewPassword-9' });
     expect(wrong.status).toBe(400);
-    expect(wrong.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
+    expect(wrong.json.error.message).toBe(REASON_TEXT.totp_code_invalid);
     const nobody = await redeem({ username: 'no_such_user_at_all', code: r.json.code, password: 'fake-NewPassword-9' });
     expect(nobody.status).toBe(400);
-    expect(nobody.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
+    expect(nobody.json.error.message).toBe(REASON_TEXT.totp_code_invalid);
     await env.DB.prepare(`UPDATE password_reset_codes SET expires_at = ?1 WHERE user_id = ?2`).bind(new Date(Date.now() - 1000).toISOString(), t.id).run();
     const expired = await redeem({ username: t.username, code: r.json.code, password: 'fake-NewPassword-9' });
     expect(expired.status).toBe(400);
-    expect(expired.json.error.message).toBe('الكود مش صالح أو انتهت مدته. اطلب كود جديد.');
+    expect(expired.json.error.message).toBe(REASON_TEXT.totp_code_invalid);
   });
 
   it('مستخدم الـ 2FA: الكود لوحده مش كفاية — لازم TOTP', async () => {

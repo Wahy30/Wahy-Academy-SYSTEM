@@ -7,6 +7,7 @@ import { sha256Hex } from '../src/shared/crypto';
 import { base32Decode } from '../src/shared/totp';
 import { codeFor,loginFull,PW,resetAuth,seedUser,send } from './support/auth-harness';
 import { count } from './support/harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 beforeEach(resetAuth);
 it.each(['logout','expiry','version'] as const)('optional full-session enrollment rolls back when the originating session becomes invalid (%s)',async reason=>{
@@ -44,8 +45,8 @@ it.each(['logout','expiry','version'] as const)('optional full-session enrollmen
   };
   const result=await send('POST','/auth/2fa/enroll/confirm',{cookie,body:{code:await codeFor(secret)},envOverride:{DB:db}});
   expect(batches).toBe(1);expect(fenced).toBeDefined();
-  // ٨ ديسمبر ٢٠٢٦: نفس 401 و`unauthorized`، والرسالة بقت عربية بدل «login again».
-  expect(result.status).toBe(401);expect(result.json).toMatchObject({error:{code:'unauthorized',message:'الجلسة انتهت أو بيانات الدخول مش مقبولة، فالنظام مش عارف يكمّل الطلب ده. سجّل الدخول تاني وارجع لنفس الشاشة. أي حاجة في الصفحة مش محفوظة مش هتترجع لوحدها.'}});expect(result.setCookie).toBeNull();
+  // ٨ ديسمبر ٢٠٢٦: نفس 401 و`unauthorized`، والسبب `sign_in_again` ورسالته من القاموس (نص واحد لكل سبب).
+  expect(result.status).toBe(401);expect(result.json).toMatchObject({error:{code:'unauthorized',reason:'sign_in_again',message:REASON_TEXT.sign_in_again}});expect(result.setCookie).toBeNull();
   expect(await snapshot()).toEqual(fenced);
   expect(await user()).toMatchObject({totp_secret_enc:null,totp_pending_enc:before!.totp_pending_enc,totp_last_step:null});
   expect(await counter()).toEqual(failures);

@@ -1,0 +1,36 @@
+/* قسم الفورم المشترك — الشكل هنا، والتخطيط في الشاشة. القيم من tokens.css. */
+.wahy-form-section {
+  display: grid;
+  gap: var(--wahy-form-field-gap, 8px);
+  min-inline-size: 0;
+  margin: .75rem 0 0;
+  padding: 1rem;
+  border: 1px solid var(--c-border);
+  border-radius: 12px;
+  background: var(--c-surface);
+}
+.wahy-form-section-legend,
+.wahy-section-title {
+  /* قيم عنوان القسم كانت عايشة في قاعدة شاشة (styles.css:358: .config-panel.config-form legend …).
+     بقت هنا: نفس المقاس (1.1rem = --heading-h3-size) ونفس الحشو والمسافة، فالقاعدة دي تتشال
+     من styles.css من غير ما الليجند ينزل حجمه أو يرجع حشوه. */
+  padding-inline: 0;
+  margin-bottom: .75rem;
+  font-size: var(--heading-h3-size, 1.1rem);
+  /* `legend` مش بيمسكه `h1..h4 { line-height: 1.35 }` (styles.css:76) وبيقعد على الوراثة 1.5،
+     فكان 34.8 مقابل 31.32 لعنوان h3 بنفس الحجم. اتوحّد هنا على 1.35 (قرار المالك ٩ ديسمبر ٢٠٢٦). */
+  line-height: 1.35;
+  /* عنوان قسم مش رابط ومش تحذير: حبر عادي (قرار المالك ٩ ديسمبر ٢٠٢٦ — الذهبي كان من شكل الفوترة القديمة). */
+  color: var(--ink);
+  font-weight: 700;
+}
+@media (max-width: 600px) {
+  .wahy-form-section { padding: .7rem; }
+}
+
+/* النوع البسيط: شبكة مسافات بس، من غير إطار ولا خلفية ولا حشو (شكل الفاتورة). */
+.wahy-form-section[data-variant="plain"] {
+  padding: 0;
+  border: 0;
+  margin: 0;
+}

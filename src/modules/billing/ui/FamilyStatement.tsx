@@ -1,6 +1,6 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): الفواتير والدفعات والإشعارات والمرتجعات
 // والرصيد المتبقي في مكان واحد. الجنيه والدولار منفصلين ومبيجموش مع بعض.
-import { Panel, EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate, StatusPill, DateField, RefreshButton, ActionButton, LinkButton } from '../../../web/ui';
+import { Panel, EmptyState, ErrorState, LoadingState, StatusBadge, ltrIsolate, StatusPill, DateField, RefreshButton, ActionButton, LinkButton, DetailItem, DetailList } from '../../../web/ui';
 import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { formatDate, formatInstant, formatBusinessDate } from '../../../web/format';
@@ -48,17 +48,17 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
   const familyName = resource.status === 'ready' ? (resource.data.family.name ?? null) : null;
   useEffect(() => { onLoaded?.(familyName); }, [familyName, onLoaded]);
   // مفيش صلاحية محاسبة: بلوك صغير بنص واضح بدل فراغ يخلي المستخدم يحسب الشاشة بايظة.
-  if (!readBilling(me) && validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كشف الحساب متاح للمحاسبة.</p></div></header>
+  if (!readBilling(me) && validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title" title="كشف حساب الأسرة" titleId="family-statement-title" hint="كشف الحساب متاح للمحاسبة." headingClassName="billing-panel-heading">
+    
   </Panel>;
   // معرّف مش ULID: رسالة واضحة بدل شاشة بيضا (ملاحظة QA 5 ديسمبر).
-  if (!validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة.</p></div></header>
+  if (!validId(familyId)) return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title" title="كشف حساب الأسرة" titleId="family-statement-title" hint="كل حركة مالية مسجلة للأسرة." headingClassName="billing-panel-heading">
+    
     <p role="alert">رقم الأسرة في الرابط مش صالح. ارجع لقايمة الأسر واختار أسرة من القايمة.</p>
   </Panel>;
   if (!allowed) return null;
-  return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title">
-    <header className="billing-panel-heading"><div><h3 id="family-statement-title">كشف حساب الأسرة</h3><p className="hint">كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض.</p></div><div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>فتح كشف الحساب</>} onClick={onOpenFull} />}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div></header>
+  return <Panel variant="billing" className="family-statement" aria-labelledby="family-statement-title" title="كشف حساب الأسرة" titleId="family-statement-title" hint="كل حركة مالية مسجلة للأسرة. الجنيه والدولار منفصلين ومبيجموش مع بعض." headingClassName="billing-panel-heading" action={<div className="family-statement-actions"><label className="hint">من تاريخ الترحيل<DateField bare label="من تاريخ الترحيل" value={from} max={to || undefined} onChange={setFrom} /></label><label className="hint">إلى<DateField bare label="إلى تاريخ الترحيل" value={to} min={from || undefined} onChange={setTo} /></label>{active && <LinkButton type="button" onClick={() => { setFrom(''); setTo(''); }}>مسح الفلتر</LinkButton>}{onOpenFull && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>فتح كشف الحساب</>} onClick={onOpenFull} />}<RefreshButton onClick={reload} target="الكشف" variant="secondary" /></div>}>
+    
     {resource.status === 'idle' && <EmptyState message="الكشف مش متاح لحسابك." />}
     {resource.status === 'loading' && <LoadingState />}
     {resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -70,25 +70,25 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           ? <EmptyState message={active ? 'مفيش حركات مرحّلة في المدى ده.' : 'مفيش حركات مالية مسجلة للأسرة لحد الآن.'} />
           : <div className="family-statement-totals">{d.totals.map((t) => <section className="family-statement-total" key={t.currency} aria-label={currencyName(t.currency)}>
             <h4>{currencyName(t.currency)} <bdi dir="ltr">{t.currency}</bdi></h4>
-            <dl className="sales-details">
-              <div><dt>إجمالي المفوتر</dt><dd><Money amount={t.invoiced} currency={t.currency} /></dd></div>
-              <div><dt>المحصّل (كاش على الفواتير)</dt><dd><Money amount={t.paid} currency={t.currency} /></dd></div>
-              <div><dt>مخصوم (إشعار دائن + رصيد مطبّق)</dt><dd><Money amount={t.credited} currency={t.currency} /></dd></div>
-              <div><dt>المتبقي على الأسرة</dt><dd><Money amount={t.remaining} currency={t.currency} /></dd></div>
-              {t.over_allocated > 0 && <div><dt>مخصص أكتر من إجمالي الفاتورة (استثناء)</dt><dd><Money amount={t.over_allocated} currency={t.currency} /></dd></div>}
-              <div><dt>مرتجع للأسرة</dt><dd><Money amount={t.refunds} currency={t.currency} /></dd></div>
-              <div><dt>عكس دفعات (حركة مستقلة)</dt><dd><Money amount={t.reversals} currency={t.currency} /></dd></div>
-            </dl>
+            <DetailList>
+              <DetailItem label="إجمالي المفوتر"><Money amount={t.invoiced} currency={t.currency} /></DetailItem>
+              <DetailItem label="المحصّل (كاش على الفواتير)"><Money amount={t.paid} currency={t.currency} /></DetailItem>
+              <DetailItem label="مخصوم (إشعار دائن + رصيد مطبّق)"><Money amount={t.credited} currency={t.currency} /></DetailItem>
+              <DetailItem label="المتبقي على الأسرة"><Money amount={t.remaining} currency={t.currency} /></DetailItem>
+              {t.over_allocated > 0 && <DetailItem label="مخصص أكتر من إجمالي الفاتورة (استثناء)"><Money amount={t.over_allocated} currency={t.currency} /></DetailItem>}
+              <DetailItem label="مرتجع للأسرة"><Money amount={t.refunds} currency={t.currency} /></DetailItem>
+              <DetailItem label="عكس دفعات (حركة مستقلة)"><Money amount={t.reversals} currency={t.currency} /></DetailItem>
+            </DetailList>
             <p className="hint">المفوتر ناقص المحصّل وناقص المخصوم (إشعار دائن + رصيد مطبّق) يساوي المتبقي. المرتجع مابيتخصمش من المتبقي لأنه فلوس رجعت للأسرة مش دين على فاتورة. عكس الدفعة بيظهر كحركة مستقلة ومابيتخصمش تاني، لأن تخصيصاته أصلًا مش محسوبة في المحصّل.</p>
           </section>)}</div>}
         {(d.balances ?? []).length > 0 && <div className="family-statement-totals">
           {(d.balances ?? []).map((b) => <section className="family-statement-total" key={'bal' + b.currency} aria-label="رصيد الأسرة المتاح">
             <h4>رصيد الأسرة المتاح <bdi dir="ltr">{b.currency}</bdi></h4>
-            <dl className="sales-details">
-              <div><dt>المتاح</dt><dd>{b.available === null ? <UnavailableInline /> : <Money amount={b.available} currency={b.currency} />}</dd></div>
-              <div><dt>المحجوز (موافقات استرجاع لسه ما اتنفذتش)</dt><dd>{b.reserved === null ? <UnavailableInline /> : <Money amount={b.reserved} currency={b.currency} />}</dd></div>
-              <div><dt>الرصيد الدائن</dt><dd>{b.balance === null ? <UnavailableInline /> : <Money amount={b.balance} currency={b.currency} />}</dd></div>
-            </dl>
+            <DetailList>
+              <DetailItem label="المتاح">{b.available === null ? <UnavailableInline /> : <Money amount={b.available} currency={b.currency} />}</DetailItem>
+              <DetailItem label="المحجوز (موافقات استرجاع لسه ما اتنفذتش)">{b.reserved === null ? <UnavailableInline /> : <Money amount={b.reserved} currency={b.currency} />}</DetailItem>
+              <DetailItem label="الرصيد الدائن">{b.balance === null ? <UnavailableInline /> : <Money amount={b.balance} currency={b.currency} />}</DetailItem>
+            </DetailList>
             <p className="hint">نفس أرقام كارت رصيد الأسرة على شاشة الفاتورة. سقف التطبيق بيتحدد على الفاتورة نفسها.</p>
           </section>)}
         </div>}

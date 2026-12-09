@@ -43,7 +43,7 @@
    الحقل اللي عنوان عمود الجدول هو ليبلّه الحقيقي بيتسمّى من غير ما العنوان يتكتب تاني في كل صف. */
 .wahy-form-field-label-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* Feature-level label defaults must not reintroduce grid labels or change form typography. */
-.wahy-form-field > .wahy-form-field-label { display: block; font-size: inherit; }
+.wahy-form-field > .wahy-form-field-label { display: block; font-size: var(--label-font-size, inherit); line-height: var(--label-line-height, inherit); }
 .wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }
 .wahy-form-field-help { color: var(--muted); }
 .wahy-form-field-required, .wahy-form-field-error { color: var(--danger); }
@@ -259,3 +259,29 @@
 .wahy-field-trailing { position: absolute; top: 50%; right: .3rem; translate: 0 -50%; display: inline-flex; align-items: center; }
 .wahy-password-reveal { display: inline-flex; align-items: center; justify-content: center; inline-size: 2.4rem; block-size: 2.4rem; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; box-shadow: none; color: var(--ink-2); }
 .wahy-password-reveal:hover:not(:disabled), .wahy-password-reveal:active:not(:disabled) { background: var(--brand-soft); color: var(--brand); box-shadow: none; transform: none; }
+
+/* الكثافة ملك الكومبوننت: الحقول جوه ورقة الفورم بتاخد ارتفاعها من --control-height،
+   فاللي عايز فورم مضغوط بيدي data-form-density على الهيكل، مش قاعدة على مستوى شاشة. */
+[data-form-density] :where(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  min-block-size: var(--control-height, 40px);
+  padding-block: var(--control-padding-block, .55rem);
+  padding-inline: var(--control-padding-inline, .75rem);
+  border-radius: var(--control-radius, var(--radius));
+  font-size: var(--control-font-size, inherit);
+  line-height: var(--control-line-height, inherit);
+}
+/* الزرار الأساسي: ٣٠px و٤/١٦px و14.72px / 17.664 (مقاس الفاتورة على ١٤٤٠).
+   زرار الأيقونة شكل تاني ومش بياخد التوكن ده — له --icon-button-*. */
+[data-form-density] :where(button.primary-action, button[type="submit"], button.wahy-action-legacy) {
+  /* ارتفاع الزرار من التوكن الوحيد الموجود على main (`--control-min-h`: 30 ديسكتوب / 44 موبايل). */
+  min-block-size: var(--control-min-h, 30px);
+  padding-block: var(--button-padding-block, 4px);
+  padding-inline: var(--button-padding-inline, 16px);
+  border-radius: var(--control-radius, 10px);
+  font-size: var(--button-font-size, 14.72px);
+  line-height: var(--button-line-height, 17.664px);
+}
+/* الليبل مش input: 14.08px / 21.12px في الفاتورة، والحقل نفسه 13px.
+   التوكن بيتقرا في القاعدة الخاصة بالبدائي (0,2,0) لأن قواعد الشاشات (0,1,1) كانت بتغلب :where. */
+/* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
+[data-form-density] :where(.screen-heading h3, .wahy-form-section-legend) { font-size: var(--heading-h3-size, inherit); }

@@ -1,10 +1,8 @@
-import { ActionButton, LOCAL_ACTION } from '../../../web/ui/actions/ActionButton';
+import { ActionButton, DateField, ErrorState, LabelSelect, LoadingState, LOCAL_ACTION, MutationError, Panel } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
-import { ErrorState, LoadingState, MutationError } from '../../../web/ui/components';
-import { DateField } from '../../../web/ui/components';
 import { useResource } from '../../../web/useResource';
 import { todayInCairo } from '../../../web/format';
 import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
@@ -15,7 +13,6 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import { useBookingMutation } from './SubscriptionActions';
 import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
-import { LabelSelect } from '../../../web/ui/components';
 export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void;onDirty?:(dirty:boolean)=>void;saveRef?:{current:(()=>Promise<boolean>)|null}}){
   const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false),[initial]=useState(()=>JSON.stringify(bookingDraft(old)));
   // B8-03: العلم يطلع للأب؛ تعديل المنطقة الزمنية التلقائي من الأسرة مش بيعدّ تغيير لوحده (الأسرة نفسها تغيير).
@@ -71,18 +68,18 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     :family&&!eligibleFamily(family)?'الأسرة دي مش مؤهلة للحجز: مفيش أطفال مسجلين أو أوقفت التواصل.'
     :!plan?(bookingMissing(draft,old)??(old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'راجع بيانات الاشتراك: الأسرة أو الطفل أو المدرس أو الباقة مش متطابقين مع اللي اتحمّل.'))
     :null;
-  return <section className="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
+  return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'إنشاء اشتراك'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form noValidate ref={formRef} className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
     {families.resource.status==='error'&&<ErrorState code={families.resource.code} read network={families.resource.network} retry={families.reload}/>}
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
     {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<LabelSelect label="المدرس" emptyLabel="اختار المدرس" value={draft.teacher_id} disabled={locked} onChange={v=>setDraft(d=>({...d,teacher_id:v,override_reason:''}))} options={teachers.resource.data.map(t=>({key:t.id,label:t.name,dir:'auto' as const}))}/>}
     {packages.resource.status==='error'?<ErrorState code={packages.resource.code} read network={packages.resource.network} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
     {!old&&<><DateField label="تاريخ البداية (القاهرة)" min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={v=>update('start_date',v)}/>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<TextArea label="سبب الإدخال بأثر رجعي (إلزامي)" value={draft.backdate_reason} disabled={locked} reason={locked ? 'الاشتراك متقفل — افتحه للتعديل.' : null} maxLength={300} onChange={v=>update('backdate_reason',v)} help="الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك."/>}<LabelSelect label="عملة الاشتراك (محتاجة تأكيد المالك)" emptyLabel="اختار العملة بنفسك" value={draft.currency} disabled={locked} onChange={v=>update('currency',v)} options={CURRENCIES.map(c=>({key:c,label:c}))}/></>}
-    {family?.timezone&&!old&&<button type="button" disabled={locked} onClick={()=>update('tz',family.timezone!)}>استخدام توقيت الأسرة ({family.timezone})</button>}
+    {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState code="form_invalid"/>}<MutationError state={mutation.error}/>
-    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><button type="submit" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}}>{old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'}</button><button type="button" disabled={mutation.busy} onClick={onCancel}>رجوع</button></div></form>
-    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</section>;
+    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
+    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

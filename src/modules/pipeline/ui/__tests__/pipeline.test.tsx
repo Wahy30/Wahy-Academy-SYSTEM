@@ -163,6 +163,17 @@ describe('pipeline sales guards',()=>{
       expect(posts()).toHaveLength(0);
     } finally { window.history.pushState = realPush; }
   });
+  // ٨ ديسمبر ٢٠٢٦: الانحدار اللي الإصلاح اتعمل عشانه — بعد نقل **ناجح** الحوار لازم يقفل فورًا،
+  // ومن غير سؤال «تسيب التعديل؟» (اختيار المرحلة بيعلّم الفورم متعدّل، فالعلم لازم يتصفّر في مسار النجاح).
+  it('success_closes_move_dialog_without_discard_prompt', async () => {
+    await render('sales'); await click('نقل بطاقة الأسرة'); await choose('qualified');
+    expect(button('تأكيد النقل')).toBeDefined();
+    await click('تأكيد النقل');
+    expect(posts()).toHaveLength(1);
+    expect(button('تأكيد النقل')).toBeUndefined();
+    expect(host.textContent).not.toContain('فيه تعديل مش محفوظ');
+    expect(button('سيب التعديل')).toBeUndefined();
+  });
   // ٨ ديسمبر ٢٠٢٦: الإغلاق بالزر في الشاشة دي كان مكسور — الحوار بيتعرض من `selected`، و`closePanel()`
   // مش بتنادي `onClose`. التستين دول كانوا حمر قبل الإصلاح وأخضر بعده.
   it('cancel_button_closes_move_dialog', async () => {

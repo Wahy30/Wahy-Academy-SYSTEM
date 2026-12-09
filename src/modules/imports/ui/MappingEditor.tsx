@@ -1,4 +1,4 @@
-import { Panel, ActionButton, LOCAL_ACTION, FileField, LabelSelect, LoadingState, ScreenContainer, useConfirm, LinkButton } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, FileField, LabelSelect, LoadingState, ScreenContainer, FormSection, useConfirm, LinkButton } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { FIELDS, KINDS, newMapping, widthOf, type ImportKind, type Sheet, type Selection } from './mapping-model';
 import { loadMapping, saveMapping, deleteMapping } from './mapping-storage';
@@ -11,7 +11,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
   return <Panel><h3>2. ربط الأعمدة</h3><p className="hint">اختار الشيت وصف العناوين والأعمدة لكل نوع. ممكن تختار نفس الشيت لأكتر من نوع. أرقام المراجع هي أرقام الصفوف في نفس الجلسة، مش أسماء أو أكواد قديمة. راجع الربط كل مرة، حتى لو اتحفظ قبل كده.</p>
   {KINDS.map(kind=>{const s=selections[kind],sheet=s&&sheets[s.sheetIndex],m=s?.mapping;
     const change=(patch:Partial<NonNullable<typeof m>>)=>{if(s&&m)update(kind,{...s,mapping:{...m,...patch}});};
-    return <fieldset key={kind} className="import-fieldset"><legend>{KIND_LABELS[kind]}</legend>
+    return <FormSection key={kind} legend={KIND_LABELS[kind]}>
     <LabelSelect label="الشيت" ariaLabel={'sheet '+kind} emptyLabel="مش ضمن الاستيراد" value={s?.sheetIndex===undefined?'':String(s.sheetIndex)} onChange={v=>{update(kind,v===''?undefined:{sheetIndex:Number(v),mapping:newMapping(kind,widthOf(sheets[Number(v)]!))});}} options={sheets.map((x,i)=>({key:String(i),label:x.sheet}))}/>
     {s&&sheet&&m&&<><TextField label="رقم صف العناوين" type="number" min={1} max={sheet.data.length} value={String(m.headerRow)} onChange={v=>change({headerRow:Number(v)})} />
     <div className="import-fields">{FIELDS(kind).map(field=><label key={field}><code dir="ltr">{field}</code><LabelSelect bare label={kind+' '+field} ariaLabel={kind+' '+field} emptyLabel="مش مربوط" value={m.bindings[field]===undefined?'':String(m.bindings[field])} onChange={v=>{const bindings={...m.bindings};if(v==='')delete bindings[field];else bindings[field]=Number(v);change({bindings});}} options={Array.from({length:m.width},(_,i)=>({key:String(i),label:(i+1)+'، '+String(sheet.data[m.headerRow-1]?.[i]??'').slice(0,80)}))}/></label>)}</div>
@@ -19,7 +19,7 @@ export function MappingEditor({sheets,selections,userId,onChange}:{sheets:Sheet[
     {kind==='teachers'&&<LabelSelect label="صيغة المواد واللغات" emptyLabel="اختار لو الحقول مربوطة" value={m.listFormat} onChange={v=>change({listFormat:v as typeof m.listFormat})} options={[{key:'json',label:'قائمة JSON'},{key:'comma',label:'مفاتيح بفاصلة إنجليزية'}]}/>}
     {kind==='families'&&<p className="hint">التليفون نص، وتاريخ الخطوة القادمة بصيغة ISO مع Z أو فرق توقيت صريح.</p>}
     <div className="import-actions"><ActionButton shape="legacy" reasonVisible={false} onClick={()=>setMessage(saveMapping(userId,m)?'اتحفظ الربط محليًا.':'مش قادر أحفظ الربط.')} label={<>حفظ الربط</>} /><ActionButton shape="legacy" reasonVisible={false} onClick={()=>{const saved=loadMapping(userId,kind,m.width);if(saved){update(kind,{...s,mapping:saved});setMessage('اتحمّل الربط، راجعه قبل المعاينة.');}else setMessage('مفيش ربط متوافق محفوظ.');}} label={<>تحميل الربط</>} /><LinkButton type="button" onClick={()=>{deleteMapping(userId,kind);setMessage('اتمسح الربط المحفوظ.');}}>مسح المحفوظ</LinkButton></div></>}
-    </fieldset>;})}{message&&<p role="status">{message}</p>}</Panel>;
+    </FormSection>;})}{message&&<p role="status">{message}</p>}</Panel>;
 }
 
 import { useEffect, useRef } from 'react';
@@ -89,7 +89,7 @@ export default function Wizard({userId}:{userId:string}){
       throw e;
     }
   });
-  return <ScreenContainer as="div" className="import-screen" width="wide">{confirmNode}
+  return <ScreenContainer as="div" className="import-screen" width="wide" data-form-density="compact">{confirmNode}
     <p className="hint">الملف بيتقري على جهازك بس. السيستم بيستقبل الصفوف المحولة بعد موافقتك. استخدم نسخة Values Only بدون بيانات محذوفة أو معادلات.</p>
     <Panel><h3>1. اختيار ملف Excel</h3><p className="hint">الحد الأقصى: 10 ميجا / 5,000 صف / 100 عمود. الاستيراد ممكن يستغرق وقت طويل حسب عدد المهام المجدولة.</p>
     <FileField label="ملف Excel" accept=".xlsx" disabled={busy||locked} onFile={file=>{clearInput();setReport(null);void operation(async signal=>{const result=await readWorkbook(file,signal);if(!signal.aborted)setSheets(result);});}}/>
@@ -99,7 +99,7 @@ export default function Wizard({userId}:{userId:string}){
     {error&&<p className="error" role="alert" dir="ltr">{safeError(new Error(error))}</p>}
     {uncertainCreate&&<p className="error">نتيجة إنشاء الجلسة مش مؤكدة. متبدأش استيراد جديد قبل مراجعة الإدارة. مفيش إعادة تلقائية.</p>}</Panel>
     {!!sheets.length&&!locked&&!busy&&<><MappingEditor sheets={sheets} selections={selections} userId={userId} onChange={v=>{invalidate();setSelections(v);}}/><ActionButton shape="legacy" reasonVisible={false} onClick={()=>{invalidate();setPreview(buildPreview(sheets,selections));previewStep.openPanel('preview');}} label={<>معاينة</>} /></>}
-    {previewStep.open&&preview&&<><fieldset disabled={busy||locked} className="import-fieldset"><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></fieldset>
+    {previewStep.open&&preview&&<><FormSection disabled={busy||locked}><ImportPreview key={revision.current} preview={preview} confirmed={confirmed} allowRejected={allowRejected} onAllow={v=>{setAllowRejected(v);setConfirmed(false);confirmedRevision.current=-1;}} onConfirm={v=>{setConfirmed(v);confirmedRevision.current=v?revision.current:-1;}}/></FormSection>
     <ActionButton shape="legacy" reasonVisible={false} label={session?'استكمال نفس الجلسة':'تنفيذ الاستيراد'} action={{ visible: true, allowed: !(busy||!confirmed||uncertainCreate) }} onClick={start} /></>}
     <Panel><h3>4. التقرير الدائم</h3><p className="hint">احتفظ برقم الجلسة في مكان آمن. إعادة فتح التقرير مش بتكمّل إرسال ملف مقفول أو ملغي.</p>
     {session?<p>رقم الاستيراد: <code dir="ltr">{session}</code></p>:<><TextField label="رقم الاستيراد" dir="ltr" value={lookup} disabled={busy||!!preview} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : preview ? 'فيه معاينة مفتوحة — اقفلها الأول عشان تغيّر رقم الاستيراد.' : null} onChange={v=>{setLookup(v);setLookupError('');}} maxLength={80} />{lookupError&&<p className="error" role="alert">{lookupError}</p>}</>}

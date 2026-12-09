@@ -32,15 +32,15 @@ it('الرجوع بيقفل محرر الدور وقايمة «⋯» وبيسي�
   window.history.pushState = ((state: unknown, title: string, url?: string | URL | null) => { pushed.push(String(url)); return realPush(state as never, title, url); }) as typeof window.history.pushState;
   try {
     await act(async () => root.render(<Users meId="u_owner_fake" />));
-    // محرر الدور: فتحة واحدة = مدخل واحد، بنفس الرابط.
+    // محرر الدور: بقى حوار (`Dialog`) بدل select جوه الخلية — فتحة واحدة = مدخل واحد، بنفس الرابط.
     await act(async () => roleButton(host).click());
-    expect(host.querySelector('tbody select')).not.toBeNull();
+    expect(host.querySelector('dialog select')).not.toBeNull();
     expect(pushed).toEqual([hrefBefore]);
     expect(window.history.length).toBe(lenBefore + 1);
     expect((window.history.state as { panel?: string } | null)?.panel).toBeTruthy();
     // الرجوع: المحرر يتقفل، والشاشة ما اتغيّرتش، ومفيش مدخل جديد للقفل.
     await back();
-    expect(host.querySelector('tbody select')).toBeNull();
+    expect(host.querySelector('dialog select')).toBeNull();
     expect(roleButton(host)).toBeTruthy();
     expect(pushed).toEqual([hrefBefore]);
     expect(window.location.href).toBe(hrefBefore);

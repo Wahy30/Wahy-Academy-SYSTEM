@@ -63,8 +63,7 @@ export function ExchangeRates({ me }: { me: Me }) {
         {key:'created',label:'اتسجل',headerScope:'col',mobileLabel:'اتسجل',render:x=>formatDate(cairoDay(x.rate.created_at))}
       ]}/>; })()}</Result>
     </Panel>
-    {owner ? <Panel variant="billing" aria-label="تسجيل سعر">
-      <h3>تسجيل سعر جديد</h3>
+    {owner ? <Panel variant="billing" aria-label="تسجيل سعر" title="تسجيل سعر جديد">
       <div className="billing-fields"><DateField label="ساري من" value={date} onChange={setDate} /><TextField label={'1 '+from+' = كام '+to} ariaLabel={'1 '+from+' = كام '+to} dir="ltr" inputMode="decimal" placeholder="51.25" value={rate} onChange={setRate} /><LabelSelect label="المصدر" value={src} allowEmpty={false} options={[{ key: 'cbe', label: 'البنك المركزي' }, { key: 'bank', label: 'بنك تاني' }, { key: 'other', label: 'مصدر تاني' }]} onChange={(v) => setSrc(v as 'cbe' | 'bank' | 'other')} /><TextField label="المرجع" dir="rtl" placeholder="مثال: نشرة البنك المركزي" value={reference} onChange={setReference} /></div>
       {rate !== '' && scaled === null && <FormNotices items={[{ key: 'bad-rate', tone: 'neutral', role: 'alert', content: 'اكتب رقم موجب بحد أقصى 6 أرقام بعد العلامة.' }]} />}
       {askConfirm && <CheckField ariaLabel="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" checked={confirmLarge} onChange={setConfirmLarge} label="أأكد إن السعر ده صح مع إنه مختلف عن آخر سعر بأكتر من 3%" />}

@@ -25,7 +25,7 @@ it('users: creation fields and each row role selector have explicit Arabic names
     for(const td of Array.from(host.querySelectorAll('td.lv-more'))) td.replaceChildren();
     const change=Array.from(host.querySelectorAll<HTMLButtonElement>('tbody button')).find(b=>b.textContent==='تغيير')!;
     await act(async()=>change.click());
-    expect(Array.from(host.querySelectorAll('tbody select'),el=>name(el))).toEqual(['دور المستخدم: موظف تجريبي']); // مفيش «تغيير» لصف المالك نفسه
+    expect(Array.from(host.querySelectorAll('dialog select'),el=>name(el))).toEqual(['دور المستخدم: موظف تجريبي']); // مفيش «تغيير» لصف المالك نفسه
     // Native required validation exists; jsdom does not implement the browser's invalid-field focusing algorithm.
     const form=host.querySelector('form')!;expect(form.checkValidity()).toBe(false);
     expect(Array.from(form.querySelectorAll(':invalid')).filter(el=>el instanceof HTMLInputElement).map(el=>name(el))).toEqual(['الاسم','اسم المستخدم','الإيميل','كلمة سر مؤقتة']);

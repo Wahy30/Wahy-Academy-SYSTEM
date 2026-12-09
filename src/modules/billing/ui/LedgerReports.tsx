@@ -1,4 +1,4 @@
-import { ActionButton, LOCAL_ACTION, PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge, ScreenContainer, LinkButton } from '../../../web/ui';
+import { ActionButton, ActionRow, LOCAL_ACTION, PageHeader, DateField, EmptyState, ErrorState, FilterBar, LabelSelect, StatusBadge, ScreenContainer, LinkButton } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useState } from 'react';
@@ -184,7 +184,7 @@ function PeriodClose({ me }: { me: Me }) {
       {c.locked&&<p className="hint">حالة الدفاتر دلوقتي: <strong>{c.issue_count}</strong> {c.issue_count===1?'مشكلة':'مشاكل'} في كل الفترات — رقم متغيّر، مش رقم الإقفال.</p>}
       {/* قرار الأب ٧ ديسمبر ٢٠٢٦: رقم الفترة المقفولة مجمّد عند الإقفال ومش بيتحسب من جديد عند الفتح — بنقول آخر إعادة حساب إمتى. */}
       <p className="hint">{c.frozen ? 'الرقم مجمّد عند الإقفال. ' : ''}آخر إعادة حساب: <bdi dir="ltr">{(c.recomputed_at ?? '').slice(0,16).replace('T',' ') || 'مش مسجّل'}</bdi></p>
-      {canAccept && <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة حساب البنود" action={{ visible: true, allowed: !(recomputeBusy) }} onClick={() => void recomputeNow()} /></div>}
+      {canAccept && <ActionRow><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة حساب البنود" action={{ visible: true, allowed: !(recomputeBusy) }} onClick={() => void recomputeNow()} /></ActionRow>}
       {/* تقرير الفروق (قرار 7 ديسمبر 2026): العدّاد لوحده كان بيقول «فيه مشاكل» ومحدش يعرف هي إيه.
           كل سطر بيقول المصدر والمشكلة والمستند، والمستند بيتقرا من مساره — الصرف الإعلاني بيفتح صفه هنا. */}
       {c.issues.length>0 && <div className="billing-panel-inner">

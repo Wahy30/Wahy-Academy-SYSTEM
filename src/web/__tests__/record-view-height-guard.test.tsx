@@ -47,7 +47,7 @@ it('شاشة فورم مش سجل (flush=false) مبتعلّمش الأغلفة'
 });
 
 it('القاعدة بتملا الفاضي من الأب، والسجل مش بياخد طوله من الشاشة جوه flush', () => {
-  expect(styles).toContain('[data-flush-fill] { display: flex; flex-direction: column; min-block-size: 0; flex: 1 1 auto; }');
+  expect(styles).toContain('.content[data-chrome="flush"] [data-flush-fill] { display: flex; flex-direction: column; min-block-size: 0; flex: 1 1 auto; }');
   expect(styles).toContain('.content[data-chrome="flush"] .wahy-form-view[data-record] { block-size: auto; min-block-size: 0; flex: 1 1 auto; }');
   // مفيش استنتاج للشجرة بـ:has على كل عنصر، ومفيش overflow: hidden في الحل.
   expect(styles).not.toContain('*:has(');

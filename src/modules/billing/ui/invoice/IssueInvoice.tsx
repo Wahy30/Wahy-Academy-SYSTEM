@@ -3,7 +3,7 @@ import { ListView } from '../../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../../web/ui/disabled-reason';
 import '../billing.css';
 import { useEffect,useId,useRef,useState } from 'react';
-import { FormViewLayout, FormSheet, FormGrid, FormField, FormStatusbar, CheckField, TextField } from '../../../../web/form';
+import { FormViewLayout, FormSheet, FormGrid, FormField, WizardStepBar, CheckField, TextField } from '../../../../web/form';
 import { useDebouncedValue } from '../../../../web/search';
 import { RETRY_LABEL, registeredText } from '../../../../shared/error-text';
 import { useFinanceHeadingFocus } from '../useFinanceHeadingFocus';
@@ -34,7 +34,7 @@ function deadDraftMessage(status?:string){switch(status){case 'cancelled':return
  *  `not_found` مش منهم: «السجل مش موجود» حاجة تانية خالص، وبيتقال بنص السجل في `ErrorState`. */
 export const UNAVAILABLE_CODES: readonly ApiErrorCode[] = ['forbidden','csrf','unauthorized','internal'];
 function ReadFailure({code,message,retry,onBack}:{code:ApiErrorCode;message:string;retry:()=>void;onBack?:()=>void}){return UNAVAILABLE_CODES.includes(code)?<Unavailable retry={retry} onBack={onBack}/>:code==='conflict'?<><ErrorState code="invoice_policy_conflict" detail={message} retry={retry}/>{onBack&&<ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label={<>اختيار أسرة أخرى</>} onClick={onBack} />}</>:<><ErrorState code={code} detail={message} retry={retry}/>{onBack&&<ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label={<>اختيار أسرة أخرى</>} onClick={onBack} />}</>;}
-function InvoiceSteps({step}:{step:1|2|3}){return <FormStatusbar states={['1 الأسرة','2 إعداد ومعاينة','3 تأكيد وإصدار'].map((label,i)=>({key:String(i+1),label}))} activeKey={String(step)} statusLabel="خطوات إصدار الفاتورة" actionsLabel="إجراءات إصدار الفاتورة"/>;}
+function InvoiceSteps({step}:{step:1|2|3}){return <WizardStepBar steps={['1 الأسرة','2 إعداد ومعاينة','3 تأكيد وإصدار'].map((label,i)=>({key:String(i+1),label}))} active={String(step)} label="خطوات إصدار الفاتورة"/>;}
 function ReasonSelect({value,onChange}:{value:Reason|'';onChange:(v:Reason|'')=>void}){return <LabelSelect label="سبب التعديل أو الإلغاء" value={value} emptyLabel="اختار السبب" options={Object.entries(reasons).map(([k,v])=>({key:k,label:v}))} onChange={v=>onChange(v as Reason|'')} />;}
 function DiscountFields({label,mode,value,onMode,onValue,context}:{label:string;mode:Discount['mode'];value:string;onMode:(v:Discount['mode'])=>void;onValue:(v:string)=>void;context?:string}){
   const fieldId=useId();

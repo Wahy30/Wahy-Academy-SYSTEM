@@ -4,11 +4,11 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type R
 import { createPortal } from 'react-dom';
 import { controlPanelLabels as text } from './labels';
 import { mountControlPanel, type OdooSlots } from './odoo-control-panel/mount';
-import { PanelPageRange, PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps, panelPagerButtonProps } from './control-panel/PanelParts';
+import { PanelSearchField, panelViewChoices, PanelGroupingSelect, panelExportProps } from './control-panel/PanelParts';
 import type { PanelConfig } from './control-panel/types';
-import { CursorPager } from './control-panel/CursorPager';
-import { cursorPagerProps, pagerPropsFromInfo } from './control-panel/Pager';
+import { cursorPagerProps, pagerPropsFromInfo, recordPagerProps } from './control-panel/Pager';
 import { ListBar } from './control-panel/ListBar';
+import { RecordCommandBar } from './control-panel/RecordCommandBar';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -23,7 +23,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   const view = cfg.view?.mode, choices = panelViewChoices(cfg.view);
   const availableKey = choices.map(choice => choice.value).join(',');
   // مفتاح العرض بقى جوه ListBar: القالب مبيترسمش نسخة تانية (كانت نسختين لنفس الحاجة).
-  const layout = () => ({ view: state.current.view?.mode ?? '', views: [], labels: text });
+  const layout = () => ({ view: state.current.view?.mode ?? '', views: panelViewChoices(state.current.view), labels: text });
 
   useEffect(() => {
     if (!host.current) return;
@@ -87,6 +87,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     {actionsScroll && <span className="wahy-odoo-actions-fade" aria-hidden="true" data-testid="actions-fade" />}
   </div>{cfg.description && <div className="cp-description">{cfg.description}</div>}</>;
   // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
+  const recordCommands = cfg.view?.mode === 'form' && cfg.recordCommands ? <RecordCommandBar commands={cfg.recordCommands} /> : null;
   const search = <>
     <PanelSearchField search={cfg.search} facets={cfg.facets}/>
     {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu" ref={filterMenu}>
@@ -103,12 +104,17 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   const hasSearch = !!cfg.search || !!cfg.facets?.length || !!cfg.filters || !!cfg.grouping;
   // شريط قايمة واحد: العرض + الترقيم + العدّاد في كومبوننت واحد (ListBar)، والـoffset والـcursor
   // بيختلف مصدر بياناتهم بس. الشريط بيتحط في نفس الخانة في الحالتين.
-  const listBar = <ListBar view={cfg.view} count={cfg.count} pager={cfg.pager ? pagerPropsFromInfo(cfg.pager) : cfg.cursorPager ? cursorPagerProps(cfg.cursorPager) : null} />;
+  const isForm = cfg.view?.mode === 'form';
+  const pager = isForm
+    ? (cfg.recordNavigation ? recordPagerProps(cfg.recordNavigation) : null)
+    : cfg.pager ? pagerPropsFromInfo(cfg.pager) : cfg.cursorPager ? cursorPagerProps(cfg.cursorPager) : null;
+  const listBar = <ListBar count={isForm ? undefined : cfg.count} pager={pager} />;
 
   return <section className="wahy-odoo-panel" aria-label={text.region} ref={innerRef}>
     <div ref={host} />
     {slots ? <>
       {createPortal(actions, slots.actions)}
+      {recordCommands && createPortal(recordCommands, slots.additionalActions)}
       {/* شاشة السجل مالهاش بحث ولا شرائح: من غير السطر ده كان بيتطبع إطار فاضي رفيع تحت الرأس. */}
       {hasSearch && createPortal(search, slots.search)}
       {createPortal(listBar, slots.pager)}

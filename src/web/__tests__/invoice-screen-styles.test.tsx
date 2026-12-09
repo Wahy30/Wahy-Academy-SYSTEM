@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 
 const css = readFileSync(new NodeURL('../../modules/billing/ui/billing.css', import.meta.url), 'utf8');
 const statusCss = readFileSync(new NodeURL('../form/statusbar.css', import.meta.url), 'utf8');
+const indicatorCss = readFileSync(new NodeURL('../ui/status-bar/status-bar.css', import.meta.url), 'utf8');
 const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 const rule = (selector: string, source = css) => {
   const i = source.indexOf(selector + ' {');
@@ -15,8 +16,8 @@ const rule = (selector: string, source = css) => {
 
 it('شريط الحالة: قواعد الحالة النشطة، وإجراءات الموبايل في شيت واحد مش سطر بيتحرك', () => {
   expect(rule('.wahy-form-statusbar', statusCss)).not.toBeNull();
-  expect(rule('.wahy-form-states', statusCss)).not.toBeNull();
-  expect(rule('.wahy-form-state.active', statusCss)).toMatch(/background|color/);
+  expect(rule('.wahy-form-states', indicatorCss)).not.toBeNull();
+  expect(rule('.wahy-form-state.active', indicatorCss)).toMatch(/background|color/);
   expect(rule('.wahy-form-state-actions', statusCss)).not.toBeNull();
   // زرار «إجراءات» مخفي على الديسكتوب وظاهر على الموبايل بس.
   expect(rule('.wahy-form-actions-toggle', statusCss)).toMatch(/display:\s*none/);
@@ -71,4 +72,14 @@ it('B-01: بنود الفاتورة مالهاش caption (التبويب هو ا
   expect(source).not.toContain('<caption>');
   const mobile = css.slice(css.indexOf('@media (max-width: 640px) {\n  .invoice-lines thead'));
   expect(rule('  .invoice-lines tbody tr::before', mobile)).toMatch(/content: '#' counter\(row\)/);
+});
+
+// The header composes the status field; it must not fork the widget's state markup or styles.
+it('status indicator styling and rendering have a single owner', () => {
+  const source = readFileSync(new NodeURL('../form/FormStatusbar.tsx', import.meta.url), 'utf8');
+  expect(source).toContain('<StatusBar mode="progress"');
+  expect(source).not.toContain('className="wahy-form-states"');
+  expect(statusCss).not.toMatch(/\.wahy-form-states?(?=[\s.:\[])/);
+  expect(rule('.wahy-form-states', indicatorCss)).not.toBeNull();
+  expect(indicatorCss).toContain('.wahy-form-state.active[data-tone=success]');
 });

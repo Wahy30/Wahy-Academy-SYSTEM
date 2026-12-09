@@ -9,6 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RecordStatusBar } from '../../web/form/RecordStatusBar';
 import { invoiceBarSteps } from '../../modules/billing/settlement-labels';
 import { FormStatusbar } from '../form/FormStatusbar';
+import { WizardStepBar } from '../form';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => {
@@ -92,4 +93,14 @@ it('Escape جوه حوار مفتوح من الشيت بيقفل الحوار ب
   host.querySelector<HTMLButtonElement>('.wahy-form-state-actions button')!.focus();
   await act(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
   expect(bar().getAttribute('data-actions')).toBe('closed');
+});
+
+it('wizard progress renders passive steps without a record action menu', async () => {
+  const steps = [{ key: '1', label: 'First' }, { key: '2', label: 'Second' }];
+  await act(async () => { root.render(<WizardStepBar steps={steps} active="2" label="Progress" />); });
+  expect(host.querySelector('ol')?.getAttribute('aria-label')).toBe('Progress');
+  expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('Second');
+  expect(host.querySelector('.wahy-form-state-actions')).toBeNull();
+  expect(host.querySelector('.wahy-form-actions-toggle')).toBeNull();
+  expect(host.querySelector('ol button')).toBeNull();
 });

@@ -79,3 +79,30 @@
 .o_statusbar_status > .o_arrow_button.btn-primary.disabled::after {
   border-inline-start-color: var(--c-tray);
 }
+
+/* Passive status indicators: existing Wahy rules relocated unchanged from FormStatusbar.
+   State styling belongs to StatusBar; header action/layout styling stays with FormStatusbar. */
+.wahy-form-states { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; margin: 0; padding: 0; list-style: none; }
+.wahy-form-state { padding: .2rem .7rem; border: 1px solid var(--border-strong); border-inline-start-width: 0; font-size: .78rem; color: var(--c-ghost); background: var(--surface); }
+.wahy-form-state:first-child { border-start-start-radius: 6px; border-end-start-radius: 6px; border-inline-start-width: 1px; }
+.wahy-form-state:last-child { border-start-end-radius: 6px; border-end-end-radius: 6px; }
+.wahy-form-state.active { background: var(--brand); border-color: var(--brand); color: var(--c-on-primary); font-weight: 700; }
+.wahy-form-state.active[data-tone=success] { background: var(--status-success-solid-bg); border-color: var(--status-success-solid-bg); color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=warning] { background: var(--status-warning-solid-bg); border-color: var(--status-warning-solid-bg); color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=danger]  { background: var(--status-danger-solid-bg);  border-color: var(--status-danger-solid-bg);  color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=info]    { background: var(--status-info-solid-bg);    border-color: var(--status-info-solid-bg);    color: var(--status-solid-ink); }
+.wahy-form-state.active[data-tone=neutral] { background: var(--status-neutral-solid-bg); border-color: var(--status-neutral-solid-bg); color: var(--status-solid-ink); }
+@media (max-width: 475px) {
+  .wahy-form-state { white-space: nowrap; }
+  .wahy-form-states { flex: 1 1 auto; min-width: 0; }
+}
+@media (min-width: 521px) {
+  .wahy-form-states { gap: 0; flex-wrap: nowrap; }
+  .wahy-form-state { --arrow: 9px; position: relative; display: inline-flex; align-items: center; min-block-size: 26px; padding-block: 0; padding-inline: calc(var(--arrow) + .55rem) calc(var(--arrow) + .35rem); margin-inline-start: -4px; border: 0; border-radius: 0; background: var(--c-tray); color: var(--c-ghost); font-size: .74rem; white-space: nowrap;
+    clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%, calc(100% - var(--arrow)) 50%); }
+  .wahy-form-state:first-child { margin-inline-start: 0; padding-inline-start: .7rem; border-width: 0; border-radius: 0; clip-path: polygon(100% 0, var(--arrow) 0, 0 50%, var(--arrow) 100%, 100% 100%); }
+  .wahy-form-state:last-child { border-radius: 0; }
+  [dir=ltr] .wahy-form-state { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%, var(--arrow) 50%); }
+  [dir=ltr] .wahy-form-state:first-child { clip-path: polygon(0 0, calc(100% - var(--arrow)) 0, 100% 50%, calc(100% - var(--arrow)) 100%, 0 100%); }
+  .wahy-form-state.active { background: var(--brand); color: var(--c-on-primary); }
+}

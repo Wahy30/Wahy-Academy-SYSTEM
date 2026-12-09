@@ -6,6 +6,7 @@ import { formatDate } from '../../../web/format';
 import { useResource, FINANCE_STALE_MS } from '../../../web/useResource';
 import { ListView, useDefaultView, type ListColumn, type SortState } from '../../../web/list/ListView';
 import { useToolbar, type Facet } from '../../../web/shell/ControlPanel';
+import type { RecordSet } from '../../../web/control-panel/types';
 import { controlPanelLabels as text } from '../../../web/labels';
 import { normalizeDigits } from '../../../shared/search';
 import { billingGaps, canRecord, invoiceDrafts, invoices, validCurrency, validInvoiceReference, type DocumentFilter, type DraftRow, type Invoice, type InvoiceStatus, type Page, type SettlementKey } from './client';
@@ -61,7 +62,7 @@ export function useInvoiceListState(){
 export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDraft, onCreateInvoice }: {
   state: ReturnType<typeof useInvoiceListState>; me: Me; revision: number;
   name: (id: string, fromRow?: string | null, state?: string | null) => string;
-  onOpenInvoice: (id: string) => void;
+  onOpenInvoice: (id: string, records?: RecordSet) => void;
   onEditDraft: (familyId: string, draftId?: string) => void;
   /** «إضافة فاتورة»: بيفتح شاشة الإصدار من اختيار الأسرة. مش موجود = الحساب مالوش صلاحية الإصدار. */
   onCreateInvoice?: () => void;
@@ -143,6 +144,11 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     });
   }, [rows, sort]);
 
+  // Capture exactly the visible, ordered issued records at the moment of opening.
+  // Grouping can change visual order; do not claim a sequence until the grouped view supplies it.
+  const openInvoice = (id: string) => onOpenInvoice(id, groupBy ? undefined : {
+    ids: sorted.map(rowId), scope: 'loaded-page',
+  });
   // قرار أحمد 7 ديسمبر 2026 (سكرين شوت 9:26 م): «إرجاع لمسودة» اتشال من القايمة خالص — مكانه جوّا
   // الفاتورة نفسها (شريط الحالة)، مش على صف في اللست. الكانبان بياخد نفس القرار لأنه نفس الشاشة.
   // ترتيب الأعمدة (طلب أحمد 7 ديسمبر، زي أودو): التاريخ أول، بعده المستند والأسرة، بعده الاستحقاق والمبالغ والحالة.
@@ -155,7 +161,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         {/* المسودة اللي لسه من غير رقم: الحالة عندها عمودها بالبادج، فمفيش كلمة «مسودة» تتكرر هنا (ملاحظة أحمد 4 ديسمبر) */}
         {r.kind === 'draft'
           ? (v.reference !== 'مسودة' ? <LinkButton type="button" className="billing-invoice-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}><bdi dir="ltr">{v.reference}</bdi></LinkButton> : null)
-          : <LinkButton type="button" className="billing-invoice-link" onClick={() => onOpenInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></LinkButton>}
+          : <LinkButton type="button" className="billing-invoice-link" onClick={() => openInvoice(r.inv.id)}>فاتورة <bdi dir="ltr">{v.reference}</bdi></LinkButton>}
         {r.kind === 'draft' ? (r.draft.returned && <span className="billing-note"> · رجعت لمسودة</span>) : <ReturnedVoidNote row={r.inv}/>}
       </div>;
     } },
@@ -163,7 +169,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       const v = value(r);
       return r.kind === 'draft'
         ? <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</LinkButton>
-        : <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</LinkButton>;
+        : <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => openInvoice(r.inv.id)}>{v.family}</LinkButton>;
     } },
     { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
@@ -298,8 +304,8 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
       rowKey={rowId}
       rowOffset={status === 'draft' ? draftIndex * pageSize : offset}
       columns={columns}
-      onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
-      onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : onOpenInvoice(r.inv.id)}
+      onRowClick={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : openInvoice(r.inv.id)}
+      onOpen={r => r.kind === 'draft' ? onEditDraft(r.draft.family_id, r.draft.id) : openInvoice(r.inv.id)}
       selectable={status !== 'draft'}
       selected={selected}
       onSelect={setSelected}

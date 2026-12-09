@@ -2,7 +2,7 @@ import { ActionButton, NumRange } from '../ui';
 import { DisabledReason, reasonAttrs } from '../ui/disabled-reason';
 import { useId, type ReactNode } from 'react';
 import { controlPanelLabels as text } from '../labels';
-import type { PagerInfo } from './types';
+import type { PagerInfo, RecordNavigation } from './types';
 
 /**
  * الترقيم الواحد في السيستم (قرار 7 ديسمبر 2026 بعد ملاحظة أحمد): شكل واحد لكل شاشة —
@@ -13,6 +13,7 @@ import type { PagerInfo } from './types';
 export type PagerProps = {
   /** النص اللي في النص: «١-٨٠ من ٢٣١» في الترقيم بالمدى، أو «صفحة ٣» لو الإجمالي مش معروف. */
   label: ReactNode;
+  kind?: 'record';
   canPrev: boolean;
   canNext: boolean;
   onPrev: () => void;
@@ -24,12 +25,12 @@ export type PagerProps = {
   showPrevious?: boolean;
 };
 
-export function Pager({ label, canPrev, canNext, onPrev, onNext, prevReason, nextReason, note, showPrevious = true }: PagerProps) {
+export function Pager({ label, kind, canPrev, canNext, onPrev, onNext, prevReason, nextReason, note, showPrevious = true }: PagerProps) {
   const previousId = useId(), nextId = useId();
-  return <nav className="control-panel-pager" aria-label={text.pagination}>
-    {showPrevious && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canPrev) }} className="secondary control-panel-previous" ariaLabel={text.previous} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }} label={<><span aria-hidden="true" /></>} />}
+  return <nav className="control-panel-pager" aria-label={kind === 'record' ? text.recordPagination : text.pagination}>
+    {showPrevious && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canPrev) }} className="secondary control-panel-previous" ariaLabel={kind === 'record' ? text.previousRecord : text.previous} {...reasonAttrs(prevReason ?? null, previousId)} onClick={() => { if (canPrev) onPrev(); }} label={<><span aria-hidden="true" /></>} />}
     <span className="wahy-odoo-range" dir="rtl">{label}</span>
-    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canNext) }} className="secondary control-panel-next" ariaLabel={text.next} {...reasonAttrs(nextReason ?? null, nextId)} onClick={() => { if (canNext) onNext(); }} label={<><span aria-hidden="true" /></>} />
+    <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canNext) }} className="secondary control-panel-next" ariaLabel={kind === 'record' ? text.nextRecord : text.next} {...reasonAttrs(nextReason ?? null, nextId)} onClick={() => { if (canNext) onNext(); }} label={<><span aria-hidden="true" /></>} />
     {note && <span className="wahy-odoo-pager-note">{note}</span>}
     {prevReason && <DisabledReason id={previousId}>{prevReason}</DisabledReason>}
     {nextReason && <DisabledReason id={nextId}>{nextReason}</DisabledReason>}
@@ -70,4 +71,20 @@ export function cursorLabel(c: Pick<CursorPagerInput, 'count' | 'from' | 'to' | 
 
 export function cursorPagerProps(cursor: CursorPagerInput): PagerProps {
   return { label: cursorLabel(cursor), canPrev: cursor.count > 0, canNext: !!cursor.next, onPrev: cursor.onBack, onNext: () => { if (cursor.next) cursor.onNext(cursor.next); } };
+}
+
+/** Same Pager renderer; position is relative to the exact ordered record set. */
+export function recordPagerProps(n: RecordNavigation): PagerProps | null {
+  const index = n.ids.indexOf(n.currentId);
+  if (index < 0 || new Set(n.ids).size !== n.ids.length) return null;
+  const canPrev = !n.disabled && index > 0;
+  const canNext = !n.disabled && index + 1 < n.ids.length;
+  return {
+    kind: 'record',
+    label: <bdi dir="ltr">{index + 1} / {n.ids.length}</bdi>,
+    note: n.scope === 'loaded-page' ? text.recordPageScope : undefined,
+    canPrev, canNext,
+    onPrev: () => { if (canPrev) n.onOpen(n.ids[index - 1]!); },
+    onNext: () => { if (canNext) n.onOpen(n.ids[index + 1]!); },
+  };
 }

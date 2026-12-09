@@ -5,7 +5,7 @@ import { PanelCtx, useToolbar, type PanelStore } from '../ui';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
-import type { Crumb, PanelConfig } from '../control-panel/types';
+import type { Crumb, PanelConfig, RecordNavigation } from '../control-panel/types';
 import { resolveTrail } from '../routes/resolve';
 import { Breadcrumbs } from '../Breadcrumbs';
 import { isListLayout } from '../list/layout';
@@ -22,9 +22,10 @@ export type { Crumb, PagerInfo, ViewMode, Facet, ExportInfo, PanelConfig } from 
  * «نموذج» ومعه «قائمة» بترجّع للقايمة — نفس اللي بيعمله أودو لما تفتح سجل.
  * التسمية null معناها إن السجل لسه بيحمّل: بنسيب الشريط من غير مسار سجل بدل ما نعرض معرّف خام.
  */
-export function recordPanel(label: string | null, onBackToList: () => void): PanelConfig {
+export function recordPanel(label: string | null, onBackToList: () => void, recordNavigation?: RecordNavigation): PanelConfig {
   return {
     ...(label ? { record: { label } } : {}),
+    ...(recordNavigation ? { recordNavigation } : {}),
     view: { mode: 'form', available: ['form', 'list'], onChange: m => { if (m === 'list') onBackToList(); } },
   };
 }

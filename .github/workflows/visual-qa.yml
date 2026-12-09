@@ -1,0 +1,40 @@
+name: Visual QA
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: visual-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromium-layout:
+    name: Chromium layout and screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Keep the browser runner out of the production bundle and app dependency graph.
+      # Exact version is pinned here; CI installs it after the locked application dependencies.
+      - run: npm install --no-save --package-lock=false @playwright/test@1.65.2
+      - run: npx playwright install --with-deps chromium
+      - name: Build production app plus isolated visual harness
+        run: npm run build:web && npx vite build --config vite.visual-qa.config.ts
+      - name: Run responsive browser checks
+        run: npx playwright test --config=playwright.config.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wahy-visual-qa-screenshots
+          path: test-results/visual-qa/
+          if-no-files-found: warn
+          retention-days: 14

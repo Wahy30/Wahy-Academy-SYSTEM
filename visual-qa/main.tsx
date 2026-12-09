@@ -1,0 +1,124 @@
+import { createRoot } from 'react-dom/client';
+import '@fontsource/cairo/400.css';
+import '@fontsource/cairo/500.css';
+import '@fontsource/cairo/600.css';
+import '@fontsource/cairo/700.css';
+import '@fontsource/cairo/800.css';
+import '../src/web/tokens.css';
+import '../src/web/styles.css';
+import { ShellBar } from '../src/web/shell/ShellBar';
+import { PanelHost } from '../src/web/shell/ControlPanel';
+import { PageTitleProvider } from '../src/web/page-title';
+import { NoticeProvider } from '../src/web/ui';
+import { useFlushChrome } from '../src/web/form/pageChrome';
+import { InvoicePageScreen } from '../src/modules/billing/ui/invoice/InvoicePageScreen';
+import { routeLabel } from '../src/web/routes';
+import type { Me } from '../src/web/api';
+
+const INVOICE_ID = '01JABCDEFGHJKMNPQRSTVW1234';
+const FAMILY_ID = '01JFAMABCDEFGHJKMNPQRSTVWX';
+const state = new URLSearchParams(window.location.search).get('state') === 'draft' ? 'draft' : 'issued';
+const permissions = [
+  'billing.read', 'billing.recordPayment', 'billing.notes',
+  'families.read', 'families.write', 'teachers.read', 'teachers.write',
+  'subscriptions.read', 'subscriptions.write', 'trials.read',
+  'broadcasts.draft', 'progressReports.read', 'reports.read',
+  'tasks.read', 'tasks.write', 'adSpend.read', 'settings.manage',
+  'chatter.read', 'chatter.post', 'users.manage',
+];
+const scopes = Object.fromEntries(permissions.map(permission => [permission, 'all']));
+const recordNavigation = state === 'issued' ? {
+  ids: [INVOICE_ID, '01JABCDEFGHJKMNPQRSTVW1235'],
+  scope: 'loaded-page' as const,
+  currentId: INVOICE_ID,
+  onOpen: () => {},
+} : undefined;
+const me = {
+  user: { id: 'visual-qa', name: 'مراجع بصري', role: 'admin' },
+  permissions,
+  scopes,
+} as unknown as Me;
+
+const allow = { visible: true, allowed: true };
+const issuedPage = {
+  invoice: {
+    id: INVOICE_ID, family_id: FAMILY_ID,
+    period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-12-20',
+    currency: 'USD', subtotal: 1000, discount_total: 100, total: 900,
+    status: 'partial', document: 'issued', settlement: 'partially_settled',
+  },
+  reference: 'INV/2026/00161', family_name: 'أسرة محمد',
+  paid_amount: 400, credit_applied: 0, credit_note_reduction: 0, remaining: 500,
+  lines: [{ subscription_id: 'S1', amount: 1000, discount_amount: 100, child_name: 'يوسف', package_key: 'm30_w2' }],
+  actions: {
+    record_payment: allow, credit_note: allow,
+    return_to_draft: { visible: true, allowed: false, reason: 'الفاتورة عليها دفعة مسجلة.' },
+    review: allow, preview: allow, ledger: allow, note: allow,
+  },
+  balances: { currency: 'USD', balance: null, reserved: null, available: null, max_apply: null },
+  payments: [{ id: 'P1', reference: 'PAY/2026/00089', paid_at: '2026-11-10T10:00:00.000Z', amount: 400, currency: 'USD', reversed: false }],
+  credit_notes: [],
+  chatter: [{ kind: 'note', id: 'N1', at: '2026-11-12T09:00:00.000Z', body: 'ملاحظة داخلية' }],
+  notes: [],
+};
+const draftPage = {
+  draft: {
+    id: '01M8ZKTKX8X225JVQSEYE2SSG0', family_id: FAMILY_ID,
+    reference: null, period_start: '2026-11-01', period_end: '2026-12-01',
+    due_date: '2026-12-20', currency: 'USD', subtotal: 1000,
+    discount_total: 0, total: 1000, status: 'draft',
+    family_name: 'أسرة محمد',
+    lines: [{ subscription_id: 'S1', amount: 1000, discount_amount: 0, child_name: 'يوسف', package_key: 'm30_w2' }],
+  },
+  actions: { edit_draft: allow, delete_draft: allow, confirm_draft: allow, cancel_draft: allow, note: allow },
+  balances: null, payments: [], credit_notes: [], chatter: [], notes: [],
+};
+
+function json(payload: unknown) {
+  return new Response(JSON.stringify(payload), {
+    status: 200,
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+  });
+}
+
+// Deterministic, read-only fixture API. No credentials, secrets, or production data are used.
+window.fetch = (async (input: RequestInfo | URL) => {
+  const raw = input instanceof Request ? input.url : String(input);
+  const url = new URL(raw, window.location.origin);
+  if (url.pathname.endsWith('/billing/invoices/' + INVOICE_ID + '/page')) return json(state === 'draft' ? draftPage : issuedPage);
+  if (url.pathname.includes('/chatter/')) return json({ rows: [], next: null });
+  if (url.pathname.endsWith('/system/notifications/summary')) return json({ unread: 0, unread_critical: 0, live: [] });
+  if (url.pathname.endsWith('/system/notifications')) return json({ items: [], next_cursor: null });
+  if (url.pathname.endsWith('/ledger')) return json({ entries: [] });
+  return json({});
+}) as typeof window.fetch;
+
+function VisualApp() {
+  const flush = useFlushChrome();
+  const navigate = () => {};
+  return <div className="shell app-shell">
+    <ShellBar me={me} page="billing" args={{}} familyId={INVOICE_ID} onNavigate={navigate} onLogout={navigate} />
+    <div className="content" data-chrome={flush ? 'flush' : undefined}>
+      <PanelHost page="billing" args={{}} familyId={INVOICE_ID} onNavigate={navigate} me={me}>
+        <main data-chrome={flush ? 'flush' : undefined}>
+          <PageTitleProvider route={routeLabel('billing', {})}>
+            <NoticeProvider>
+              <InvoicePageScreen
+                me={me}
+                id={INVOICE_ID}
+                onClose={navigate}
+                onEditDraft={navigate}
+                onRecordPayment={navigate}
+                recordNavigation={recordNavigation}
+              />
+            </NoticeProvider>
+          </PageTitleProvider>
+        </main>
+      </PanelHost>
+    </div>
+  </div>;
+}
+
+const root = document.getElementById('visual-qa-root');
+if (!root) throw new Error('Visual QA root element is missing');
+createRoot(root).render(<VisualApp />);

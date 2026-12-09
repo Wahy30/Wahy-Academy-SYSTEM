@@ -86,7 +86,8 @@ describe('control panel — one grid row is the accepted shape', () => {
       const bar = main.querySelector('.control-panel-listbar');
       expect(bar, 'شريط القايمة جوه منطقة التنقل').not.toBeNull();
       expect(bar!.querySelector('.control-panel-pager'), 'الندّافة جوه الشريط').not.toBeNull();
-      expect(bar!.querySelector('.o_cp_switch_buttons'), 'مفتاح العرض جوه الشريط').not.toBeNull();
+      expect(bar!.querySelector('.o_cp_switch_buttons'), 'مفتاح العرض مش جزء من شريط الترقيم').toBeNull();
+      expect(main.querySelector('.o_control_panel_navigation .o_cp_switch_buttons'), 'مفتاح العرض في خانة التنقل الأصلية').not.toBeNull();
     });
   });
 });

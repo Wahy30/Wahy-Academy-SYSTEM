@@ -22,6 +22,7 @@ import { OpenInvoice } from './OpenInvoice';
 import { CreditNoteRecord, PaymentRecord } from './RecordDetails';
 import { Chatter,canReadChatter,type ChatterExtra } from '../../../chatter/ui/Chatter';
 import { recordPanel, useToolbar } from '../../../../web/shell/ControlPanel';
+import type { RecordCommands, RecordNavigation } from '../../../../web/control-panel/types';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormNotices, RecordStatusBar, type FormNotice, TextField } from '../../../../web/form';
 import { JournalItems, type JournalEntry } from '../JournalItems';
 import { useDocumentPrint } from '../../../../web/documents/print';
@@ -58,7 +59,7 @@ const noteAuthor = (c: { created_by_name?: string | null; created_by?: string })
 export const invoiceRecordLabel = (isDraft: boolean, reference: string | null): string => isDraft ? 'مسودة' : (reference ?? noInvoiceReference);
 const note = (v: number | null | undefined, currency: 'USD' | 'EGP') => (typeof v === 'number' ? <Money amount={v} currency={currency} /> : <UnavailableInline />);
 
-export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
+export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPayment, onIssued, recordNavigation }: { me: Me; id: string; onClose: () => void; onEditDraft?: (familyId: string, draftId: string) => void; onIssued?: (invoiceId: string) => void; recordNavigation?: RecordNavigation; onRecordPayment?: (invoice: { id: string; family_id: string; family_name?: string | null; currency: 'USD' | 'EGP' }) => void }) {
   const [data, setData] = useState<PageData | null>(null), [error, setError] = useState<{ code: UiErrorCode; detail?: string } | null>(null), [tries, setTries] = useState(0), [busy, setBusy] = useState(false), [flash, setFlash] = useState<string | null>(null), [reload, setReload] = useState(0);
   const saved = useRef(false);
   const [tab, setTab] = useState<'lines' | 'payments' | 'credit_notes' | 'ledger'>('lines'), [preview, setPreview] = useState(false), [returnOpen, setReturnOpen] = useState(false), [reason, setReason] = useState('');
@@ -112,7 +113,39 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   // QA 5 ديسمبر: في التحميل المباشر المسار كان بيبان ناقص لحظة ما البيانات لسه بتوصل — بنعرض «…» مكان الرقم
   // بدل ما يبان المسار مقطوع. لو الطلب فشل بنشيل مسار السجل خالص (مفيش رقم نعرضه).
   const recordLabel = data ? invoiceRecordLabel(isDraft, ref0) : (error ? null : '…');
-  useToolbar(recordPanel(recordLabel, onClose), 'record:' + recordLabel);
+  const navigationBlocked = busy || printing || !!printUrl || preview || returnOpen || deleteOpen || creditOpen || cnOpen;
+  // Only a successfully read issued record can participate in its list's navigation set.
+  const navigation = data && !error && doc && !isDraft && recordNavigation
+    ? { ...recordNavigation, disabled: navigationBlocked || recordNavigation.disabled } : undefined;
+  const liveNavigation = useRef(navigation);
+  liveNavigation.current = navigation;
+  const draft = data && 'draft' in data ? data.draft : null;
+  const commandState = useRef({ draft, actions, onEditDraft, blocked: navigationBlocked });
+  commandState.current = { draft, actions, onEditDraft, blocked: navigationBlocked };
+  const editDraft = () => {
+    const current = commandState.current;
+    if (!current.blocked && current.draft && current.actions.edit_draft?.visible && current.actions.edit_draft.allowed) {
+      current.onEditDraft?.(current.draft.family_id, current.draft.id);
+    }
+  };
+  const hideDraft = () => {
+    const current = commandState.current;
+    if (!current.blocked && current.draft && current.actions.delete_draft?.visible && current.actions.delete_draft.allowed) setDeleteOpen(true);
+  };
+  const recordCommands: RecordCommands = {
+    edit: draft && onEditDraft && actions.edit_draft?.visible
+      ? { id: 'edit_draft', label: 'تعديل المسودة', action: actions.edit_draft, busy: navigationBlocked, onRun: editDraft } : undefined,
+    actions: draft && actions.delete_draft?.visible
+      ? [{ id: 'delete_draft', label: 'إخفاء المسودة', action: actions.delete_draft, busy: navigationBlocked, onRun: hideDraft }] : [],
+  };
+  const registered = useToolbar({
+    ...recordPanel(recordLabel, onClose, navigation && {
+      ...navigation, onOpen: next => {
+        const current = liveNavigation.current;
+        if (current && !current.disabled && current.ids.includes(next)) current.onOpen(next);
+      },
+    }), recordCommands,
+  }, JSON.stringify(['record', id, recordLabel, navigation?.ids, navigation?.scope, navigation?.disabled, recordCommands]));
   // الشاتر الموحد: نفس الخط الزمني اللي كان بيتعرض (سجل المراجعة + الملاحظات القديمة) بيتدمج مع صفوف الشاتر.
   // QA 5 ديسمبر: تاريخ الفاتورة منفصل عن تاريخ الترحيل (قرار الأغلبية 5) — الاتنين بيتعرضوا في بيانات المستند.
   const invoiceDate = (doc as { invoice_date?: string | null } | null)?.invoice_date ?? null;
@@ -182,7 +215,7 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
   return <section className="invoice-route" aria-label="صفحة الفاتورة">
     <FormViewLayout record notices={<FormNotices label="تنبيهات الفاتورة" items={notices} />} statusbar={data && doc && <RecordStatusBar steps={bar.steps} active={bar.active} tone={bar.active === 'draft' ? 'neutral' : bar.active === 'void' ? 'danger' : 'success'} label="حالة الفاتورة" actionsLabel="إجراءات الفاتورة">
 <ActionBar>
-                {isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', () => onEditDraft(doc.family_id, (data as { draft: DraftDoc }).draft.id), 'primary')}
+        {!registered && isDraft && onEditDraft && doc && act_('edit_draft', 'تعديل المسودة', editDraft, 'primary')}
         {isDraft && act_('confirm_draft', 'إصدار الفاتورة', () => void act(async () => {
           // نفس نصوص تعارض الإصدار اللي المعالج بيستخدمها: تعارض الفترة بيقول السبب الحقيقي مش «السجل ده موجود قبل كده».
           const r = await api<{ invoice_id?: unknown }>('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/confirm', {}, undefined, CONFIRM_CONFLICTS).catch((e: unknown) => { throw draftIssueFailure(e); });
@@ -191,14 +224,14 @@ export function InvoicePageScreen({ me, id, onClose, onEditDraft, onRecordPaymen
           return r;
         }, 'الفاتورة اتصدرت.'), 'primary')}
         {isDraft && act_('cancel_draft', 'إلغاء المسودة', () => void act(() => api('POST', '/billing/invoice-drafts/' + (data as { draft: DraftDoc }).draft.id + '/cancel', { reason_code: 'correction' }), 'المسودة اتلغت.'))}
-        {isDraft && act_('delete_draft', 'إخفاء المسودة', () => setDeleteOpen(true), 'danger')}
+        {!registered && isDraft && act_('delete_draft', 'إخفاء المسودة', hideDraft, 'danger')}
         {!isDraft && onRecordPayment && canRecord(me) && act_('record_payment', 'تسجيل دفعة', () => onRecordPayment({ id, family_id: doc.family_id, family_name: family, currency }))}
         {!isDraft && act_('credit_note', 'إضافة إشعار دائن', () => { setCnOpen(true); void api<{ creditable: number; reasons: string[] | null }>('GET', '/billing/invoices/' + id + '/credit').then(d => { setCnData({ creditable: d.creditable, reasons: d.reasons }); setCnReason(d.reasons?.[0] ?? ''); }).catch(() => setCnData(null)); })}
         {!isDraft && act_('return_to_draft', 'إرجاع لمسودة', () => setReturnOpen(true))}
         {!isDraft && act_('review', 'تمت المراجعة', () => void act(() => api('POST', '/billing/invoices/' + id + '/review', {}), 'اتسجلت المراجعة.'))}
         {!isDraft && act_('preview', 'معاينة الصورة', () => setPreview(true))}
         {!isDraft && <ActionButton key="print" tone="utility" action={LOCAL_ACTION} busy={printing || !!printUrl} label={printing ? 'بيتجهز للطباعة…' : 'طباعة PDF'} onClick={() => void printNow()} />}
-        <ActionButton key="close" tone="utility" action={LOCAL_ACTION} label="إغلاق" onClick={onClose} />
+        {!registered && <ActionButton key="close" tone="utility" action={LOCAL_ACTION} label="إغلاق" onClick={onClose} /> }
         </ActionBar>
       </RecordStatusBar>} aside={data && doc && canReadChatter(me,isDraft?'invoice_draft':'invoice') && <aside><Chatter me={me} entityType={isDraft ? 'invoice_draft' : 'invoice'} entityId={chatterId} extra={chatterExtra} /></aside>}><FormSheet>
     {/* شريط الركن ابن مباشر للكارت (`.wahy-form-sheet`) — الـCSS بتاع المكوّن بيخلّي الأب position:relative لوحده. */}

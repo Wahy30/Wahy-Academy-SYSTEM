@@ -53,3 +53,20 @@ describe('StatusBar', () => {
     for (const b of buttons()) expect(b.disabled).toBe(true);
   });
 });
+
+
+describe('StatusBar passive progress', () => {
+  it('preserves logical order and current tone without exposing state-changing controls', async () => {
+    await render(<StatusBar mode="progress" states={states} current="posted" tone="success" label="حالة السجل" />);
+    expect(host.querySelector('ol')?.getAttribute('aria-label')).toBe('حالة السجل');
+    expect([...host.querySelectorAll('li')].map(s => s.textContent)).toEqual(['مسودة', 'معتمدة', 'مدفوعة']);
+    expect(host.querySelectorAll('[aria-current="step"]')).toHaveLength(1);
+    expect(host.querySelector('[aria-current="step"]')?.getAttribute('data-tone')).toBe('success');
+    expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('معتمدة');
+    expect(host.querySelectorAll('[data-tone]')).toHaveLength(1);
+    expect(buttons()).toHaveLength(0);
+    await render(<StatusBar mode="progress" states={states} current="draft" tone="neutral" />);
+    expect(host.querySelector('[aria-current="step"]')?.textContent).toBe('مسودة');
+    expect(host.querySelector('[aria-current="step"]')?.getAttribute('data-tone')).toBe('neutral');
+  });
+});

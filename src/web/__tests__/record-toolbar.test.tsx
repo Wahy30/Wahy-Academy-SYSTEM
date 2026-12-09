@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PanelHost, recordPanel, useToolbar } from '../shell/ControlPanel';
+import { recordPagerProps } from '../control-panel/Pager';
 import { invoiceRecordLabel } from '../../modules/billing/ui/invoice/InvoicePageScreen';
 
 let host: HTMLDivElement, root: Root;
@@ -41,4 +42,26 @@ it('the record label is the real invoice reference, «مسودة» for a draft, 
   // السجل اللي لسه بيحمّل: مفيش مسار سجل خالص بدل معرّف خام
   expect(recordPanel(null, () => {})).not.toHaveProperty('record');
   expect(recordPanel('INV/2026/00161', () => {})).toMatchObject({ record: { label: 'INV/2026/00161' }, view: { mode: 'form', available: ['form', 'list'] } });
+});
+
+it('record navigation never invents IDs or pages, and respects the busy gate', () => {
+  const onOpen = vi.fn(), ids = ['a','b','c'];
+  const config = { ids, scope: 'loaded-page' as const, currentId: 'b', onOpen };
+  const pager = recordPagerProps(config)!;
+  expect(pager.canPrev).toBe(true);
+  expect(pager.canNext).toBe(true);
+  pager.onPrev(); pager.onNext();
+  expect(onOpen.mock.calls).toEqual([['a'],['c']]);
+  onOpen.mockClear();
+  const blocked = recordPagerProps({...config,disabled:true})!;
+  expect(blocked.canPrev).toBe(false); expect(blocked.canNext).toBe(false);
+  blocked.onPrev(); blocked.onNext();
+  expect(onOpen).not.toHaveBeenCalled();
+  const first = recordPagerProps({...config,currentId:'a'})!;
+  const last = recordPagerProps({...config,currentId:'c'})!;
+  expect(first.canPrev).toBe(false); expect(last.canNext).toBe(false);
+  first.onPrev(); last.onNext();
+  expect(onOpen).not.toHaveBeenCalled();
+  expect(recordPagerProps({...config,currentId:'missing'})).toBeNull();
+  expect(recordPagerProps({...config,ids:['a','b','b']})).toBeNull();
 });

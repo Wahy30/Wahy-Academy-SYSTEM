@@ -445,3 +445,39 @@ it('شريط الركن: المسودة مالهاش شريط', { timeout: 20000
     actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, note: { visible: false } } });
   expect(host.querySelector('.state-ribbon')).toBeNull();
 });
+
+
+it('hosted invoice draft separates generic record commands from the workflow header', { timeout: 20000 }, async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  const page = {
+    draft: { id: ID, family_id: FAM, reference: null, period_start: '2026-11-01', period_end: '2026-12-01', due_date: '2026-12-10', currency: 'USD', subtotal: 1000, discount_total: 0, total: 1000, status: 'draft', family_name: 'أسرة محمد', lines: [] },
+    actions: { edit_draft: { visible: true, allowed: true }, confirm_draft: { visible: true, allowed: true }, cancel_draft: { visible: true, allowed: true }, delete_draft: { visible: true, allowed: true } },
+    balances: null, payments: null, credit_notes: null, chatter: [], notes: [],
+  };
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(page), { status: 200, headers: { 'content-type': 'application/json' } }));
+  vi.stubGlobal('fetch', fetch);
+  const { InvoicePageScreen } = await import('../../modules/billing/ui/invoice/InvoicePageScreen');
+  const { PanelHost } = await import('../shell/ControlPanel');
+  const edit = vi.fn(), close = vi.fn();
+  host = document.createElement('div'); document.body.append(host); root = createRoot(host);
+  await act(async () => root.render(<PanelHost page="billing" args={{record:ID}} familyId={ID} onNavigate={()=>{}}>
+    <InvoicePageScreen me={{ user: { role: 'admin' }, permissions: ['billing.read','billing.recordPayment'] } as never} id={ID} onClose={close} onEditDraft={edit}/>
+  </PanelHost>));
+  await vi.waitFor(()=>expect(host.querySelector('.control-panel-fallback')).toBeNull());
+  await vi.waitFor(()=>expect(host.querySelector('.wahy-odoo-panel')?.textContent).toContain('تعديل المسودة'));
+  expect(host.querySelector('.o_control_panel_breadcrumbs_actions summary[aria-label="إجراءات السجل"]')).not.toBeNull();
+  expect(host.querySelector('.wahy-odoo-actions summary[aria-label="إجراءات السجل"]')).toBeNull();
+  const header = host.querySelector('.wahy-form-statusbar')!;
+  expect(header.textContent).toContain('إصدار الفاتورة');
+  expect(header.textContent).toContain('إلغاء المسودة');
+  expect(header.textContent).not.toContain('تعديل المسودة');
+  expect(header.textContent).not.toContain('إخفاء المسودة');
+  expect(header.textContent).not.toContain('إغلاق');
+  await act(async()=>button('تعديل المسودة')!.click());
+  expect(edit).toHaveBeenCalledWith(FAM,ID);
+  await act(async()=>host.querySelector<HTMLElement>('summary[aria-label="إجراءات السجل"]')!.click());
+  const hide = [...document.querySelectorAll<HTMLButtonElement>('.row-menu-panel button')].find(b=>b.textContent==='إخفاء المسودة')!;
+  await act(async()=>hide.click());
+  expect(host.textContent).toContain('الإخفاء بيشيل المسودة من القايمة');
+  expect(fetch.mock.calls.filter(c=>c[1]?.method==='DELETE')).toHaveLength(0);
+});

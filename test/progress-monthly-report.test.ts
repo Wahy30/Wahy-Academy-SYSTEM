@@ -152,4 +152,42 @@ describe('تقرير التقدم الشهري — ملخص الشهر', () => {
     expect(body.due_date).toBe(`${prevMonth}-${String(body.fill_day).padStart(2, '0')}`);
     expect(body.missing.items[0].days_late).toBeGreaterThan(0);
   });
+
+  it('طفل باشتراكين في نفس الشهر: مطالبين ٢ والناقص صفين — والصفين بيتعرضوا بنفس الاسم', async () => {
+    // الاشتراك هو وحدة التقرير، مش الطفل. طفل عنده اشتراكين نشطين في نفس الشهر محتاج تقريرين،
+    // فالقايمة بتطلع صفين — والصفين متطابقين في كل اللي الشاشة بتعرضه (طفل + أسرة + مدرس + حالة).
+    // التست ده بيثبّت السلوك ده عشان ما يتغيرش بالغلط، وبيثبت إن الأرقام بتقفل معاه.
+    const t = await teacher();
+    const c = await createCard('+12125551371', { timezone: 'America/New_York' });
+    const ch = await req('POST', `/families/${c.family.id}/children`, 'admin', { name: 'Fake Child' });
+    const childId = (ch.json.children as any[])[0].id as string;
+    const subIds: string[] = [];
+    // الباقة أسبوعين (lessons_per_week = 2) فكل اشتراك محتاج مدخلين جدول — بساعات مختلفة عشان مفيش تعارض مع نفس المدرس.
+    for (const hours of [[14, 15], [18, 19]] as [number, number][]) {
+      const s = await req('POST', '/subscriptions', 'coordinator', { child_id: childId, teacher_id: t, package_id: 'pkg_m30_w2', currency: 'USD', tz: CAIRO_TZ, schedules: [{ weekday: weekdayOf(TODAY), start_local: `${hours[0]}:00` }, { weekday: weekdayOf(D2), start_local: `${hours[1]}:00` }] });
+      expect(s.status).toBe(201);
+      subIds.push(s.json.subscription.id as string);
+    }
+
+    const { body } = await monthly('admin');
+    expect(body.coverage.required).toBe(2);
+    expect(body.coverage.written).toBe(0);
+    expect(body.coverage.missing).toBe(2);
+    expect(body.missing.count).toBe(body.coverage.missing); // العدد اللي في العنوان = العدد اللي في القايمة
+    expect(body.missing.items).toHaveLength(2);
+    expect(body.missing.items.map((r: any) => r.subscription_id).sort()).toEqual([...subIds].sort());
+    const shown = (r: any) => [r.child_name, r.family_name, r.teacher_name, r.state, r.owner];
+    expect(shown(body.missing.items[0])).toEqual(shown(body.missing.items[1])); // نفس اللي بيتعرض بالظبط
+
+    // تقرير واحد معتمد من الاتنين: مطالبين لسه ٢، والناقص ينزل لواحد، والمطابقة تفضل قايمة
+    const first = { subId: subIds[0] as string };
+    await approvedReport(first, 5);
+    const after = (await monthly('admin')).body;
+    expect(after.coverage.required).toBe(2);
+    expect(after.coverage.written).toBe(1);
+    expect(after.coverage.approved).toBe(1);
+    expect(after.coverage.missing).toBe(1);
+    expect(after.missing.count).toBe(after.coverage.missing);
+    expect(after.missing.items.map((r: any) => r.subscription_id)).toEqual([subIds[1]]);
+  });
 });

@@ -144,6 +144,10 @@
 .payroll-total-head dd { font-weight:700; }
 .payroll-total-note { display:block; color:var(--muted); font-size:12px; }
 .payroll-card { display:block; min-width:0; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:1rem; }
+/* م٤٦ (عيب QA R-58، ٩ ديسمبر ٢٠٢٦): كارت «مرتباتي» لينك — مؤشر الضغط وشكل اللينك من التوكنز، مش لون جديد. */
+.payroll-card:has(.payroll-card-link):hover { border-color:var(--primary); }
+.payroll-card-link { display:block; color:inherit; text-decoration:none; cursor:pointer; border-radius:12px; }
+.payroll-card-link:focus-visible { outline:2px solid var(--primary); outline-offset:2px; }
 .payroll-card-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; color:var(--ink); }
 .payroll-facts { display:grid; gap:.5rem; margin:.8rem 0; }
 .payroll-facts>div { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.4fr); gap:.5rem; align-items:baseline; }

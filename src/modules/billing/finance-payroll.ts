@@ -73,6 +73,14 @@ async function confirmationBlock(ctx: Ctx, r: Row) {
 }
 async function rowById(db: D1Database, id: string) { const r = await db.prepare(ROW_SQL + ' WHERE s.payroll_id=?1').bind(id).first<Row>(); if (!r) return notFound('payroll unavailable'); return r; }
 export async function readPayrollDetail(ctx: Ctx, id: string) { const r = await rowById(ctx.db, id); return { row: project(r), confirmation_block: await confirmationBlock(ctx, r) }; }
+/** م٤٦ (عيب QA R-58، ٩ ديسمبر ٢٠٢٦): المدرس يفتح استحقاقه من كارت «مرتباتي».
+ *  نفس إسقاط الإدارة، ومعرّف المدرس **من الجلسة مش من الرابط** — صف مدرس تاني أو مسودة = 404 مش 403،
+ *  عشان الرقم مايتحولش لوسيلة استكشاف. الحالات الظاهرة للمدرس هي نفس اللي في قايمته (معتمد/معكوس). */
+export async function readOwnPayrollDetail(db: D1Database, teacherId: string, id: string) {
+  const r = await db.prepare(ROW_SQL + " WHERE s.payroll_id=?1 AND s.teacher_id=?2 AND s.status IN ('confirmed','voided')").bind(id, teacherId).first<Row>();
+  if (!r) return notFound('payroll unavailable');
+  return { row: project(r), confirmation_block: null };
+}
 function only(v: Record<string, unknown>, keys: readonly string[]) {
   if (Object.keys(v).some((k) => !keys.includes(k)) || keys.some((k) => !Object.prototype.hasOwnProperty.call(v, k))) return invalid('فيه حقول ناقصة أو زيادة في طلب المرتب. شيل الحقول الزيادة وابعت المطلوب بس.','field_invalid_format');
   return v;

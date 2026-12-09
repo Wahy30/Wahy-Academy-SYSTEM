@@ -166,6 +166,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/staff-payroll/:id/void', handler:'voidStaffPayrollRoute', permission:'payroll.manage' },
     { method:'POST', path:'/billing/staff-payroll/:id/payments', handler:'payStaffPayrollRoute', permission:'payroll.manage' },
     { method:'GET', path:'/billing/payroll/mine', handler:'listOwnPayrollRoute', permission:'payroll.read' },
+    // م٤٦ (عيب QA R-58، ٩ ديسمبر ٢٠٢٦): استحقاق المدرس لنفسه — معرّف المدرس من الجلسة، والمسار قبل /:id.
+    { method:'GET', path:'/billing/payroll/mine/:id', handler:'readOwnPayrollRoute', permission:'payroll.read' },
     // م230/F2: تقرير الفترة — مسار ثابت قبل /:id.
     { method:'GET', path:'/billing/payroll/period', handler:'payrollPeriodRoute', permission:'payroll.read' },
     { method:'GET', path:'/billing/payroll/categories', handler:'payrollCategoriesRoute', permission:'payroll.manage' },

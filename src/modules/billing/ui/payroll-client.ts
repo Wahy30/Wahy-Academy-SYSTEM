@@ -99,6 +99,16 @@ export async function payrollDetail(me:Me,id:string,signal:AbortSignal):Promise<
   if(b.kind==='overlap'&&isIsoDate(b.period_start)&&isIsoDate(b.period_end)&&b.period_start<=b.period_end&&b.period_start<=r.period_end&&b.period_end>=r.period_start)return {row:r,confirmation_block:{kind:'overlap',period_start:b.period_start,period_end:b.period_end}};
   throw bad();
 }
+/** م٤٦ (عيب QA R-58، ٩ ديسمبر ٢٠٢٦): كارت «مرتباتي» بيفتح تفاصيل الاستحقاق.
+ *  المسار own (/billing/payroll/mine/:id) بيرجّع صف المدرس نفسه بس — والقايمة أصلاً بترفض أي صف مش بتاعه. */
+export async function ownPayrollDetail(me:Me,id:string,signal:AbortSignal):Promise<PayrollDetail>{
+  if(!canReadOwnPayroll(me))throw denied();if(!validId(id))throw invalid();
+  const v=await api<unknown>('GET','/billing/payroll/mine/'+encodeURIComponent(id),undefined,signal);if(!object(v)||!object(v.row))throw bad();
+  const r=row(v.row);
+  // المدرس يشوف استحقاقه المعتمد أو المعكوس بس — نفس اللي في قايمته. أي حاجة تانية رد مش مفهوم.
+  if(r.payroll_id!==id||!['confirmed','voided'].includes(r.status))throw bad();
+  return {row:r,confirmation_block:null};
+}
 export async function payrollCategories(me:Me,signal:AbortSignal):Promise<PayrollCategory[]>{
   if(!canManagePayroll(me))throw denied();const v=await api<unknown>('GET','/billing/payroll/categories',undefined,signal);
   if(!object(v)||!Array.isArray(v.rows)||v.rows.length>500)throw bad();

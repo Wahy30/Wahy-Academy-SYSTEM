@@ -4,7 +4,7 @@ import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import type { ErrorDetails } from '../../../shared/error-text';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
 import { StopForm } from './StopForm';

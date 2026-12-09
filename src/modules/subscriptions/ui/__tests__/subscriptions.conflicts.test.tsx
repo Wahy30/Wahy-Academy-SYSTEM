@@ -80,9 +80,11 @@ describe('conflict reads, privacy, filters and permissions',()=>{
   it('no teacher loader after teachers.read revocation',async()=>{
     const lower=vi.spyOn(teacherClient,'listTeachers'),f=transport({teachers:[otherTeacher]});await expect(client.conflictTeachers(without(actor,'teachers.read'),open,sig)).rejects.toMatchObject({status:403});expect(lower).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
   });
-  it('teacher loader independently filters inactive and unlinked profiles',async()=>{
-    vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([otherTeacher,{...otherTeacher,id:'inactive',active:false},{...otherTeacher,id:'unlinked',user_id:null}]);
-    expect(await client.conflictTeachers(actor,open,sig)).toEqual([otherTeacher]);
+  it('teacher loader filters inactive profiles and keeps unlinked ones for the screen to explain',async()=>{
+    // ٩ ديسمبر ٢٠٢٦: نفس قرار قايمة المدرس — اللي من غير حساب يظهر معطّل بسببه، والموقوف بس بيتشال.
+    const unlinked={...otherTeacher,id:'unlinked',user_id:null};
+    vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([otherTeacher,{...otherTeacher,id:'inactive',active:false},unlinked]);
+    expect(await client.conflictTeachers(actor,open,sig)).toEqual([otherTeacher,unlinked]);
   });
 });
 describe('conflict action request gates',()=>{

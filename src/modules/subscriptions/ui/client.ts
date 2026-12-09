@@ -1,7 +1,7 @@
 import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { loadLabels } from '../../../web/labels';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { getFamily, listFamilies } from '../../families/ui/client';
 import { getHistory } from '../../pipeline/ui/client';
 import { STAGE_KEYS } from '../../../contracts/types';
@@ -9,7 +9,7 @@ import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
 import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';
-import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
+import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
 import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingClashRow, BookingDraft, BookingSlot, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Price, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 // QA ٧ ديسمبر: الحارس ده كان 'all' بس، فالمدرس (own) كان بياخد «الصفحة مش متاحة» رغم إن خريطة الوصول (web/access.ts)
@@ -133,7 +133,8 @@ export function canLessonAction(me:Me,row:Lesson,own:Teacher|null,kind:LessonAct
 }
 export async function listActionTeachers(me:Me,signal:AbortSignal):Promise<Teacher[]>{
   if(!canManageLessons(me)||permissionScope(me,'teachers.read')!=='all')throw denied();
-  return (await listTeachers(me,'true',signal)).filter(t=>t.active&&t.user_id!==null);
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): اللي من غير حساب بيرجع للشاشة عشان تتعرض معطّلة بسببه؛ الموقوف بس هو اللي بيتشال.
+  return (await listTeachers(me,'true',signal)).filter(t=>t.active);
 }
 function ackLesson(data:unknown):Lesson{if(!record(data))throw malformed();return parseLesson(data.lesson);}
 function assertSameLesson(row:Lesson,ack:Lesson,teacher:string,status:Lesson['status'],party:Lesson['changed_by_party']){
@@ -228,7 +229,10 @@ export async function bookingFamily(me:Me,id:string,signal:AbortSignal):Promise<
 }
 export async function bookingTeachers(me:Me,signal:AbortSignal):Promise<Teacher[]>{
   if(!canBookSubscription(me))throw denied();
-  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): القايمة بترجّع الكل، والشاشة بتعرض اللي من غير حساب معطّل بسبب
+  // مكتوب بدل ما تشيله في صمت. الشرط نفسه لسه بيتنفذ على الإرسال (`validBookingTeacher` في `bookingPlan`)
+  // والسيرفر بيرفضه بكود `teacher_not_linked`. الموقوف مش بيظهر أصلًا: القايمة بتتطلب active=true.
+  return (await listTeachers(me,'true',signal)).filter(t=>t.active);
 }
 export async function bookingPackages(me:Me,signal:AbortSignal,currentPackageId?:string):Promise<Package[]>{
   if(!canBookSubscription(me))throw denied();
@@ -324,7 +328,8 @@ export const canLifecycle=(me:Me,s:Subscription,kind:LifecycleKind)=>writeSubscr
 export const canLoadRereserve=(me:Me,s:Subscription)=>canLifecycle(me,s,'rereserve')&&permissionScope(me,'teachers.read')==='all';
 export async function rereserveTeachers(me:Me,s:Subscription,signal:AbortSignal):Promise<Teacher[]>{
   if(!canLoadRereserve(me,s))throw denied();
-  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+  // نفس قرار ٩ ديسمبر: اللي من غير حساب يظهر معطّل بسبب في إعادة الحجز، مش يختفي.
+  return (await listTeachers(me,'true',signal)).filter(t=>t.active);
 }
 export async function rereserveCapacity(me:Me,s:Subscription,teacherId:string,signal:AbortSignal):Promise<BookingCapacity>{
   if(!canLoadRereserve(me,s))throw denied();
@@ -402,7 +407,9 @@ export async function conflictSubscription(me:Me,c:LessonConflict,signal:AbortSi
 }
 export async function conflictTeachers(me:Me,c:LessonConflict,signal:AbortSignal):Promise<Teacher[]>{
   if(!canLoadConflictTeachers(me,c))throw denied();
-  return (await listTeachers(me,'true',signal)).filter(validBookingTeacher);
+  // نفس قرار ٩ ديسمبر: اللي من غير حساب يظهر معطّل بسببه في شاشة حسم التعارض كمان.
+  // `conflictRequest` لسه بترفضه على الإرسال بـ`validBookingTeacher`.
+  return (await listTeachers(me,'true',signal)).filter(t=>t.active);
 }
 async function verifiedConflictLesson(me:Me,c:LessonConflict,intent:ConflictIntent,signal:AbortSignal):Promise<Lesson|null>{
   if(intent.action==='dismiss')return null;

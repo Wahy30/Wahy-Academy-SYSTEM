@@ -2,7 +2,7 @@ import { registeredText } from '../../../shared/error-text';
 import { phaseRules } from '../../../shared/phase-rules';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, HttpError, type Me } from '../../../web/api';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { reviewLesson, reviewLessonWrite, UnverifiedLessonWrite, writeLesson } from './client';
 import { lessonIntent } from './validation';
 import type { Lesson, LessonAction, LessonIntent, LessonWriteResult } from './types';

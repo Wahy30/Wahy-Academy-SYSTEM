@@ -5,12 +5,9 @@ import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shar
 import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
 import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
-/**
- * المدرس قابل للاختيار في أي قايمة حجز/تعيين: نشط وله حساب دخول مربوط.
- * نفس شرط السيرفر (BOOKABLE_TEACHER_SQL) — القايمة بتعرض الكل وتقفل اللي مش مطابق بالسبب، مش تخفيه.
- */
-export const teacherBookable = (t: { active: boolean; user_id: string | null }): boolean => t.active && !!t.user_id;
-export const TEACHER_NO_ACCOUNT_REASON = 'من غير حساب دخول (مش هيقدر يدخل النظام)';
+// القاعدة نفسها انتقلت لـ`src/shared/teacher-choice` (٩ ديسمبر ٢٠٢٦) — الشاشات بتستوردها من هناك،
+// والـre-export ده بيسيب أي استيراد قديم شغال.
+export { TEACHER_NO_ACCOUNT_REASON, teacherBookable, teacherChoice, teacherChoices } from '../../../shared/teacher-choice';
 /** نص الرفض لما تحاول تحجز/تعيّن مدرس من غير حساب — السيرفر بيرفض برسالة إنجليزي، فبتتترجم هنا مرة واحدة. */
 export const TEACHER_NOT_LINKED_MESSAGE = 'المدرس ده لسه من غير حساب دخول، فمش بيقدر يستلم حصص. كلّم المالك يفعّله، أو اختار مدرس تاني.';
 export const teacherAccountLabel = (t: { user_id: string | null }): string => t.user_id ? 'الحساب: مفتوح' : 'الحساب: لسه من غير حساب دخول';

@@ -8,6 +8,7 @@ import { useResource } from '../../../web/useResource';
 import { formatDate, todayInCairo } from '../../../web/format';
 import { moneyText } from '../../../shared/ui/money';
 import { bookingClash, bookingFamily, bookingPackages, bookingPrice, bookingSnapshot, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
+import { teacherChoices } from '../../../shared/teacher-choice';
 import { labelFor, WEEKDAYS } from '../../../web/labels';
 import { bookingBlockReason, bookingDraft, bookingPlan, canBackdateEntry, eligibleFamily, lessonsText, sameSlots } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
@@ -130,7 +131,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     <form noValidate ref={formRef} className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
     {families.resource.status==='error'&&<ErrorState code={families.resource.code} read network={families.resource.network} retry={families.reload}/>}
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
-    {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={draft.teacher_id} disabled={locked} onChange={v=>setDraft(d=>({...d,teacher_id:v,override_reason:''}))} options={teachers.resource.data.map(t=>({key:t.id,label:t.name,dir:'auto' as const}))}/>}
+    {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={draft.teacher_id} disabled={locked} onChange={v=>setDraft(d=>({...d,teacher_id:v,override_reason:''}))} options={teacherChoices(teachers.resource.data)}/>}
     {packages.resource.status==='error'?<ErrorState code={packages.resource.code} read network={packages.resource.network} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
     {duplicates.map(s=><StatusNotice key={s.id} tone="warning" text={duplicateText(s,draft,labels)}/>)}
     {clashes.resource.status==='ready'&&clashes.resource.data.map(c=><StatusNotice key={`${c.slot}-${c.side}`} tone="warning" text={clashText(c,teacher?.name??null)}/>)}

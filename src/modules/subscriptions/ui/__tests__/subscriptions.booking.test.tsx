@@ -121,9 +121,11 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.bookingSnapshot(denied,draft.child_id,sig)).rejects.toMatchObject({status:403});
     expect(l).not.toHaveBeenCalled();expect(g).not.toHaveBeenCalled();expect(t).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
   });
-  it('booking teacher loader strips inactive and unlinked profiles',async()=>{
-    vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([teacher,{...otherTeacher,active:false},{...otherTeacher,user_id:null}]);
-    expect(await client.bookingTeachers(actor,sig)).toEqual([teacher]);
+  it('booking teacher loader keeps unlinked profiles and drops inactive ones',async()=>{
+    // ٩ ديسمبر ٢٠٢٦: اللي من غير حساب بقى يرجع للشاشة عشان تتقفل بسببه — مش يتشال في صمت.
+    const unlinked={...otherTeacher,user_id:null};
+    vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([teacher,{...otherTeacher,active:false},unlinked]);
+    expect(await client.bookingTeachers(actor,sig)).toEqual([teacher,unlinked]);
   });
   it('booking packages contain no price fields even for owner',async()=>{
     const p={...pkg,prices:[{id:'fictional-price',currency:'USD',amount:12345,effective_from:draft.start_date}]};

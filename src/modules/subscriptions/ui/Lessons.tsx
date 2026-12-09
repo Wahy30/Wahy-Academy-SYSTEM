@@ -9,7 +9,7 @@ import { LessonFilters, LessonList } from './LessonList';
 import { LessonDetail } from './LessonDetail';
 import { Pager, rangeText } from '../../../web/control-panel/Pager';
 import { useSubscriptionMutation } from './useSubscriptionMutation';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import type { Lesson, LessonAction, LessonLabels, LessonQuery, Limited } from './types';
 // م٤: الحصة المفتوحة مسار (`#/lessons/<id>`) مش state جوه الشاشة — الرابط المباشر وإعادة التحميل بيفتحوا الحصة،
 // والسجل بيتقرا من `GET /lessons/:id` بنفس شكل صف القايمة.

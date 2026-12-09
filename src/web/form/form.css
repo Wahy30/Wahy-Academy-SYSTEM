@@ -272,7 +272,7 @@
 }
 /* الزرار الأساسي: ٣٠px و٤/١٦px و14.72px / 17.664 (مقاس الفاتورة على ١٤٤٠).
    زرار الأيقونة شكل تاني ومش بياخد التوكن ده — له --icon-button-*. */
-[data-form-density] :where(button.primary-action, button[type="submit"]) {
+[data-form-density] :where(button.primary-action, button[type="submit"], button.wahy-action-legacy) {
   min-block-size: var(--button-min-h, 30px);
   padding-block: var(--button-padding-block, 4px);
   padding-inline: var(--button-padding-inline, 16px);
@@ -283,4 +283,4 @@
 /* الليبل مش input: 14.08px / 21.12px في الفاتورة، والحقل نفسه 13px.
    التوكن بيتقرا في القاعدة الخاصة بالبدائي (0,2,0) لأن قواعد الشاشات (0,1,1) كانت بتغلب :where. */
 /* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
-[data-form-density] :where(h3) { font-size: var(--heading-h3-size, inherit); }
+[data-form-density] :where(.screen-heading h3, .wahy-form-section-legend) { font-size: var(--heading-h3-size, inherit); }

@@ -317,7 +317,7 @@ describe('billing screen pilot',()=>{
         const row=rows.find(r=>url.includes('/'+r.id+'/'));
         return response({invoice:row,reference:row?.reference,family_name:null,paid_amount:0,balances:null,payments:null,credit_notes:null,chatter:null,notes:null,actions:{},lines:[]});
       }
-      return response({rows,next_cursor:'another-page',total:80});
+      return response({rows,next_cursor:'another-page',total:80,settlement_counts:{unsettled:2,partially_settled:0,settled:0,void:0}});
     });
     vi.stubGlobal('fetch',fetch);
     const render=(record?:string)=>act(async()=>root.render(<PanelHost page="billing" args={{}} familyId={record} onNavigate={()=>{}}><Billing key={record ? 'direct' : 'list'} me={owner} initialInvoiceId={record}/></PanelHost>));

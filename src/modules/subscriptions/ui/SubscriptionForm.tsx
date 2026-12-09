@@ -1,5 +1,6 @@
 import { ActionButton, DateField, EmptyState, ErrorState, LabelSelect, LoadingState, LOCAL_ACTION, MutationError, Panel } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
+import { phaseRules } from '../../../shared/phase-rules';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
@@ -14,6 +15,30 @@ import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import { useBookingMutation } from './SubscriptionActions';
 import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
+/**
+ * D4 (٩ ديسمبر ٢٠٢٦): القفل ونصه والزر من مصدر واحد — الطور.
+ *
+ * العيب اللي الدالة دي بتقفله: النص كان مربوط بـ`submitDisabled` لوحده، والقفل ده بيبقى true في
+ * `pending` و`reviewing` (الطلب في الطير) وفي `complete` كمان، مش بس في الأطوار اللي فيها مخرج
+ * مراجعة (`stale` و`uncertain`). فالموظف كان بيقرأ «اضغط «مراجعة اشتراكات الطفل من النظام» تحت
+ * الفورم» في تلات أطوار الزرار مش بيتـرسم فيها، ويدوّر على زرار مش موجود.
+ *
+ * الشرط اللي كان بيخلي القفل يظهر أو يختفي: النص بيظهر أول ما `submitDisabled` يبقى true،
+ * فبيبان لو الرد ما وصلش قبل الرسم (طلب بطيء أو رفض بيرجع بعد لحظة) وبيختفي لو الرد رجع قبل
+ * الرسم. عشان كده نفس البناء اتصرف مختلف بين محاولتين.
+ *
+ * القاعدة هنا: النص بيذكر المراجعة **بس** لما `showReview` (نفس الشرط اللي بيرسم الزرار)، وكل
+ * طور مقفول تاني بيقول خطوة الموظف يقدر يعملها فعلًا. الدالة نقية: نفس الطور → نفس القفل.
+ */
+export function formLock(phase:string):{message:string|null;review:boolean}{
+  const rules=phaseRules(phase);
+  if(!rules.submitDisabled)return {message:null,review:false};
+  if(rules.showReview)return {message:'الاشتراك مقفول بعد محاولة إرسال سابقة. اضغط «مراجعة اشتراكات الطفل من النظام» تحت الفورم، وبعدها جرّب تاني.',review:true};
+  if(phase==='pending')return {message:'بنرسل الاشتراك… استنى لحد ما تظهر النتيجة.',review:false};
+  if(phase==='reviewing')return {message:'بنراجع الاشتراك مع النظام… استنى لحد ما تظهر النتيجة.',review:false};
+  if(phase==='complete')return {message:'الاشتراك اتسجل. جاري فتح صفحته.',review:false};
+  return {message:'الاشتراك مقفول دلوقتي. حدّث الصفحة وجرّب تاني، ولو فضل مقفول كلّم الإدارة.',review:false};
+}
 export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void;onDirty?:(dirty:boolean)=>void;saveRef?:{current:(()=>Promise<boolean>)|null}}){
   const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false),[initial]=useState(()=>JSON.stringify(bookingDraft(old)));
   // B8-03: العلم يطلع للأب؛ تعديل المنطقة الزمنية التلقائي من الأسرة مش بيعدّ تغيير لوحده (الأسرة نفسها تغيير).
@@ -45,8 +70,10 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   async function review(){const result=await mutation.review();if(result)onSaved(result);}
   if(!allowed)return <p role="alert">الصفحة مش متاحة لحسابك.</p>;
   // `locked` هنا معناه «الفورم متقفل للإرسال» = submitDisabled، مش «فيه طلب شغال» (ده `busy`).
+  const lock=formLock(mutation.phase);
   const locked=mutation.submitDisabled;
-  // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح.
+  // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح — والخطوة لازم تكون
+  // موجودة على الشاشة فعلًا (D4): الزر بيتـرسم بنفس `lock.review` اللي النص بيوعد بيه.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
   const slotsNeeded=pkg?.lessons_per_week??0;
   // B8-01: نوع المانع يحدد هل الزرار بيتضغط (بيانات ناقصة) ولا معطّل (قاعدة/تحميل).
@@ -61,7 +88,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     :!plan?(old&&!bookingMissing(draft,old)?'rule':'data')
     :null;
   const pressable=reasonKind==='data';
-  const blockReason=locked?'الاشتراك مقفول بعد محاولة إرسال سابقة. اضغط «مراجعة اشتراكات الطفل من النظام» تحت الفورم، وبعدها جرّب تاني.'
+  const blockReason=lock.message?lock.message
     :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
     :!draft.teacher_id?'اختار المدرس.'
     :!draft.package_id?'اختار الباقة.'
@@ -84,5 +111,5 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState code="form_invalid"/>}<MutationError state={mutation.error}/>
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
-    {mutation.showReview&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
+    {lock.review&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

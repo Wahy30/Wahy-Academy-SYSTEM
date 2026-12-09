@@ -113,6 +113,11 @@ export const FORM_MESSAGES = {
     if (n === 2) return 'ناقص حقلين';
     return n <= 10 ? `ناقص ${arabicDigits(n)} حقول` : `ناقص ${arabicDigits(n)} حقل`;
   },
+  /** مبلغ الصرف أكبر من المتبقي على الاستحقاق — نص أحمد (٩ ديسمبر ٢٠٢٦): الرقم لازم يبان في الرسالة. */
+  payrollAmountOverRemaining: ({ params }: FormMessageContext) =>
+    `المبلغ أكبر من المتبقي على الاستحقاق. المتبقي ${params?.amount ?? ''} ${params?.currency ?? ''} — قلّل المبلغ، أو سجّل الفرق في استحقاق تاني.`,
+  /** ترتيب فترة الاستحقاق — نفس نص `PAYROLL_PERIOD_ERROR` المنقول للكتالوج بالحرف. */
+  payrollPeriodOrder: 'تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.',
   /** الخانات عدّت التحقق بس البيانات نفسها مرفوضة من قاعدة العمل. */
   formRejected: 'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.',
 } as const satisfies Record<string, FormMessage>;

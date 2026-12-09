@@ -1,5 +1,6 @@
 // Proposed payroll HTTP contract; no route is registered by this UI.
 import type { Currency } from '../../../contracts/types';
+import { formMessage } from '../../../web/form';
 import { api,HttpError,RequestError,type Me } from '../../../web/api';
 import { canOpenPage,permissionScope } from '../../../web/access';
 import { payrollAllowed } from '../../../contracts/payroll-access';
@@ -37,7 +38,8 @@ const version=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger
 const nonnegative=(v:unknown):v is number=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&!Object.is(v,-0);
 const label=(v:unknown):v is string=>typeof v==='string'&&v.trim().length>0&&v.length<=120;
 export const validPayrollPeriod=(a:unknown,b:unknown):boolean=>isIsoDate(a)&&isIsoDate(b)&&a<b;
-export const PAYROLL_PERIOD_ERROR='تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.';
+// النص نفسه بقى في الكتالوج (`payrollPeriodOrder`) — الثابت بيفضل عشان الشاشة والتستات، ومصدره واحد.
+export const PAYROLL_PERIOD_ERROR=formMessage('payrollPeriodOrder',{label:'نهاية الفترة',value:''});
 const statuses:readonly string[]=['draft','confirmed','cancelled','voided'];
 export function factsValid(v:PayrollFacts,today=cairoToday(new Date())){return validId(v.teacher_id)&&code(v.category_code)&&validPayrollPeriod(v.period_start,v.period_end)&&v.period_end<=today&&validAmount(v.amount)&&validCurrency(v.currency);}
 export function parsePayrollInput(d:PayrollDraftInput,today=cairoToday(new Date())):PayrollFacts|null{

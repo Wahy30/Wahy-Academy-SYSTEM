@@ -99,6 +99,13 @@ export const API_ERROR_REASONS = [
   'teacher_slot_taken', 'ids_list_too_long', 'ids_list_invalid_id',
   // ٩ ديسمبر ٢٠٢٦ (قرار الأب): discount_over_cap معناه فوق السقف بس، ونوع خصم مش معروف بقى له كوده.
   'discount_type_unknown',
+  // ٩ ديسمبر ٢٠٢٦ (D4 — شروط الـcommit في billing): كل شرط كان بيرجع record_changed بنص «حد تاني عدّل السجل»،
+  // والموظف مش عارف إيه اللي اختلف. كل شيء ليه كوده، والنص واحد بقالب واحد.
+  'invoice_changed', 'invoice_draft_changed', 'credit_note_changed', 'credit_lot_changed', 'payment_changed',
+  'refund_changed', 'expense_changed', 'payroll_changed', 'staff_payroll_changed', 'exchange_rate_changed',
+  'fx_settings_changed', 'settings_changed', 'price_changed', 'department_changed', 'ledger_account_changed',
+  'ad_spend_changed', 'payment_request_changed', 'actor_changed', 'ledger_entry_changed', 'rejection_reason_changed',
+  'family_deleted',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

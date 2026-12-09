@@ -1,6 +1,11 @@
 // مصدر واحد لنصوص الأسباب العربية: الواجهة بتعرضه، والـAPI بيرجّعه في message عشان أي عميل يقرا عربي.
 import type { ApiErrorCounts, ApiErrorReason } from '../contracts/api';
 
+/** قالب واحد لحالات «اتغيّر وانت شغال» (قرار الأب ٩ ديسمبر ٢٠٢٦): الشيء بس هو اللي بيتغيّر.
+ *  السبب: عشرين نص متشابهين بيتصانوا كلهم مع أي تعديل صياغة، وكل واحد فرصة إنه يختلف عن التاني في نفس الشاشة. */
+const changedWhileWorking = (thing: string, feminine = false) =>
+  `${thing} اتغيّر${feminine ? 'ت' : ''} وانت شغال. حمّل الصفحة تاني وافتح${feminine ? 'ها' : 'ه'} من القايمة قبل ما تكمّل.`;
+
 export const REASON_TEXT: Record<ApiErrorReason, string> = {
   // تعارض — 409
   period_locked: 'الشهر ده مقفول فمينفعش تتسجل فيه. لو المستند لازم يفضل في الشهر ده، كلّم المالك. ولو التاريخ نفسه غلط، راجعه مع المحاسب المسؤول.',
@@ -243,6 +248,33 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
   // ٩ ديسمبر ٢٠٢٦: صفوف الملف المتعارضة — السبب عام والقالب بالمعاملات هو اللي بيسمّي الصفوف.
   rows_conflict: 'الصفوف دي متعارضة مع اللي متسجل قبل كده. راجع الملف قبل ما ترفعه تاني.',
   report_role_unavailable: 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.',
+  // ===== ٩ ديسمبر ٢٠٢٦ (D4 — شروط الـcommit في billing) =====
+  // كل شرط tx.assert كان بيرجع record_changed، ونصه «حد تاني عدّل السجل» حتى لو اللي رفض شرط عمل مش تعديل.
+  // اللي تحت بياخدوا نفس القالب و«الشيء» بس هو اللي بيتغيّر؛ والتلاتة اللي بعدهم ليهم فعل مختلف فبقوا بنصهم.
+  invoice_changed: changedWhileWorking('الفاتورة', true),
+  invoice_draft_changed: changedWhileWorking('المسودة', true),
+  credit_note_changed: changedWhileWorking('إشعار الدائن'),
+  credit_lot_changed: changedWhileWorking('رصيد الإشعار'),
+  payment_changed: changedWhileWorking('الدفعة', true),
+  refund_changed: changedWhileWorking('طلب المرتجع'),
+  expense_changed: changedWhileWorking('المصروف'),
+  payroll_changed: changedWhileWorking('مسير الرواتب'),
+  staff_payroll_changed: changedWhileWorking('سطر الموظف في مسير الرواتب'),
+  exchange_rate_changed: changedWhileWorking('سعر الصرف'),
+  fx_settings_changed: changedWhileWorking('إعداد مصدر سعر الصرف'),
+  settings_changed: changedWhileWorking('الإعداد'),
+  price_changed: changedWhileWorking('السعر'),
+  department_changed: changedWhileWorking('القسم'),
+  ledger_account_changed: changedWhileWorking('حساب دفتر الحسابات'),
+  ad_spend_changed: changedWhileWorking('المصروف الإعلاني'),
+  payment_request_changed: changedWhileWorking('طلب الدفع'),
+  // التلاتة دول مش مصادمة صفحة: الصلاحية اتغيّرت، والقيد اتعكس، والسبب اتقفل. الفعل اللي على الموظف مختلف.
+  actor_changed: 'صلاحية الموظف اللي بيعمل العملية اتغيّرت وانت شغال (اتوقف أو اتغيّر دوره). حمّل الصفحة تاني وخلّي موظف مخوّل يكمّل.',
+  ledger_entry_changed: 'القيد المحاسبي اللي العملية دي مبنية عليه اتغيّر (اتعكس أو اتصحح). حمّل الصفحة تاني وراجع القيد قبل ما تكمّل.',
+  rejection_reason_changed: 'سبب الرفض اتغيّر أو اتقفل وانت شغال. اختار السبب من القايمة الحالية.',
+  // ٩ ديسمبر ٢٠٢٦: «الأسرة الحيّة» كانت شرط واحد لثلاث حالات مختلفة — بقى لكل حالة كودها (الدمج والمسح كانوا متساويين).
+  family_deleted: 'بيانات الأسرة دي اتمسحت. راجع قايمة الأسر أو كلّم المسؤول.',
+
 };
 
 /** مصدر يومية مقفول: الرسالة بتقول السبب (المصدر مقفول) ومين بيفتحه ومن فين — قاعدة أحمد في رسائل الخطأ.

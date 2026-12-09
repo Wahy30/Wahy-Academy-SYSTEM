@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 import type { Me } from '../../../web/api';
 import { useMutation } from '../../../web/useMutation';
-import { useConfirm, NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge, ActionButton, LinkButton, AddButton, RefreshButton } from '../../../web/ui';
+import { useConfirm, NameText, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, PageHeader, StatusBadge, ActionButton, LinkButton, AddButton, RefreshButton, ActionRow } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { LABELS_STALE_MS, FINANCE_STALE_MS, useResource } from '../../../web/useResource';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -101,7 +101,7 @@ export function Families({me,record,lost,onOpen,onCreate,onLost,onBack,onOpenInv
   const allowed=writeFamilies(me)&&seePhones(me), labelData=labels.resource.status==='ready'?labels.resource.data:null;
   const open=onOpen,back=onBack;
   return <section><PageHeader><p className="hint">إدارة بيانات الأسر والمتابعة. المرحلة هنا محفوظة مؤقتًا وقد تتأخر دقايق؛ المرحلة الفعلية في لوحة المبيعات.</p></PageHeader>
-    {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<div className="screen-actions"><LinkButton type="button" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</LinkButton><LinkButton type="button" aria-pressed={view.kind==='lost'} onClick={onLost}>عملاء يحتاجون متابعة</LinkButton></div>}
+    {(view.kind==='list'||view.kind==='lost')&&readFamilies(me)&&<ActionRow><LinkButton type="button" aria-pressed={view.kind==='list'} onClick={back}>كل الأسر</LinkButton><LinkButton type="button" aria-pressed={view.kind==='lost'} onClick={onLost}>عملاء يحتاجون متابعة</LinkButton></ActionRow>}
     {labels.resource.status==='idle'&&<EmptyState message="الصفحة مش متاحة لحسابك."/>}{labels.resource.status==='error'&&<ErrorState code={labels.resource.code} read network={labels.resource.network} retry={labels.reload}/>}
     {/* أداء (5 ديسمبر): القايمة بتبدأ طلبها بالتوازي مع اللابلز بدل ما تستناها — كانت waterfall بطلبين ورا بعض.
         العمود اللي محتاج تسمية بيعرض «…» لحد ما اللابلز توصل، وأي مفتاح خام عمره ما بيظهر. */}

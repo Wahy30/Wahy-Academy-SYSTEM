@@ -22,3 +22,7 @@ export * from './ViewContainer';
 export { FormSection } from './FormSection';
 export { SectionTitle } from './SectionTitle';
 export { FieldGroup } from './FieldGroup';
+export { ActionRow } from './ActionRow';
+export { ScreenHeading } from './ScreenHeading';
+export { DetailList, DetailItem } from './DetailList';
+export { RecordRow } from './RecordRow';

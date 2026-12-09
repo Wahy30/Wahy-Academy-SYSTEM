@@ -16,7 +16,8 @@ it('قفل الحساب مايقفلش المكتب: حساب اتقفل 429، �
   expect(blocked.json).toMatchObject({ error: { code: 'rate_limited' } });
   // الرسالة لازم تقول المدة وتقول إن ده قفل — مش «too many failed attempts» مبهمة
   const text = JSON.stringify(blocked.json);
-  expect(text).toContain('too_many_attempts');
+  // ٩ ديسمبر ٢٠٢٦: القفل بقى يقول `account_locked` (كان `too_many_attempts` — نفس سبب قفل الشبكة، فالموظف ميفرقش).
+  expect(text).toContain('account_locked');
   expect(text).toContain('٥ دقايق');
   // نفس الجهاز، حساب تاني: الدخول بيمشي — ده جوهر الإصلاح
   const other = await send('POST', '/auth/login', { body: { username: b.username, password: PW }, ip });

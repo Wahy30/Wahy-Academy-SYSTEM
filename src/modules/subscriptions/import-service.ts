@@ -71,7 +71,8 @@ export const importSubscription:JobRunner=async(job,ctx)=>{
   let subId:string,priceId:string|null;
   try{
     const agreed=amount(r.agreed_amount),currency=oneOf(r.currency,CURRENCIES,'currency'),start=date(r.start_date),tz=zone(r.schedule_tz);
-    const p:Plan={childId:child.id,familyId,teacherId:r.teacher_id,pkg,tz,startDate:start,schedules:schedules(JSON.parse(r.schedules_json),pkg.lessons_per_week)};
+    // الاستيراد مفتوح النهاية (زي ما كان): تاريخ النهاية بيتحدد من شاشة الاشتراك بعد كده.
+    const p:Plan={childId:child.id,familyId,teacherId:r.teacher_id,pkg,tz,startDate:start,endDate:null,schedules:schedules(JSON.parse(r.schedules_json),pkg.lessons_per_week)};
     const price=await currentPrice(db,pkg.id,currency,start);
     priceId=price&&price.amount===agreed?price.id:null;
     if(priceId!==null)bt.assert(PRICE_CURRENT_SQL,[priceId,pkg.id,currency,start,agreed]);

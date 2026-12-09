@@ -102,6 +102,9 @@ export interface Plan {
   pkg: PackageRow;
   tz: string;
   startDate: string;
+  /** نهاية الاشتراك (غير شاملة، زي عمود `subscriptions.end_date`): آخر يوم بيتولد فيه حصة هو اليوم اللي قبلها.
+   *  null = مفتوح. (D6، ٩ ديسمبر ٢٠٢٦: العمود كان موجود والتوليد بيحترمه، والإنشاء كان بيكتب null بالسالب.) */
+  endDate: string | null;
   schedules: SchedIn[];
   /** تغيير: الاشتراك القديم (مواعيده بتتشال من الفحص — بيتقفل في نفس الـ batch). */
   replaces?: SubscriptionRow;

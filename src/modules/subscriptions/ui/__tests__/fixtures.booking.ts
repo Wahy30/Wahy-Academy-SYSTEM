@@ -8,7 +8,7 @@ export const bookingTeacher=own,otherTeacher={...own,id:'fictional-teacher-two',
 export const bookingPackage:Package={...pkg,prices:undefined};
 export const otherPackage:Package={id:'fictional-package-two',key:'m45_w2',lesson_minutes:45,lessons_per_week:2,active:true};
 export const slots:BookingSlot[]=[{weekday:1,start_local:'12:00'},{weekday:3,start_local:'13:00'}];
-export const bookingDraftFixture:BookingDraft={family_id:family.id,child_id:sub.child_id,teacher_id:own.id,package_id:pkg.id,currency:'EGP',start_date:bookingDay,tz:CAIRO_TZ,schedules:slots,override_reason:'',backdate_reason:''};
+export const bookingDraftFixture:BookingDraft={family_id:family.id,child_id:sub.child_id,teacher_id:own.id,package_id:pkg.id,currency:'EGP',start_date:bookingDay,end_date:'',tz:CAIRO_TZ,schedules:slots,override_reason:'',backdate_reason:''};
 export const capacity:BookingCapacity={used_minutes:600,max_minutes:600,percent:100,warn_percent:91,near_limit:true,at_limit:true};
 export const schedules:Schedule[]=slots.map((s,i)=>{const l=lessonAt(i===0?'2026-11-30T10:00:00.000Z':'2026-12-02T11:00:00.000Z',CAIRO_TZ);return {...s,id:'fictional-schedule-'+i,tz:CAIRO_TZ,next:{starts_at:l.starts_at,local:l.cairo,cairo:l.cairo}};});
 export const oldSubscription:Subscription={...sub,start_date:'2026-11-30',schedules,stop_note:null,pause_note:null};

@@ -151,3 +151,21 @@ it('رفض السيرفر بسبب مش في خريطة الشاشة: الفور
   await click('تأكيد إنشاء الاشتراك');
   expect(write).toHaveBeenCalledTimes(2);
 });
+
+// D6 (٩ ديسمبر ٢٠٢٦): الاشتراك كان بياخد تاريخ بداية بس. الخانة بقت موجودة وبتتبعت مع الطلب،
+// والنهاية غير شاملة (النص اللي تحت الخانة بيقولها).
+it('D6: تاريخ النهاية خانة اختيارية وبتتبعت مع الطلب', async () => {
+  loaders();
+  const save = vi.fn();
+  const write = vi.spyOn(client, 'writeSubscription').mockResolvedValue({ subscription: created, capacity });
+  vi.spyOn(client, 'bookingSnapshot').mockResolvedValue({ rows: [], limitReached: false });
+  await render(<SubscriptionForm me={actor as Me} labels={subLabels} onCancel={vi.fn()} onSaved={save} />);
+  await fill();
+  expect(host.textContent).toContain('تاريخ النهاية (اختياري)');
+  expect(host.textContent).toContain('مفيش حصة هتتولد يوم النهاية أو بعده');
+  await set('تاريخ النهاية (اختياري)', '2026-12-11');
+  await click('تأكيد إنشاء الاشتراك');
+  expect(write).toHaveBeenCalledTimes(1);
+  expect(write.mock.calls[0]?.[1]).toEqual({ ...draft, end_date: '2026-12-11' });
+  expect(save).toHaveBeenCalledTimes(1);
+});

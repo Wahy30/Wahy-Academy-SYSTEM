@@ -47,6 +47,7 @@ export const SECTIONS: Section[] = [
       item('subscriptions', 'الاشتراكات'),
       item('lessons', 'الحصص'),
       item('progressReports', 'تقارير التقدم'),
+      item('teacherMonthly', 'كشف المدرس الشهري'),
     ],
   },
   {

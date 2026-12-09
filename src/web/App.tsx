@@ -62,6 +62,7 @@ const Imports = lazy(() => import('../modules/imports/ui/Imports').then(m => ({ 
 const ProgressReports = lazy(() => import('../modules/subscriptions/ui/ProgressReports').then(m => ({ default: m.ProgressReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReportPage = lazy(() => import('../modules/subscriptions/ui/ProgressReportPage').then(m => ({ default: m.ProgressReportPage })));
 const ProgressMonthly = lazy(() => import('./ProgressMonthly').then(m => ({ default: m.ProgressMonthly })));
+const TeacherMonthly = lazy(() => import('./TeacherMonthly').then(m => ({ default: m.TeacherMonthly })));
 const Conversations = lazy(() => import('../modules/conversations/ui/Conversations').then(m => ({ default: m.Conversations }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Broadcasts = lazy(() => import('../modules/conversations/ui/Broadcasts').then(m => ({ default: m.Broadcasts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const DecisionMetrics = lazy(() => import('../modules/reports/ui/DecisionMetrics').then(m => ({ default: m.DecisionMetrics }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -99,6 +100,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'lessons': return <Lessons me={me} record={args.record} onOpen={(id) => navigate('lessons', { record: id })} onBack={() => navigate('lessons')} />;
     case 'progressReports': return <ProgressReports me={me} onOpen={openReport} onOpenMonthly={canOpenPage(me, 'progressMonthly') ? () => navigate('progressMonthly') : undefined} />;
     case 'progressMonthly': return <ProgressMonthly me={me} />;
+    case 'teacherMonthly': return <TeacherMonthly me={me} />;
     case 'progressReport': return <ProgressReportPage me={me} reportId={familyId} sub={args.sub} month={args.month} onBack={() => navigate('progressReports')} />;
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;

@@ -124,6 +124,12 @@ input[type=checkbox], input[type=radio] { min-height: auto; width: 1.05rem; heig
 input:disabled, select:disabled, textarea:disabled { background: var(--surface-2); color: var(--muted); }
 label { display: grid; gap: .3rem; text-align: start; font-size: .87rem; font-weight: 600; color: var(--ink-2); }
 fieldset { border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 1rem; min-width: 0; }
+/* مجموعة حقول مسطّحة (بدون إطار/حشوة) — الكلاس المشترك اللي بياخده أي فورم بيحط حقوله في grid.
+   قبل كده كانت القيمة دي مكتوبة على شاشة الشاشة: `.sales-form fieldset` و`.subscription-booking-form fieldset`. */
+.form-group { display: grid; gap: .65rem; border: 0; margin: 0; padding: 0; min-inline-size: 0; }
+/* عنوان قسم جوه فورم grid: الهامش الافتراضي بيتشال عشان الـgap هو اللي يظبط المسافة.
+   قبل كده كانت `.task-workspace .sales-form h3` — ونفس القيمة على عنوان الشاشة. */
+.form-title, .screen-heading h3 { margin: 0; }
 legend { font-weight: 700; color: var(--ink); padding-inline: .4rem; }
 code.secret { display: block; padding: .85rem; background: var(--surface-2); border: 1px dashed var(--brand); border-radius: var(--radius); font-size: 1.1rem; letter-spacing: .06em; }
 
@@ -236,7 +242,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 
 /* ---------- شاشات المبيعات ---------- */
 .sales-form { display: grid; gap: 1rem; margin-block-start: 1rem; }
-.sales-form fieldset { border: 0; margin: 0; padding: 0; min-inline-size: 0; }
 .sales-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .9rem; }
 .sales-fields input, .sales-fields select, .sales-fields textarea { width: 100%; min-width: 0; }
 .sales-wide { grid-column: 1 / -1; }
@@ -270,7 +275,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 .coordination-subscriptions button[aria-pressed=false], .screen-heading button[aria-pressed=false] { background: var(--surface); color: var(--ink-2); border-color: var(--border-strong); }
 .coordination-subscriptions :is(.lesson-action-form, .subscription-booking-form, .subscription-lifecycle-form, .conflict-resolution-form) { display: grid; gap: 1rem; max-width: 48rem; margin-block-start: 1rem; }
 .coordination-subscriptions :is(.lesson-action-form, .subscription-booking-form, .subscription-lifecycle-form, .conflict-resolution-form) textarea { min-height: 5.5rem; resize: vertical; }
-.coordination-subscriptions .subscription-booking-form fieldset { display: grid; gap: .65rem; }
 .coordination-subscriptions .booking-slot { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
 .coordination-subscriptions .booking-slot label { flex: 1 1 8rem; }
 /* QA 6 ديسمبر 2026 (768): جدول الاشتراكات 798px وجدول التجارب 768px جوه 704px، وعمود الإجراء (آخر عمود)
@@ -308,7 +312,6 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
 /* ٨ ديسمبر ٢٠٢٦: مهمة فات موعدها بعشرة أيام كانت شكلها زي مهمة النهاردة. علامة حمراء جانب الموعد وعداد فوق القايمة. */
 .task-overdue { display:inline-block; margin-inline-start:.45rem; padding:.05rem .5rem; border-radius:999px; background:var(--danger-soft); color:var(--danger); font-size:.78rem; font-weight:600; white-space:nowrap; }
 .task-overdue-note { color:var(--danger); font-size:.88rem; font-weight:600; margin:.25rem 0 .5rem; }
-.task-workspace .screen-heading h3,.task-workspace .sales-form h3 { margin:0; }
 .task-field-group { display:grid; gap:.65rem; min-width:0; }
 .task-cadence { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,4.25rem),1fr)); gap:.5rem; }
 .task-cadence>div { display:grid; gap:.15rem; text-align:center; border:1px solid var(--gold-soft); border-radius:10px; padding:.65rem .25rem; min-width:0; }

@@ -37,8 +37,8 @@ export function TaskCreateForm({me,busy,onSubmit,onCancel}:{me:Me;busy:boolean;o
     const fields=[...root.querySelectorAll<HTMLInputElement|HTMLSelectElement>('select, input:not([type="checkbox"]):not([type="hidden"])')].filter(el=>!el.disabled&&!el.value);
     (fields[0]??root.querySelector<HTMLElement>('select, input'))?.focus();};
   return <Panel as="form" noValidate className="sales-form" aria-label="إنشاء مهمة" onSubmit={submit} autoComplete="off" ref={formRef}>
-    <h3>بيانات المهمة</h3>
-    <fieldset disabled={busy}>
+    <h3 className="form-title">بيانات المهمة</h3>
+    <fieldset className="form-group" disabled={busy}>
       <div className="sales-fields">
         <LabelSelect label="نطاق المهمة" value={scope} allowEmpty={false} options={[{key:'family',label:scopeLabels.family},{key:'teacher',label:scopeLabels.teacher},{key:'system',label:scopeLabels.system}]} onChange={v=>changeScope(v as TaskScope)} />
         <LabelSelect label="نوع المهمة" value={type} allowEmpty={false} options={[{key:'next_step',label:'الخطوة الجاية'},...(scope==='family'?[{key:'followup',label:'متابعة'}]:[])]} onChange={v=>{setType(v as TaskCreate['type_key']);setFamily('');}} />
@@ -73,7 +73,7 @@ export function TaskActionForm({me,row,action,busy,onSubmit,onCancel}:ActionProp
     else if(due)onSubmit({kind:'reschedule',due_at:due});
   }
   return <Panel as="form" noValidate className="sales-form" aria-label={titles[action]} onSubmit={submit}>
-    <h3>{titles[action]}</h3>
+    <h3 className="form-title">{titles[action]}</h3>
     {action==='complete'&&<p>تأكيد إن المهمة اتنفذت. الإجراء بيغير حالة المهمة فقط، ومبيغيرش حالة الأسرة أو الاشتراك.</p>}
     {action==='assign'&&<AssigneeField me={me} scope={row.scope} value={assignee} onChange={setAssignee} busy={busy}/>}
     {action==='reschedule'&&<div className="sales-fields">

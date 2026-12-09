@@ -125,3 +125,34 @@ describe('payment form review', () => {
     } finally { window.history.pushState = realPush; }
   });
 });
+
+// ٩ ديسمبر ٢٠٢٦: الشاشة على عقد الحقول الإجبارية. الملخص فوق الخانات بيسمّي الناقص، ورسالة الخانة
+// المحددة (تخصيص أكبر من المتبقي) بتحل محل «إجباري» — فمفيش رسالتين على نفس المشكلة (قاعدة D9).
+describe('payment form on the field contract', () => {
+  const summary = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-wahy-form-error-summary]');
+  const summaryLines = (el: HTMLElement) => [...(summary(el)?.querySelectorAll('a') ?? [])].map(a => a.textContent ?? '');
+  const review = (el: HTMLElement) => [...el.querySelectorAll('button')].find(b => b.textContent?.includes('مراجعة الدفعة'))!;
+
+  it('الملخص بيسمّي سطر التوزيع الناقص، ومفيش بانر عام', async () => {
+    const el = await render();
+    await act(async () => { fire(field(el, 'المبلغ المستلم')!, '1500'); });
+    await act(async () => review(el).click());
+    expect(summary(el)).not.toBeNull();
+    expect(summaryLines(el)).toEqual(['مبلغ التخصيص 1: اكتب مبلغ التخصيص 1.']);
+    expect([...el.querySelectorAll('.wahy-form-field-error')].map(n => n.textContent)).toEqual(['اكتب مبلغ التخصيص 1.']);
+    expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(el.textContent).not.toContain('فيه بيانات مش مقبولة');
+  });
+
+  it('تخصيص أكبر من المتبقي: السبب الحقيقي تحت الخانة وفي الملخص، مش «إجباري»', async () => {
+    const el = await render();
+    await act(async () => { fire(field(el, 'المبلغ المستلم')!, '1500'); });
+    await act(async () => { fire(field(el, 'مبلغ التخصيص')!, '2000'); });
+    await act(async () => review(el).click());
+    const bound = [...el.querySelectorAll('.field-error, .wahy-form-field-error')].map(n => n.textContent ?? '').find(t => t.includes('المبلغ المخصص أكبر من المتبقي'))!;
+    expect(bound).toContain('1,500.00');
+    expect(summaryLines(el).some(line => line === 'مبلغ التخصيص 1: ' + bound)).toBe(true);
+    expect(summary(el)!.textContent).not.toContain('اكتب مبلغ التخصيص 1.');
+    expect([...el.querySelectorAll('.field-error, .wahy-form-field-error')].filter(n => n.textContent === bound)).toHaveLength(1);
+  });
+});

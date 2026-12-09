@@ -38,7 +38,8 @@ export function FormErrorSummary({ result, title, id }: FormErrorSummaryProps) {
         <p className="wahy-form-error-summary-title" id={titleId}>{heading}</p>
         <p className="wahy-form-error-summary-hint">{formMessage('summaryHint', { label: '', value: '' })}</p>
         <ul className="wahy-form-error-summary-list">
-          {result.errors.map(error => <li key={error.name}>
+          {/* المفتاح بالمعرّف مش بالاسم: صفوف متكررة (أرقام تواصل، سطور توزيع) بتشارك نفس الاسم. */}
+          {result.errors.map(error => <li key={error.id}>
             <a href={'#' + error.id} onClick={event => { event.preventDefault(); focusField(error.id); }}>{error.label}: {error.message}</a>
           </li>)}
         </ul>

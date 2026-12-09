@@ -21,7 +21,7 @@ export interface Gate { route: Permission[]; grants: Permission[]; roles: Role[]
 export const GATES = {
   I: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'admin'], ownerOnly: false },
   /** IR: قراءة حالة الشهر والعدّادات — صلاحية قراءة بس (المحاسب يقرأ، والإقفال والفتح على Gate L للمالك). roles فاضية = أي دور عنده الـgrants. */
-  IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false },
+  IR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read'], roles: [], ownerOnly: false, anyRole: true },
   /** IL: قراءة قيود فاتورة واحدة (تاب «القيود») — صلاحية billing.readLedger، أي دور عنده الصلاحية (المحاسب).
    *  قرار 7 ديسمبر 2026: المسار كان على Gate I (مالك/إدارة) والشاشة بتفتح التاب للمحاسب — الشاشة والمسؤول واحد. */
   IL: { route: ['billing.readLedger'], grants: ['billing.readLedger'], roles: [], ownerOnly: false, anyRole: true },
@@ -31,7 +31,9 @@ export const GATES = {
   /** CN: تأكيد الإشعار الدائن — قرار 9 ديسمبر 2026: المحاسب يأكد الإشعار، والمنشئ مايأكدش بنفسه
    *  (guardDistinctConfirmer في credit-notes.ts). بوابة C مشتركة مع إلغاء الفاتورة الصادرة فمتوسّعتش. */
   CN: { route: ['billing.creditNoteApprove'], grants: ['billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, anyRole: true },
-  E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false },
+  /** E: تعديل/اعتماد/دفع/إلغاء/إبطال مصروف مرحّل — مالك وأدمن بس (قرار 9 ديسمبر 2026). المحاسب بيسجّل المصروف
+   *  ببوابة EW؛ الحركة على مصروف مرحّل مش شغله، وledgerAuth جوه الخدمة كان بيرفضه أصلًا فالإعلان كان بيكدب. */
+  E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: ['owner', 'admin'], ownerOnly: false },
   /** EW: **إنشاء** مصروف بسياسة `EXPENSE_ACCESS.write` (قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيسجّل المصروف).
    *  باقي العمليات (تعديل/تأكيد/دفع/إلغاء/إبطال) لسه على Gate E + `ledgerAuth` جوه الخدمة. */
   EW: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false, expense: true, deniedReason: 'expense_writer_not_permitted' },

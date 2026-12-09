@@ -42,7 +42,7 @@ async function view(db:Ctx['db'],r:RequestRow):Promise<RequestView>{
 function requireRequestScope(ctx:Ctx){
   const a=ctx.auth;
   if(a.permission==='billing.recordPayment'&&a.scope==='own'&&a.principal.kind==='user'&&a.principal.role==='sales')return;
-  requireScope(a,'billing.recordPayment');
+  requireScope(a,['billing.recordPayment','billing.paymentRequestApprove']);
 }
 function actor(ctx:Ctx):ActorRef{
   requireRequestScope(ctx);

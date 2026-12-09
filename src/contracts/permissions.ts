@@ -45,6 +45,9 @@ export const PERMISSIONS = [
   // قرار أحمد (٧ ديسمبر ٢٠٢٦): اعتماد الإشعار الدائن صلاحية صريحة للمالك والإدارة بس — قبل كده الراوت كان معلن
   // billing.recordPayment (المحاسب شايلها) والدالة نفسها بتشترط owner/admin، فالإعلان كان مضلّل. الإعلان بقى الحقيقة.
   'billing.creditNoteApprove',
+  // قرار 9 ديسمبر 2026: اعتماد/رفض طلب دفع صلاحية صريحة للمالك والإدارة — كانت معلنة billing.recordPayment
+  // والخدمة بتشترط مالك/أدمن، فالإعلان كان بيكدب على الحارس.
+  'billing.paymentRequestApprove',
   // قرار أحمد (رِلي المنسق 1:40 ص): ملاحظات داخلية على الفاتورة، وقراءة القيد — صلاحيتان مستقلتان.
   // الموظف اللي بيكتب ملاحظات مش لازم يمسك فلوس، وقراءة القيد مش لازم تكون معاها صلاحية تسجيل دفع.
   'billing.notes',
@@ -271,6 +274,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'billing.recordPayment': 'تسجيل المدفوعات',
   'billing.voidInvoice': 'إلغاء فاتورة صادرة',
   'billing.creditNoteApprove': 'اعتماد الإشعار الدائن',
+  'billing.paymentRequestApprove': 'اعتماد طلبات الدفع',
   'billing.notes': 'ملاحظات الفاتورة',
   'chatter.read': 'قراءة الشاتر',
   'chatter.post': 'الكتابة في الشاتر',
@@ -325,6 +329,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'billing.recordPayment': 'الفواتير والحسابات',
   'billing.voidInvoice': 'الفواتير والحسابات',
   'billing.creditNoteApprove': 'الفواتير والحسابات',
+  'billing.paymentRequestApprove': 'الفواتير والحسابات',
   'billing.notes': 'الفواتير والحسابات',
   'chatter.read': 'الشارتر',
   'chatter.post': 'الشارتر',

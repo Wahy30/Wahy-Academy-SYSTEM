@@ -107,8 +107,8 @@ export const def: ModuleDef = {
     // إعادة حساب بنود المطابقة فعل صريح (owner/admin) مسجّل في audit_log — قراءة الشاشة مبقتش بتعيد الحساب.
     { method:'POST', path:'/billing/ledger/reconciliation/recompute', handler:'recomputeReconciliationRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/payment-requests', handler:'createRequest', permission:'billing.recordPayment' },
-    { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.recordPayment' },
-    { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/payment-requests/:id/confirm', handler:'confirmRequest', permission:'billing.paymentRequestApprove' },
+    { method:'POST', path:'/billing/payment-requests/:id/reject', handler:'rejectRequest', permission:'billing.paymentRequestApprove' },
     { method:'GET', path:'/billing/payment-requests', handler:'listRequests', permission:'billing.read' },
     { method:'GET', path:'/billing/payment-requests/mine', handler:'listMyRequests', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/rejection-reasons', handler:'listRejectionReasons', permission:'settings.manage' },

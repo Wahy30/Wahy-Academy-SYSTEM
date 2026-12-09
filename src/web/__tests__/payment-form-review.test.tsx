@@ -11,7 +11,9 @@ HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { thi
 HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.open = false; };
 const me = { user: { id: 'fictional-admin', name: 'ادمن تجريبي', username: 'fake', role: 'admin', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'families.read'] } as never;
 const FAM = '01M8S3DZSZAR5SQ47A94BTH8MR', INV = '01M8S3DZSZAR5SQ47A94BTH8MS';
-const invoice = { id: INV, family_id: FAM, reference: 'INV/2026/0001', currency: 'USD', status: 'open', total: 200000, allocated: 50000, due_date: '2026-12-20', period_start: '2026-12-01', period_end: '2026-12-31', subtotal: 200000, discount_total: 0 };
+// ٩ ديسمبر ٢٠٢٦: صف الفاتورة من السيرفر بييجي فيه `family_name` (لقطة الاسم — `billing/service.ts:235`)،
+// وبقى هو مصدر اسم الأسرة في الفورم اللي بيتفتح من فاتورة: قايمة الأسر مبقتش بتتحمّل مع فتح الشاشة.
+const invoice = { id: INV, family_id: FAM, family_name: 'أسرة QA-Fin-12', reference: 'INV/2026/0001', currency: 'USD', status: 'open', total: 200000, allocated: 50000, due_date: '2026-12-20', period_start: '2026-12-01', period_end: '2026-12-31', subtotal: 200000, discount_total: 0 };
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 let posts: unknown[] = [];
@@ -73,6 +75,7 @@ describe('payment form review', () => {
     const review = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('مراجعة الدفعة'))!;
     await act(async () => review.click());
     expect(el.textContent).toContain('أسرة QA-Fin-12');
+    expect((field(el, 'الأسرة') as HTMLInputElement).value).toBe('أسرة QA-Fin-12');
     expect(el.textContent).toContain('INV/2026/0001');
     expect(el.textContent).not.toContain('غير متاح');
   });

@@ -11,7 +11,8 @@
 }
 .wahy-form-section-legend {
   padding-inline: .35rem;
-  color: var(--c-gold);
+  /* عنوان قسم مش رابط ومش تحذير: حبر عادي (قرار المالك ٩ ديسمبر ٢٠٢٦ — الذهبي كان من شكل الفوترة القديم). */
+  color: var(--ink);
   font-weight: 700;
 }
 @media (max-width: 600px) {

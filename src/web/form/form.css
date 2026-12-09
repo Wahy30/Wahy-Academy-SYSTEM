@@ -43,7 +43,7 @@
    الحقل اللي عنوان عمود الجدول هو ليبلّه الحقيقي بيتسمّى من غير ما العنوان يتكتب تاني في كل صف. */
 .wahy-form-field-label-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* Feature-level label defaults must not reintroduce grid labels or change form typography. */
-.wahy-form-field > .wahy-form-field-label { display: block; font-size: inherit; }
+.wahy-form-field > .wahy-form-field-label { display: block; font-size: var(--label-font-size, inherit); line-height: var(--label-line-height, inherit); }
 .wahy-form-field-value > :where(input:not([type=checkbox]):not([type=radio]), select, textarea) { inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; font-size: inherit; line-height: inherit; }
 .wahy-form-field-help { color: var(--muted); }
 .wahy-form-field-required, .wahy-form-field-error { color: var(--danger); }
@@ -262,7 +262,7 @@
 
 /* الكثافة ملك الكومبوننت: الحقول جوه ورقة الفورم بتاخد ارتفاعها من --control-height،
    فاللي عايز فورم مضغوط بيدي data-form-density على الهيكل، مش قاعدة على مستوى شاشة. */
-.wahy-form-view[data-form-density] :where(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+[data-form-density] :where(input:not([type=checkbox]):not([type=radio]), select, textarea) {
   min-block-size: var(--control-height, 40px);
   padding-block: var(--control-padding-block, .55rem);
   padding-inline: var(--control-padding-inline, .75rem);
@@ -272,7 +272,7 @@
 }
 /* الزرار الأساسي: ٣٠px و٤/١٦px و14.72px / 17.664 (مقاس الفاتورة على ١٤٤٠).
    زرار الأيقونة شكل تاني ومش بياخد التوكن ده — له --icon-button-*. */
-.wahy-form-view[data-form-density] :where(button.primary-action, button[type="submit"]) {
+[data-form-density] :where(button.primary-action, button[type="submit"]) {
   min-block-size: var(--button-min-h, 30px);
   padding-block: var(--button-padding-block, 4px);
   padding-inline: var(--button-padding-inline, 16px);
@@ -280,10 +280,7 @@
   font-size: var(--button-font-size, 14.72px);
   line-height: var(--button-line-height, 17.664px);
 }
-/* الليبل مش input: 14.08px / 21.12px في الفاتورة، والحقل نفسه 13px. */
-.wahy-form-view[data-form-density] :where(label) {
-  font-size: var(--label-font-size, 14.08px);
-  line-height: var(--label-line-height, 21.12px);
-}
+/* الليبل مش input: 14.08px / 21.12px في الفاتورة، والحقل نفسه 13px.
+   التوكن بيتقرا في القاعدة الخاصة بالبدائي (0,2,0) لأن قواعد الشاشات (0,1,1) كانت بتغلب :where. */
 /* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
-.wahy-form-view[data-form-density] :where(h3) { font-size: var(--heading-h3-size, inherit); }
+[data-form-density] :where(h3) { font-size: var(--heading-h3-size, inherit); }

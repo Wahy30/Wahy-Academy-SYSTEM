@@ -201,8 +201,8 @@
   --button-line-height: 17.664px;
   --icon-button-size: 30px;
   --icon-button-font-size: 13px;
-  --label-font-size: 14.08px;
-  --label-line-height: 21.12px;
+  --label-font-size: 13px;
+  --label-line-height: 19.5px;
   --heading-h3-size: 1.45rem;        /* 23.2px في الفاتورة — نفس المقاس على كل العرض */
 }
 @media (min-width: 641px) {
@@ -218,6 +218,8 @@
     --button-padding-inline: 16px;
     --button-font-size: 14.72px;
     --button-line-height: 17.664px;
+    --label-font-size: 14.08px;
+    --label-line-height: 21.12px;
   }
 }
 

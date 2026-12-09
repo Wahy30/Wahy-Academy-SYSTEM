@@ -124,7 +124,7 @@ export async function disconnect(ctx: Ctx, env: Env) {
 export async function queueTest(ctx: Ctx, env: Env) {
   await owner(ctx, true);
   const s = await readConnection(ctx.db);
-  if (!s?.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
+  if (!s?.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_not_configured, 'paylink_not_configured');
   if (s.test_status === 'testing') return view(env, ctx.db, s);
   guardRevision(ctx.tx, s);
   const job = ctx.tx.enqueueJob(PAYLINK_TEST_JOB, { revision: s.revision });
@@ -214,14 +214,14 @@ function insertLink(tx: HandlerTx, i: { id: string; family_id: string; balance: 
 export async function createLink(ctx: Ctx, input: Record<string, unknown>) {
   if (Object.keys(input).some((k) => k !== 'invoice_id') || typeof input.invoice_id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.invoice_id)) invalid('invoice_id required', 'field_invalid_format', 'invoice_id');
   const s = await readConnection(ctx.db);
-  if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
+  if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_not_configured, 'paylink_not_configured');
   const i = await payableInvoice(ctx.db, input.invoice_id as string);
-  if (!i) throw new ApiError('conflict', 'only an open USD invoice with a balance can get a payment link', 'paylink_state');
+  if (!i) throw new ApiError('conflict', REASON_TEXT.paylink_invoice_not_eligible, 'paylink_invoice_not_eligible');
   await scopedFamily(ctx, i.family_id);
   const live = await ctx.db.prepare("SELECT 1 FROM payment_links WHERE invoice_id = ?1 AND status IN ('creating', 'open', 'cancelling')").bind(i.id).first();
-  if (live) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
+  if (live) throw new ApiError('conflict', REASON_TEXT.paylink_already_open, 'paylink_already_open');
   const id = insertLink(ctx.tx, i, s.mode, ctx.now);
-  try { await ctx.tx.commit(); } catch (e) { if (/UNIQUE constraint failed: payment_links/.test(String(e))) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state'); throw e; }
+  try { await ctx.tx.commit(); } catch (e) { if (/UNIQUE constraint failed: payment_links/.test(String(e))) throw new ApiError('conflict', REASON_TEXT.paylink_already_open, 'paylink_already_open'); throw e; }
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
 
@@ -239,7 +239,7 @@ export async function cancelLink(ctx: Ctx, id: string) {
     await ctx.tx.commit();
     return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
   }
-  if (l.status !== 'open') throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
+  if (l.status !== 'open') throw new ApiError('conflict', REASON_TEXT.paylink_already_open, 'paylink_already_open');
   markCancelling(ctx.tx, l, ctx.now, 'cancelled_by_staff');
   ctx.tx.enqueueJob(PAYLINK_CANCEL_JOB, {});
   await ctx.tx.commit();

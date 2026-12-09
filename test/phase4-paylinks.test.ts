@@ -158,3 +158,51 @@ describe('PayPal client parsing', () => {
     expect(trustedPayerUrl('https://www.paypal.com/invoice/p/#X', 'sandbox')).toBeNull();
   });
 });
+
+// ٩ ديسمبر ٢٠٢٦ (D4 — قاموس الأسباب): paylink_state كان بيرمي لنص «حالة الرابط» في خمس حالات مختلفة.
+// الحالات بقى ليها أكوادها، وكل تست هنا بيثبت إن الحارس بيرجّع كوده في حالته بالتحديد.
+describe('أسباب لينك الدفع المنفصلة', () => {
+  it('مفيش ربط أو الربط مقفول ← paylink_not_configured', async () => {
+    const { invoiceId } = await familyWithInvoice();
+    const create = await req('POST', '/paylinks', 'admin', { invoice_id: invoiceId });
+    expect(create.status).toBe(409);
+    expect(create.json.error.reason).toBe('paylink_not_configured');
+    const test = await req('POST', '/paylinks/connection/test', 'owner');
+    expect(test.status).toBe(409);
+    expect(test.json.error.reason).toBe('paylink_not_configured');
+    // الربط موجود بس مقفول بالسويتش ← نفس السبب (مفيش إعداد شغال)
+    await connect({ enabled: false });
+    const usd = await familyWithInvoice();
+    const off = await req('POST', '/paylinks', 'admin', { invoice_id: usd.invoiceId });
+    expect(off.status).toBe(409);
+    expect(off.json.error.reason).toBe('paylink_not_configured');
+  });
+
+  it('فاتورة مش دولار أو مفيش متبقي ← paylink_invoice_not_eligible', async () => {
+    await connect();
+    const egp = await familyWithInvoice(5000, 'EGP');
+    const notUsd = await req('POST', '/paylinks', 'admin', { invoice_id: egp.invoiceId });
+    expect(notUsd.status).toBe(409);
+    expect(notUsd.json.error.reason).toBe('paylink_invoice_not_eligible');
+    const full = await familyWithInvoice();
+    await env.DB.prepare("UPDATE invoices SET status = 'paid' WHERE id = ?1").bind(full.invoiceId).run();
+    const noBalance = await req('POST', '/paylinks', 'admin', { invoice_id: full.invoiceId });
+    expect(noBalance.status).toBe(409);
+    expect(noBalance.json.error.reason).toBe('paylink_invoice_not_eligible');
+  });
+
+  it('فيه لينك شغال للفاتورة، أو اللينك مش مفتوح ← paylink_already_open', async () => {
+    await connect();
+    const { invoiceId } = await familyWithInvoice();
+    const first = await req('POST', '/paylinks', 'admin', { invoice_id: invoiceId });
+    expect(first.status).toBe(202);
+    const second = await req('POST', '/paylinks', 'admin', { invoice_id: invoiceId });
+    expect(second.status).toBe(409);
+    expect(second.json.error.reason).toBe('paylink_already_open');
+    // لينك اتلغى خلاص ميتلغاش تاني — نفس السبب، لأن الإجراء مش متاح على حالته
+    await env.DB.prepare("UPDATE payment_links SET status = 'cancelled' WHERE invoice_id = ?1").bind(invoiceId).run();
+    const cancel = await req('POST', '/paylinks/' + first.json.id + '/cancel', 'admin');
+    expect(cancel.status).toBe(409);
+    expect(cancel.json.error.reason).toBe('paylink_already_open');
+  });
+});

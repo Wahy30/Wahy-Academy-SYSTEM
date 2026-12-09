@@ -33,7 +33,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'progressReports': return can(me, 'progressReports.read');
     case 'progressMonthly': return can(me, 'progressReports.read'); // نفس مفتاح القايمة — مفيش كود صلاحية جديد
     // ٢٣٩أ: أداة إدارة — نفس مفتاح أرقام الساعات المجمعة. المدرس يشوف كشفه قرار منفصل (نطاق own على نفس الراوت).
-    case 'teacherMonthly': return can(me, 'subscriptions.aggregate');
+    case 'teacherMonthly': return can(me, 'teacherReports.read'); // كشف المدرس: صلاحية مستقلة — مش أرقام الاشتراكات المجمعة (التسويق شايلها)
     case 'progressReport': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');

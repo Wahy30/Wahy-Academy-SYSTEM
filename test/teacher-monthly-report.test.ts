@@ -100,3 +100,21 @@ describe('كشف المدرس الشهري', () => {
     expect(body.totals.lessons_total).toBe(0);
   });
 });
+
+// قرار ٩ ديسمبر ٢٠٢٦ (اختيار الأب): الكشف على `teacherReports.read` — مش `subscriptions.aggregate`،
+// لأن التسويق شايلها وكان بيوصل الكشف ويرجّع teacher_id لكل صف. والتست ده بيقفل الاتنين: مين بيدخل ومين لأ.
+describe('صلاحية كشف المدرس الشهري', () => {
+  it('المنسق والإدارة والمالك بيفتحوه، والتسويق والمدرس لأ', async () => {
+    const t = await teacher();
+    await familySub('+12125559001', t);
+    for (const role of ['owner', 'admin', 'coordinator'] as const) {
+      const r = await req('GET', `/subscriptions/teacher-monthly?month=${MONTH}`, role);
+      expect(r.status, role).toBe(200);
+    }
+    for (const role of ['marketing', 'teacher'] as const) {
+      const r = await req('GET', `/subscriptions/teacher-monthly?month=${MONTH}`, role);
+      expect(r.status, role).toBe(403);
+      expect((r.json as any).error.code, role).toBe('forbidden');
+    }
+  });
+});

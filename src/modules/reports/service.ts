@@ -24,8 +24,9 @@ const fail = (message: string, reason: ApiErrorReason, field?: string): never =>
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /** The existing queries are global. TODO(owner): define sales team scope; never treat it as all or own. */
-export function requireAll(auth: Authorization) {
-  if (auth.permission !== 'reports.read' || auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
+export function requireAll(auth: Authorization, allowed: readonly string[] = ['reports.read']) {
+  // قرار 9 ديسمبر 2026: التقارير التنفيذية ليها صلاحية صريحة (reports.executive) مطابقة لحارسها (مالك/أدمن).
+  if (!allowed.includes(auth.permission) || auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 // قرار الرسائل ٧ ديسمبر ٢٠٢٦: مفيش نص إنجليزي ولا رفض مجهول — الرسالة بتسمّي البارامتر الغلط والبديل المتاح.
 function exactParams(q: Params, keys: readonly string[]) {
@@ -164,7 +165,7 @@ export function stopReasonsView(month: string, previous_month: string, current: 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // DD-O7 conservative acquisition gate; existing reports and grants stay unchanged.
 export async function acquisition(ctx: Ctx, q: Params, now = new Date()) {
-  requireAll(ctx.auth);
+  requireAll(ctx.auth, ['reports.read', 'reports.executive']);
   const p=ctx.auth.principal;
   if(p.kind!=='user'||!['owner','admin'].includes(p.role)||effectiveScope(p,'adSpend.read')!=='all'||effectiveScope(p,'trials.read')!=='all')throw new ApiError('forbidden', REASON_TEXT.report_role_unavailable, 'report_role_unavailable');
   const user=await getUserRef(ctx.db,p.userId);

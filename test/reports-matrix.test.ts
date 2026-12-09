@@ -19,6 +19,9 @@ const surface = [
   ...routes.slice(1), '/api/reports/weekly', '/api/reports/monthly',
 ];
 const expected = { owner: 'all', admin: 'all', marketing: 'all', accountant: 'all', sales: 'team', coordinator: null, teacher: null } as const;
+// قرار ٩ ديسمبر ٢٠٢٦ (WAHY-QA-017): التقريرين التنفيذيين ليهم صلاحية صريحة `reports.executive`
+// (مالك/أدمن بس) مطابقة لحارسهم جوه الخدمة — قبل كده كانوا معلنين `reports.read` والإعلان كان أوسع من الحارس.
+const executive = new Set(['/reports/acquisition', '/reports/decision-metrics']);
 
 describe('reports permission and scope', () => {
   it('pins the current grants and registered read-only surface', () => {
@@ -26,7 +29,10 @@ describe('reports permission and scope', () => {
     const def = MODULES.find((m) => m.def.name === 'reports')!.def;
     expect(def).toMatchObject({ tables: ['daily_stats'], emits: [], handles: {} });
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    expect(def.routes.map(({ method, path, permission }) => ({ method, path, permission }))).toEqual([...surface.map((url) => ({ method: 'GET', path: url.split('?')[0]!.slice(4), permission: 'reports.read' })), { method: 'GET', path: '/reports/system-health', permission: 'system.health' }]);
+    expect(def.routes.map(({ method, path, permission }) => ({ method, path, permission }))).toEqual([...surface.map((url) => {
+      const path = url.split('?')[0]!.slice(4);
+      return { method: 'GET', path, permission: executive.has(path) ? 'reports.executive' : 'reports.read' };
+    }), { method: 'GET', path: '/reports/system-health', permission: 'system.health' }]);
   });
   it.each(ROLES)('%s: all routes enforce actual scope', async (role) => {
     for (const url of [...routes, familiesRoute]) {

@@ -9,9 +9,9 @@ export const def: ModuleDef = {
   routes: [
     { method: 'GET', path: '/reports/funnel', handler: 'funnel', permission: 'reports.read' },
     { method: 'GET', path: '/reports/funnel/families', handler: 'funnelFamilies', permission: 'reports.read' },
-    { method: 'GET', path: '/reports/acquisition', handler: 'acquisition', permission: 'reports.read' },
+    { method: 'GET', path: '/reports/acquisition', handler: 'acquisition', permission: 'reports.executive' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.read' },
+    { method: 'GET', path: '/reports/decision-metrics', handler: 'decisionMetrics', permission: 'reports.executive' },
     // المرحلة ٣: مؤشرات الإعلانات ومطابقة ميتا بالأكاديمية (بتاريخ أول محادثة).
     { method: 'GET', path: '/reports/marketing-revenue', handler: 'marketingRevenueRoute', permission: 'reports.read' },
     // حكم Claude: سطح التسويق الإعلاني فقط (من غير CAC ولا تكلفة مبيعات)، كوهورت شهري ثابت بحد k.

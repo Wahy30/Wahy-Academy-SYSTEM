@@ -203,7 +203,7 @@ async function getLessonScoped(db: D1Database, auth: Authorization, lessonId: st
  *  نفس الـjob بتاع الـCron، وبيمنع طلب تاني وهو شغال — زي daily بالحرف. */
 export async function enqueueLessonGeneration(ctx: Ctx): Promise<{ queued: boolean; batch_size: number }> {
   const p = ctx.auth.principal;
-  if (ctx.auth.permission !== 'subscriptions.write' || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) {
+  if (!['subscriptions.write','subscriptions.admin'].includes(ctx.auth.permission) || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) {
     throw new ApiError('forbidden', 'lesson generation can only be queued by an owner or an admin', 'not_permitted');
   }
   const running = await ctx.db.prepare("SELECT 1 FROM jobs WHERE type = ?1 AND status IN ('queued','running')").bind(GENERATE_JOB).first();

@@ -45,7 +45,7 @@ export function periodFlowPaidFamilies(first:readonly FirstPaymentFact[],touches
 }
 
 export async function decisionMetrics(ctx:Ctx,q:Params,now=new Date()):Promise<DecisionMetricsDto>{
-  requireAll(ctx.auth);
+  requireAll(ctx.auth,['reports.read','reports.executive']);
   const p=ctx.auth.principal;
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Same live-human composite authorization as web/access.ts:26, with current database role verification.

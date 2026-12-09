@@ -37,10 +37,10 @@ export const def: ModuleDef = {
     { method: 'POST', path: '/subscriptions/:id/pause', handler: 'pause', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/resume', handler: 'resume', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/stop', handler: 'stop', permission: 'subscriptions.write' },
-    { method: 'POST', path: '/subscriptions/generate-lessons', handler: 'generateLessonsRoute', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/generate-lessons', handler: 'generateLessonsRoute', permission: 'subscriptions.admin' },
     // توليد حصص بأثر رجعي (7 ديسمبر 2026): معاينة + تنفيذ. التنفيذ مالك/أدمن بس — الفحص في الخدمة.
     { method: 'POST', path: '/subscriptions/:id/backfill/preview', handler: 'backfillPreview', permission: 'subscriptions.write' },
-    { method: 'POST', path: '/subscriptions/:id/backfill', handler: 'backfillRun', permission: 'subscriptions.write' },
+    { method: 'POST', path: '/subscriptions/:id/backfill', handler: 'backfillRun', permission: 'subscriptions.admin' },
     { method: 'GET', path: '/lessons', handler: 'lessons', permission: 'subscriptions.read' },
     { method: 'GET', path: '/lessons/:id', handler: 'lesson', permission: 'subscriptions.read' },
     { method: 'POST', path: '/lessons/:id/attendance', handler: 'attendance', permission: 'subscriptions.attendance' },

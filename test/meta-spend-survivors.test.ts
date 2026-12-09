@@ -3,7 +3,7 @@
 // Number.isSafeInteger rejects non-numbers without coercion. Do not pin redundant expressions.
 import { env, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { REASON_TEXT } from '../src/shared/reason-text';
+import { REASON_TEXT, REASON_TEXT_PARAM } from '../src/shared/reason-text';
 import type { Authorization } from '../src/contracts/api';
 import { authorize } from '../src/worker/rbac';
 import { TxImpl } from '../src/worker/tx';
@@ -44,7 +44,13 @@ async function reject(run:()=>Promise<Response>,status:number,code:string,detail
   // ٨ ديسمبر ٢٠٢٦: لما الرفض بقى له `reason`، الرسالة هي نص القاموس والتفصيل الإنجليزي بيتسجل في السجل
   // مش في الجسم؛ الحالات اللي لسه من غير سبب بتفضل تتأكد من details.detail.
   const reason=(body.error as {reason?:string}).reason;
-  if(reason!==undefined)expect(body.error.message).toBe(REASON_TEXT[reason as keyof typeof REASON_TEXT]);
+  // ٩ ديسمبر ٢٠٢٦: `rows_conflict` سبب بالمعاملات — الرسالة لازم تحمل أرقام الصفوف نفسها، مش النص العام.
+  if(reason==='rows_conflict'){
+    const rows=(detail.match(/\d+/g)??[]).join('، ');
+    expect(body.error.message).toBe(REASON_TEXT_PARAM.rows_conflict!({rows}));
+    expect(body.error.message).toContain(rows);
+  }
+  else if(reason!==undefined)expect(body.error.message).toBe(REASON_TEXT[reason as keyof typeof REASON_TEXT]);
   else expect(body.error.details?.detail).toBe(detail);
   expect(await snapshot()).toEqual(before);
 }
@@ -63,15 +69,15 @@ describe('meta service boundaries outside the normal route middleware',()=>{
     const auth=authorize({kind:'service',tokenId:'fake_other_token',scopes:['families.read']},'families.read')!;
     expect(auth.scope).toBe('all');
     const before=await snapshot();
-    await expect(service.ingest(context(auth),[normalize(base,1)])).rejects.toMatchObject({code:'forbidden',message:'ad spend scope is not supported'});
-    await expect(service.list(context(auth),{from:['2026-01-01'],to:['2026-02-01']})).rejects.toMatchObject({code:'forbidden',message:'ad spend scope is not supported'});
+    await expect(service.ingest(context(auth),[normalize(base,1)])).rejects.toMatchObject({code:'forbidden',reasonCode:'not_permitted',message:REASON_TEXT.not_permitted});
+    await expect(service.list(context(auth),{from:['2026-01-01'],to:['2026-02-01']})).rejects.toMatchObject({code:'forbidden',reasonCode:'not_permitted',message:REASON_TEXT.not_permitted});
     expect(await snapshot()).toEqual(before);
   });
   it.each(['team','own'] as const)('fails closed on unsupported %s scope even with the expected permission',async scope=>{
     // Synthetic authorization context: real service tokens currently receive all, not team/own.
     const before=await snapshot();
-    await expect(service.ingest(context({...validAuth,scope}),[normalize(base,1)])).rejects.toMatchObject({code:'forbidden',message:'ad spend scope is not supported'});
-    await expect(service.list(context({...validAuth,permission:'adSpend.read',scope}),{from:['2026-01-01'],to:['2026-02-01']})).rejects.toMatchObject({code:'forbidden',message:'ad spend scope is not supported'});
+    await expect(service.ingest(context({...validAuth,scope}),[normalize(base,1)])).rejects.toMatchObject({code:'forbidden',reasonCode:'not_permitted',message:REASON_TEXT.not_permitted});
+    await expect(service.list(context({...validAuth,permission:'adSpend.read',scope}),{from:['2026-01-01'],to:['2026-02-01']})).rejects.toMatchObject({code:'forbidden',reasonCode:'not_permitted',message:REASON_TEXT.not_permitted});
     expect(await snapshot()).toEqual(before);
   });
   it.each([0,MAX_CSV_ROWS+1])('rejects %i normalized rows even without the CSV parser',async n=>{

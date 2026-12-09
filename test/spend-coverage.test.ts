@@ -3,6 +3,7 @@ import { monthDayCoverage,monthDayCoverageBatch,dayCoverageBasis } from '../src/
 import { acquisitionQuery } from '../src/modules/reports/acquisition';
 import { env,resetFamilies,stmt,run,rows,ulid } from './support/accounting-review-2';
 import { req } from './support/families-harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const now=new Date('2026-05-02T12:00:00.000Z'),at=now.toISOString(),basis=dayCoverageBasis;
 const insert=(day:string,account:'usd'|'egp',spend:number,conversations:number,leads:number,campaign='101')=>stmt(
@@ -71,10 +72,12 @@ it.sequential('stored hierarchy corruption still conflicts even when every day i
   expect(await monthDayCoverage(env.DB,'usd','2026-03',now)).toMatchObject({day_coverage_complete:true});
   // The legacy insert trigger blocks overlap on insert; model inconsistent stored data via UPDATE.
   await run("UPDATE ad_spend_daily SET campaign_id='' WHERE date='2026-03-01' AND account='usd' AND campaign_id='102'");
-  const error={code:'conflict',message:'مصدر الصرف مش صالح. اختار مصدر من القائمة.'};
-  await expect(monthDayCoverage(env.DB,'usd','2026-03',now)).rejects.toMatchObject(error);
-  await expect(report('2026-03-01','2026-04-01')).rejects.toMatchObject(error);
-  const r=await req('GET','/reports/acquisition?from=2026-03-01&to=2026-04-01','owner');expect(r.status).toBe(409);expect(r.json.error).toEqual(error);
+  // ٩ ديسمبر ٢٠٢٦: الخطأ المرمي بيحمل `reasonCode`، والجسم اللي بيوصل للشاشة بيحمل `reason` — نفس القيمة.
+  const thrown={code:'conflict',reasonCode:'spend_source_invalid',message:'مصدر الصرف مش صالح. اختار مصدر من القائمة.'};
+  const body={code:'conflict',reason:'spend_source_invalid',message:'مصدر الصرف مش صالح. اختار مصدر من القائمة.'};
+  await expect(monthDayCoverage(env.DB,'usd','2026-03',now)).rejects.toMatchObject(thrown);
+  await expect(report('2026-03-01','2026-04-01')).rejects.toMatchObject(thrown);
+  const r=await req('GET','/reports/acquisition?from=2026-03-01&to=2026-04-01','owner');expect(r.status).toBe(409);expect(r.json.error).toEqual(body);
 },120000);
 
 // أداء 4 Dec 2026: نسخة الـbatch لازم تطلع نفس نتيجة النسخة الفردية بالحرف، للعملتين، وبنفس حراسة الإنفاق غير الصالح.

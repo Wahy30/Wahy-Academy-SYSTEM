@@ -37,6 +37,20 @@ it('قفل الحساب ← account_locked (مش «الشبكة مقفولة»)'
   expect(reason(r)).toBe('account_locked');
 });
 
+it('حساب مقفول ← account_locked حتى تحت طلبات متوازية (مش ١٠٠ تخمين مجاني)', async () => {
+  // ٩ ديسمبر ٢٠٢٦: نفس دفعة متوازية كبيرة. الحجز الذري (`reserveAttempt`) بيمنع أي تخمين زيادة عن الحد،
+  // والقفل الموجود أصلًا (`assertNotLocked`) لازم يقول `account_locked` مش «محاولات كتير».
+  const burst = await Promise.all(Array.from({ length: 30 }, (_, i) => login({ username: 'u_admin', password: 'wrong-burst-' + i })));
+  const guesses = burst.filter((r) => r.status !== 429);
+  expect(guesses.length).toBeLessThanOrEqual(5); // الحد ٥ محاولات على الحساب
+  const blocked = burst.filter((r) => r.status === 429);
+  expect(blocked.length).toBeGreaterThan(0);
+  expect(blocked.every((r) => reason(r) === 'account_locked')).toBe(true);
+  const after = await login({ username: 'u_admin', password: 'wrong-after' });
+  expect(after.status).toBe(429);
+  expect(reason(after)).toBe('account_locked');
+});
+
 it('خانة مش معروفة ← النص بيسمّي الخانة، مش «حدّث الصفحة»', () => {
   const text = reasonText('field_unknown', 'family_id') ?? '';
   expect(text).toContain('رقم الأسرة');

@@ -3,6 +3,7 @@ import { ApiError } from '../../contracts/api';
 import type { ApiErrorReason } from '../../contracts/api';
 import { META_BODY_BYTES, readText } from '../../shared/body';
 import { isIsoDate } from '../../shared/time';
+import { reasonText } from '../../shared/reason-text';
 
 // Conservative synchronous limits; measure against free-tier CPU/D1 before increasing.
 export const MAX_BODY_BYTES = META_BODY_BYTES;
@@ -22,7 +23,9 @@ export interface Spend {
 export interface InputRow { row: number; value: Spend }
 // قرار المالك 8 ديسمبر: العربي هو العقد للموظف، والتفصيل التقني (اسم السطر/الخانة) بيفضل في `details.detail` للسجلات والمهندس.
 export const invalid = (message: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', message, reason, field, { detail: message }); };
-export const conflict = (rows: number[]): never => { const sorted = [...new Set(rows)].sort((a,b) => a-b); const detail = 'conflicting rows: ' + sorted.join(', '); const text = 'الصفوف دي متعارضة مع اللي متسجل قبل كده: ' + sorted.join('، ') + '. راجع الملف قبل ما ترفعه تاني.'; throw new ApiError('conflict', text, 'invalid_state', undefined, { detail }, sorted); };
+// ٩ ديسمبر ٢٠٢٦: الصفوف المتعارضة بقت سبب صريح بالمعاملات (`rows_conflict`) بدل `invalid_state` بيحمل نص مخصوص.
+// العقد: قالب واحد لكل سبب، والقالب هو اللي بيسمّي أرقام الصفوف اللي الموظف بيدوّر عليها.
+export const conflict = (rows: number[]): never => { const sorted = [...new Set(rows)].sort((a,b) => a-b); const detail = 'conflicting rows: ' + sorted.join(', '); throw new ApiError('conflict', reasonText('rows_conflict', { rows: sorted.join('، ') }), 'rows_conflict', undefined, { detail }, sorted); };
 const absent = (v: unknown) => v === undefined || v === null || v === '';
 function integer(v: unknown, field: string, csv: boolean): number {
   const n = csv && typeof v === 'string' && /^(0|[1-9][0-9]*)$/.test(v) ? Number(v) : v;

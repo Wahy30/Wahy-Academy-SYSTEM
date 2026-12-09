@@ -5,6 +5,7 @@ import { beforeEach,expect,it } from 'vitest';
 import { base32Decode } from '../src/shared/totp';
 import { codeFor,PW,resetAuth,seedUser,send,type Sent } from './support/auth-harness';
 import { count } from './support/harness';
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 beforeEach(resetAuth);
 it.each([true,false])('logout rejects a superseded originating session at commit (%s)',async totp=>{
@@ -34,7 +35,7 @@ it.each([true,false])('logout rejects a superseded originating session at commit
   };
   const out=await send('POST','/auth/logout',{cookie,envOverride:{DB:db}});
   expect(batches).toBe(1);expect(winner).toBeDefined();expect(committed).toBeDefined();
-  expect(out.status).toBe(401);expect(out.json).toMatchObject({error:{code:'unauthorized'}});expect(JSON.stringify(out.json)).toContain('الجلسة انتهت');expect(out.setCookie).toBeNull();
+  expect(out.status).toBe(401);expect(out.json).toMatchObject({error:{code:'unauthorized',reason:'sign_in_again',message:REASON_TEXT.sign_in_again}});expect(out.setCookie).toBeNull();
   expect(await snapshot()).toEqual(committed);
   expect((await send('GET','/auth/me',{cookie})).status).toBe(401);
   expect((await send('GET','/auth/me',{cookie:winner!.cookie})).status).toBe(200);

@@ -198,6 +198,8 @@ export const REASON_TEXT: Record<ApiErrorReason, string> = {
   webhook_signature_invalid: 'الطلب ده مش موثّق من النظام اللي بعته، فاترفض. راجع إعدادات الربط مع مسؤول النظام.',
   spend_source_invalid: 'مصدر الصرف مش صالح. اختار مصدر من القائمة.',
   result_too_large: 'النتيجة أكبر من الحد المسموح. ضيّق الفترة أو الفلاتر وجرّب تاني.',
+  // ٩ ديسمبر ٢٠٢٦: صفوف الملف المتعارضة — السبب عام والقالب بالمعاملات هو اللي بيسمّي الصفوف.
+  rows_conflict: 'الصفوف دي متعارضة مع اللي متسجل قبل كده. راجع الملف قبل ما ترفعه تاني.',
   report_role_unavailable: 'التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.',
 };
 
@@ -233,6 +235,7 @@ export const REASON_TEXT_PARAM: Partial<Record<ApiErrorReason, (params: ReasonPa
   // قرار 7 ديسمبر 2026: الميعاد بيقع جوه الإتاحة في جزء من السنة وبرّاها في أسابيع فرق التوقيت الصيفي — لازم يتقال صريح.
   teacher_availability_dst_gap: (p) => `الميعاد ده جوه إتاحة المدرس في جزء من السنة، وبرّاها في الأسابيع اللي فيها فرق توقيت صيفي بين توقيت الأسرة (${p.family}) وتوقيت المدرس (${p.teacher}). اختار ميعاد يبعد عن حدود النافذة شوية، أو خلّي الإدارة توسّع إتاحة المدرس.`,
   teacher_timezone_mismatch: (p) => `الميعاد برّه إتاحة المدرس بسبب فرق التوقيت: الأسرة بتوقيت ${p.family}، والمدرس بتوقيت ${p.teacher}. راجع الميعاد بالتوقيتين قبل ما تأكّد.`,
+  rows_conflict: (p) => `الصفوف دي متعارضة مع اللي متسجل قبل كده: ${p.rows}. راجع الملف قبل ما ترفعه تاني.`,
   discount_over_cap: (p) => {
     const used = p.used, cap = p.cap;
     return `الخصم ${used} أكبر من الحد المسموح ${cap}. قلّل الخصم لحد ${cap} أو أقل، ولو لازم أكتر من كده المالك هو اللي يعتمده.`;
@@ -246,6 +249,7 @@ const REQUIRED_PARAMS: Partial<Record<ApiErrorReason, readonly string[]>> = {
   discount_over_cap: ['used', 'cap'],
   teacher_timezone_mismatch: ['family', 'teacher'],
   teacher_availability_dst_gap: ['family', 'teacher'],
+  rows_conflict: ['rows'],
 };
 
 /** صياغة العدد بالعربي: 1 حصة، حصتين، 3 حصص، 11 حصة.

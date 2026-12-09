@@ -6,7 +6,7 @@ import { createCard, req, resetFamilies } from './support/families-harness';
 
 beforeEach(resetFamilies);
 // ٨ ديسمبر ٢٠٢٦: الرسالة بقت عربية والنص التقني انتقل لـ`details.detail`.
-const notFound = { status: 404, json: { error: { code: 'not_found', message: 'السجل المطلوب مش موجود في النظام، يا إما اتمسح يا إما الرابط قديم. ارجع للقائمة وافتحه من هناك، ولو لسه مش لاقيه كلّم المسؤول.', details: { detail: 'family not found' } } } };
+const notFound = { status: 404, json: { error: { code: 'not_found', message: REASON_TEXT.not_found, reason: 'not_found' } } };
 const path = (id: string) => '/families/' + id;
 const getStamp = async (id: string) => (await env.DB.prepare('SELECT updated_at FROM families WHERE id=?1').bind(id).first<{updated_at:string}>())!.updated_at;
 

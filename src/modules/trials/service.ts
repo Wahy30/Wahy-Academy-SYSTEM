@@ -331,7 +331,8 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // TASKS.md:109 previously reopened lost on booking; protect opt-out without changing ordinary opted-out bookings.
   const stage = (await computeStage(db, p.familyId)).stage_key;
-  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', REASON_TEXT.invalid_state, 'invalid_state');
+  // ٩ ديسمبر ٢٠٢٦: رجّعنا السبب المخصوص — «الإجراء مش متاح، حدّث الصفحة» نصيحة غلط لمشكلة موافقة/إخفاء.
+  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'مينفعش تحجز تجربة للأسرة دي لأن بياناتها اتخفت أو طلبت توقف التواصل معاها. كلّم المالك لو لازم تحجز.', 'invalid_state');
   if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked', 'family_disqualified');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);

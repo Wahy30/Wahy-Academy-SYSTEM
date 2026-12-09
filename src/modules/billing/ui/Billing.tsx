@@ -1,6 +1,7 @@
 import './billing.css';
 import { ScreenContainer, ViewContainer, PageHeader, UnavailablePage } from '../../../web/ui';
 import { useEffect, useState } from 'react';
+import type { RecordSet } from '../../../web/control-panel/types';
 import type { Me } from '../../../web/api';
 import { accessKey } from '../../../web/access';
 import { parseHash, toHash, type PageArgs } from '../../../web/hash-route';
@@ -14,18 +15,19 @@ import { InvoiceList,useInvoiceListState } from './InvoiceList';
 type Tab='invoices'|'payments'|'requests';
 const tabOf=(v?:string):Tab=>v==='payments'?'payments':v==='requests'?'requests':'invoices';
 const requestStatusOf=(s?:string):RequestStatus|''=>s===undefined?'pending':(s==='pending'||s==='confirmed'||s==='rejected'?s:'');
-export function Billing({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){
+export function Billing({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice,recordSet}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string, records?:RecordSet)=>void;recordSet?:RecordSet;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){
   if(!readBilling(me))return <UnavailablePage variant="section" need="محتاجة صلاحية قراءة الفواتير والمدفوعات." />;
-  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} initialSettlement={initialSettlement} initialDocument={initialDocument} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice} onCreateInvoice={onCreateInvoice}/>;
+  return <Screen key={me.user.id+accessKey(me)} me={me} initialInvoiceId={initialInvoiceId} initialTab={initialTab} initialStatus={initialStatus} initialSettlement={initialSettlement} initialDocument={initialDocument} onOpenDraftEditor={onOpenDraftEditor} onOpenInvoice={onOpenInvoice} onCloseInvoice={onCloseInvoice} onCreateInvoice={onCreateInvoice} recordSet={recordSet}/>;
 }
-function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string)=>void;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){
+function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,initialDocument,onOpenDraftEditor,onOpenInvoice,onCloseInvoice,onCreateInvoice,recordSet}:{me:Me;initialInvoiceId?:string;initialTab?:string;initialStatus?:string;initialSettlement?:string;initialDocument?:string;onOpenDraftEditor?:(familyId:string,draftId?:string)=>void;onOpenInvoice?:(invoiceId:string, records?:RecordSet)=>void;recordSet?:RecordSet;onCloseInvoice?:()=>void;onCreateInvoice?:()=>void}){
   const [tab,setTab]=useState<Tab>(tabOf(initialTab)),[form,setForm]=useState<{mode:Mode;invoice?:Invoice}|null>(null),[revision,setRevision]=useState(0),[localOpenId,setOpenIdState]=useState<string|null>(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null);
   const listState=useInvoiceListState();
+  const [localRecordSet,setLocalRecordSet]=useState<RecordSet>();
   // تاب المنيو («فواتير صادرة غير مسددة» / «الفواتير الصادرة») بيوصل كـargs في المسار، والقايمة بتتفلتر بيه
   // على السيرفر (قرار أحمد 7 ديسمبر 2026). الرجوع لـ«فواتير الأسر» (من غير args) بيرجّع الفلاتر فاضية.
   useEffect(()=>{ listState.setSettlement((initialSettlement ?? null) as SettlementKey | null); listState.setDocumentFilter(initialDocument==='issued'||initialDocument==='void'?initialDocument as DocumentFilter:null); },[initialSettlement,initialDocument]);
   const managed=!!onCloseInvoice,openId=managed?(initialInvoiceId&&validId(initialInvoiceId)?initialInvoiceId:null):localOpenId;
-  const setOpenId=(id:string|null)=>{if(managed){if(id)onOpenInvoice?.(id);else onCloseInvoice?.();return;}setOpenIdState(id);const h=id?'#/billing/'+encodeURIComponent(id):'#/billing';if(window.location.hash!==h)window.history.pushState(window.history.state,'',h);};
+  const setOpenId=(id:string|null,records?:RecordSet)=>{if(managed){if(id)onOpenInvoice?.(id,records);else onCloseInvoice?.();return;}setLocalRecordSet(records);setOpenIdState(id);const h=id?'#/billing/'+encodeURIComponent(id):'#/billing';if(window.location.hash!==h)window.history.pushState(window.history.state,'',h);};
   useEffect(()=>{setForm(null);},[initialInvoiceId]);
   // تابات القسم في الشريط العلوي هي المصدر الوحيد للتبديل بين الفواتير/المدفوعات/طلبات الدفع
   useEffect(()=>{const t=tabOf(initialTab);setTab(prev=>prev===t?prev:t);},[initialTab]);
@@ -49,9 +51,10 @@ function Screen({me,initialInvoiceId,initialTab,initialStatus,initialSettlement,
   const openDraftEditor=(fam:string,draft?:string)=>{if(!managed)setOpenId(null);onOpenDraftEditor?.(fam,draft);};
   function change(){setRevision(v=>v+1);}
   const invoiceView = !form && tab==='invoices' ? openId : null;
+  const records = managed ? recordSet : localRecordSet;
   return <ScreenContainer className="billing-screen" width="reading"><ViewContainer view={invoiceView?'form':'list'} dir="rtl"><PageHeader><p className="billing-intro">إدارة مستحقات الأسر والدفعات المسجلة ومراجعة الطلبات.</p></PageHeader>
-    {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:invoiceView?<InvoicePageScreen key={invoiceView} me={me} id={invoiceView} onClose={()=>setOpenId(null)} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined} onRecordPayment={v=>setForm({mode:'record',invoice:v as unknown as Invoice})} onIssued={onOpenInvoice}/>:<>      <section>{/* عنوان الصفحة من الشريط (قرار أحمد 8 ديسمبر 2026): العنوان المكتوب بالإيد هنا كان تكرار للمسار. */}
-      {tab==='invoices'&&<InvoiceList state={listState} me={me} revision={revision} name={name} onOpenInvoice={id=>setOpenId(id)} onEditDraft={openDraftEditor} onCreateInvoice={onCreateInvoice}/>}
+    {form?<PaymentForm me={me} mode={form.mode} initialInvoice={form.invoice} onSaved={change} onClose={()=>{setForm(null);change();}}/>:invoiceView?<InvoicePageScreen key={invoiceView} me={me} id={invoiceView} onClose={()=>setOpenId(null)} onEditDraft={onOpenDraftEditor?openDraftEditor:undefined} onRecordPayment={v=>setForm({mode:'record',invoice:v as unknown as Invoice})} onIssued={onOpenInvoice} recordNavigation={records && invoiceView && records.ids.includes(invoiceView) ? {...records,currentId:invoiceView,onOpen:id=>setOpenId(id,records)} : undefined}/>:<>      <section>{/* عنوان الصفحة من الشريط (قرار أحمد 8 ديسمبر 2026): العنوان المكتوب بالإيد هنا كان تكرار للمسار. */}
+      {tab==='invoices'&&<InvoiceList state={listState} me={me} revision={revision} name={name} onOpenInvoice={setOpenId} onEditDraft={openDraftEditor} onCreateInvoice={onCreateInvoice}/>}
       {tab==='payments'&&<PaymentsList me={me} revision={revision} name={name} onChanged={change}/>}
       {/* عيب ٧ ديسمبر ٢٠٢٦: المحاسب اللي بيسجل الدفعات كان بياخد سطر وبعده صفحة بيضا. القايمة والعدّادات
           بقت بتترسم لأي حد عنده `billing.read` بنطاق all (`readBilling` = نفس بوابة السيرفر)، والأزرار

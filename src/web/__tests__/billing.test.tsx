@@ -306,8 +306,39 @@ describe('billing screen pilot',()=>{
   expect(vi.mocked(globalThis.fetch).mock.calls.some(([u])=>String(u).includes('settlement=unsettled'))).toBe(true);
   const input=host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')!;
   await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,'INV-Q69G5FAV');input.dispatchEvent(new Event('input',{bubbles:true}));});
-  await act(async()=>host.querySelector<HTMLButtonElement>('button.billing-heading-link')!.click());expect(open).toHaveBeenCalledWith(id);
+  await act(async()=>host.querySelector<HTMLButtonElement>('button.billing-heading-link')!.click());expect(open).toHaveBeenCalledWith(id,{ids:[id],scope:'loaded-page'});
   await render(id);await render();
   expect(host.querySelector<HTMLInputElement>('.wahy-odoo-panel input[type="search"]')?.value).toBe('INV-Q69G5FAV');expect([...host.querySelectorAll('.wahy-odoo-filter-chip')].find(b=>b.textContent==='غير مسددة (1)')?.getAttribute('aria-pressed')).toBe('true');
 });
+  it('navigates only the actually loaded invoice records and hides the pager for a direct link',async()=>{
+    const rows=[{...invoice,status:'open' as const},{...invoice,id:payment,status:'open' as const,reference:'INV-Q69G5FAX'}];
+    const fetch=noDrafts(url=>{
+      if(url.endsWith('/page')){
+        const row=rows.find(r=>url.includes('/'+r.id+'/'));
+        return response({invoice:row,reference:row?.reference,family_name:null,paid_amount:0,balances:null,payments:null,credit_notes:null,chatter:null,notes:null,actions:{},lines:[]});
+      }
+      return response({rows,next_cursor:payment,total:80,settlement_counts:{unsettled:2,partially_settled:0,settled:0,void:0}});
+    });
+    vi.stubGlobal('fetch',fetch);
+    const render=(record?:string)=>act(async()=>root.render(<PanelHost page="billing" args={{}} familyId={record} onNavigate={()=>{}}><Billing key={record ? 'direct' : 'list'} me={owner} initialInvoiceId={record}/></PanelHost>));
+    await render();await waitForToolbar();
+    await vi.waitFor(()=>expect(host.querySelector('table[aria-label="الفواتير"] tbody tr.lv-clickable')).not.toBeNull());
+    await act(async()=>host.querySelector<HTMLElement>('table[aria-label="الفواتير"] tbody tr.lv-clickable')!.click());
+    const pager=()=>host.querySelector<HTMLElement>('nav[aria-label="التنقل بين السجلات"]');
+    await vi.waitFor(()=>expect(pager()?.querySelector('.wahy-odoo-range')?.textContent).toBe('1 / 2'));
+    expect(pager()?.textContent).toContain('من نتائج الصفحة المفتوحة');
+    const previous=()=>pager()?.querySelector<HTMLButtonElement>('[aria-label="السجل السابق"]');
+    const next=()=>pager()?.querySelector<HTMLButtonElement>('[aria-label="السجل التالي"]');
+    expect(previous()?.disabled).toBe(true);
+    await act(async()=>next()!.click());
+    await vi.waitFor(()=>expect(pager()?.querySelector('.wahy-odoo-range')?.textContent).toBe('2 / 2'));
+    expect(next()?.disabled).toBe(true);
+    expect(fetch.mock.calls.some(([url])=>String(url).endsWith('/'+payment+'/page'))).toBe(true);
+    await act(async()=>previous()!.click());
+    await vi.waitFor(()=>expect(pager()?.querySelector('.wahy-odoo-range')?.textContent).toBe('1 / 2'));
+    await render(payment);
+    await vi.waitFor(()=>expect(host.textContent).toContain('INV-Q69G5FAX'));
+    expect(pager()).toBeNull();
+  });
+
 });

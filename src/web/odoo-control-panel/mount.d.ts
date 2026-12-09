@@ -4,7 +4,7 @@ export type OdooLayoutConfig = {
   view: string;
   views: readonly { value: string; label: string }[];
 };
-export type OdooSlots = { actions: HTMLElement; search: HTMLElement; pager: HTMLElement };
+export type OdooSlots = { actions: HTMLElement; additionalActions: HTMLElement; search: HTMLElement; pager: HTMLElement };
 export function mountControlPanel(element: HTMLElement, initial: OdooLayoutConfig, callbacks: {
   switchView: (value: string) => void;
   focusView: () => void;

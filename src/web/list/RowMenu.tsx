@@ -24,13 +24,15 @@ const EDGE = 8; // أقل مسافة بين الپانل وحافة الشاشة
  * قرار السكرول: **السكرول بيقفل القايمة** ومش بيمشي معاها. القايمة اللي بتتحرك مع السكرول بتبان مهزوزة،
  * والجدول هنا بيسكرول جوّه حاوية، فالحركة كانت هتبقى قفزات مش تتبّع.
  */
-export function RowMenu({ open, onOpenChange, label, rowKey, children }: {
+export function RowMenu({ open, onOpenChange, label, rowKey, children, trigger }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   label: string;
   /** مفتاح الصف اللي القايمة بتاعته — بيروح `data-row` على الپانل عشان الپانل يتعرف بتاع مين من غير تخمين. */
   rowKey?: string;
   children: ReactNode;
+  /** Shared floating-menu trigger; rows keep the existing ellipsis by default. */
+  trigger?: ReactNode;
 }) {
   // معرّف فريد لكل قايمة: لو كل الصفوف خدت نفس الـid الربط يبقى غلط، وده أسوأ من مفيش ربط.
   const uid = useId();
@@ -148,7 +150,7 @@ export function RowMenu({ open, onOpenChange, label, rowKey, children }: {
         aria-controls={open ? panelId : undefined}
         onClick={(e) => { e.preventDefault(); onOpenChange(!open); }}
         onKeyDown={onSummaryKey}
-      >⋯</summary>
+      >{trigger ?? '⋯'}</summary>
       {open && createPortal(
         <div
           ref={panelRef}

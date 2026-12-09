@@ -1,4 +1,4 @@
-import { ActionButton, type BadgeTone } from '../ui';
+import { ActionButton, StatusBar, type BadgeTone } from '../ui';
 import { Children, useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ReasonLinesContext, type ReasonLine } from '../reason-lines';
 import './statusbar.css';
@@ -9,9 +9,7 @@ export type FormStatusbarProps<K extends string> = { states: readonly FormStatus
   /** درجة الحالة الحالية (باتش ب، قرار ٨ ديسمبر ٢٠٢٦): الحالة النشطة في هيدر السجل هي المكان الوحيد اللي بيلبس الصلب. */
   tone?: BadgeTone;
   /** حالة مش مرحلة (زي تسوية الفاتورة): شارة جنب الأسهم، مش سهم زيادة. */
-  badge?: ReactNode;
-  /** رندر الحبات بشكل مختلف (زي شريط أودو السهمي) — الافتراضي هو الحبات الحالية، فمفيش تغيير لبقية الشاشات. */
-  renderStates?: () => ReactNode };
+  badge?: ReactNode };
 
 /**
  * قاعدة أحمد 7 ديسمبر 2026 (8:39 م) — قاعدة واحدة لكل الشاشات:
@@ -28,7 +26,7 @@ export type FormStatusbarProps<K extends string> = { states: readonly FormStatus
  * وأكتر من سببين بيتجمعوا تحت سطر بيفتح ويقفل — ولما يفتح بيتكتب «إخفاء» عشان المستخدم يعرف إنه يقدر يقفل تاني.
  * المنطق (aria-describedby لكل زرار على سطره) في ReasonedButton، ومش بيتغير.
  */
-export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge, tone, renderStates }: FormStatusbarProps<K>) {
+export function FormStatusbar<K extends string>({ states, activeKey, statusLabel, actionsLabel, children, badge, tone }: FormStatusbarProps<K>) {
   const [open, setOpen] = useState(false), actionsId = useId(), toggle = useRef<HTMLButtonElement>(null);
   const hasActions = Children.toArray(children).length > 0, expanded = open && hasActions;
   // سطور أسباب الأزرار: الأزرار بتسجّلها بترتيب الرندر، والمنطقة دي هي اللي بترسمها (مش الشريط).
@@ -60,11 +58,7 @@ export function FormStatusbar<K extends string>({ states, activeKey, statusLabel
   }, [expanded, actionsId]);
   const line = (item: ReasonLine) => <p key={item.id} id={item.id} role="status" className="disabled-reason"><b>{item.label}</b> — {item.reason}</p>;
   return <div className="wahy-form-statusbar" data-actions={expanded ? 'open' : 'closed'}>
-    {renderStates
-      ? renderStates()
-      : <ol className="wahy-form-states" aria-label={statusLabel}>
-        {states.map(s => <li key={s.key} className={'wahy-form-state' + (s.key === activeKey ? ' active' : '')} data-tone={s.key === activeKey ? tone : undefined} aria-current={s.key === activeKey ? 'step' : undefined}>{s.label}</li>)}
-      </ol>}
+    <StatusBar mode="progress" states={states} current={activeKey} label={statusLabel} tone={tone} />
     {badge ? <span className="wahy-form-status-badge" role="status">{badge}</span> : null}
     {hasActions && <>
       <ActionButton shape="legacy" reasonVisible={false} buttonRef={toggle} className="wahy-form-actions-toggle" aria-expanded={expanded} aria-controls={actionsId} onClick={() => setOpen(v => !v)} label={<>{expanded ? 'إخفاء الإجراءات' : 'إجراءات'}</>} />

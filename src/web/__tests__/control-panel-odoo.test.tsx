@@ -188,3 +188,46 @@ it('Odoo action scrollport becomes keyboard focusable when measured overflowing 
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);const action=vi.fn();
   try{await act(async()=>root.render(<OdooControlPanel breadcrumbs={<span>السجلات</span>} cfg={{actions:<><button onClick={action}>أول إجراء</button><button onClick={action}>آخر إجراء</button></>}}/>));await ready(host);const el=host.querySelector<HTMLElement>('.wahy-odoo-actions')!;let width=200;Object.defineProperty(el,'clientWidth',{configurable:true,get:()=>width});Object.defineProperty(el,'scrollWidth',{configurable:true,get:()=>400});await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.tabIndex).toBe(0);expect(el.getAttribute('role')).toBe('region');expect(host.querySelector('[data-testid="actions-fade"]')).not.toBeNull();await act(async()=>el.querySelectorAll('button')[1]!.click());expect(action).toHaveBeenCalledTimes(1);width=400;await act(async()=>el.dispatchEvent(new Event('scroll')));expect(el.hasAttribute('tabindex')).toBe(false);expect(host.querySelector('[data-testid="actions-fade"]')).toBeNull();}finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
 });
+
+
+it('form commands are declared by the controller, rendered by the control panel, and honor action eligibility', async () => {
+  const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const edit=vi.fn(), hide=vi.fn(), forbidden=vi.fn(), print=vi.fn(), changeView=vi.fn();
+  const render=(allowed:boolean, mode:'form'|'list'='form')=>act(async()=>root.render(
+    <OdooControlPanel breadcrumbs={<span>سجل</span>} cfg={{
+      view:{mode,available:['form','list'],onChange:changeView},
+      recordCommands:{
+        edit:{id:'edit',label:'تعديل',action:{visible:true,allowed:true},onRun:edit},
+        print:[{id:'report',label:'تقرير',action:{visible:true,allowed:true},onRun:print}],
+        actions:[
+          {id:'hide',label:'إخفاء',action:{visible:true,allowed,reason:allowed?undefined:'ممنوع بسبب حالة السجل'},onRun:hide},
+          {id:'forbidden',label:'غير مصرح',action:{visible:false,allowed:false},onRun:forbidden}
+        ]
+      }
+    }}/>
+  ));
+  const menu=()=>host.querySelector<HTMLElement>('summary[aria-label="إجراءات السجل"]');
+  const item=(label:string)=>[...document.querySelectorAll<HTMLButtonElement>('.row-menu-panel button')].find(b=>b.textContent===label);
+  try {
+    await render(false);await ready(host);
+    expect(host.querySelector('.o_control_panel_breadcrumbs_actions summary[aria-label="إجراءات السجل"]')).not.toBeNull();
+    expect(host.querySelector('.wahy-odoo-actions summary[aria-label="إجراءات السجل"]')).toBeNull();
+    expect(host.querySelector('.o_control_panel_navigation .o_cp_switch_buttons')).not.toBeNull();
+    expect(host.querySelector('.control-panel-listbar .o_cp_switch_buttons')).toBeNull();
+    await act(async()=>host.querySelector<HTMLButtonElement>('.o_control_panel_navigation button[aria-label="قائمة"]')!.click());
+    expect(changeView).toHaveBeenCalledWith('list');
+    await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent==='تعديل')!.click());
+    expect(edit).toHaveBeenCalledTimes(1);
+    await act(async()=>menu()!.click());
+    expect(item('إخفاء')?.disabled).toBe(true);
+    expect(document.querySelector('.row-menu-panel')?.textContent).toContain('ممنوع بسبب حالة السجل');
+    expect(item('غير مصرح')).toBeUndefined();
+    await act(async()=>item('إخفاء')!.click());expect(hide).not.toHaveBeenCalled();
+    await render(true);await act(async()=>item('إخفاء')!.click());
+    expect(hide).toHaveBeenCalledTimes(1);expect(document.querySelector('.row-menu-panel')).toBeNull();
+    await act(async()=>menu()!.click());await act(async()=>item('تقرير')!.click());
+    expect(print).toHaveBeenCalledTimes(1);expect(forbidden).not.toHaveBeenCalled();
+    await render(true,'list');expect(menu()).toBeNull();
+  }finally{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();}
+});

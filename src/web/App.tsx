@@ -13,6 +13,7 @@ import { dropAllLocalDrafts } from './local-drafts';
 import { pageLabel } from './Navigation';
 import { ShellBar } from './shell/ShellBar';
 import { PanelHost } from './shell/ControlPanel';
+import type { RecordSet } from './control-panel/types';
 import AppLauncher, { DEFAULT_SECTIONS, type LauncherSection } from './AppLauncher';
 import { SECTIONS, visibleItems, type SectionKey } from './shell/sections';
 import { rememberPage, resolveSectionTarget } from './shell/last-page';
@@ -85,7 +86,7 @@ const SystemHealth = lazy(() => import('../modules/reports/ui/SystemHealth').the
 
 /** فتح شاشة على قسم أو فلتر معين (من كروت لوحة المالك). */
 export type { PageArgs } from './hash-route';
-function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, openStatement, openReport, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string) => void; openStatement: (id: string) => void; openReport: (reportId: string, month?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
+function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor, openInvoice, invoiceRecordSet, openStatement, openReport, navigate, args = {} }: { page: Page; me: Me; refresh: () => void; familyId?: string; openFamily: (id: string) => void; openDraftEditor: (familyId: string, draftId?: string) => void; openInvoice: (id: string, records?: RecordSet) => void; invoiceRecordSet?: RecordSet; openStatement: (id: string) => void; openReport: (reportId: string, month?: string) => void; navigate: (page: Page, args?: PageArgs) => void; args?: PageArgs }) {
   switch (page) {
     case 'launcher': return <AppLauncher sections={launcherSections(me)} onNavigate={(section) => { const key = LAUNCHER_SECTION[section.id]; if (key) { const t = resolveSectionTarget(me, me.user.id, sectionByKey(key)); navigate(t.page, t.args); } }} />;
     case 'home': return <Home me={me} onNavigate={navigate} />;
@@ -106,7 +107,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} initialStatus={args.status} initialSettlement={args.settlement} initialDocument={args.document} onOpenDraftEditor={openDraftEditor} onOpenInvoice={openInvoice} onCloseInvoice={()=>navigate('billing')} onCreateInvoice={canOpenPage(me, 'issueInvoice') ? () => navigate('issueInvoice') : undefined} />;
+    case 'billing': return <Billing me={me} initialInvoiceId={familyId} initialTab={args.tab} initialStatus={args.status} initialSettlement={args.settlement} initialDocument={args.document} onOpenDraftEditor={openDraftEditor} onOpenInvoice={openInvoice} recordSet={invoiceRecordSet} onCloseInvoice={()=>navigate('billing')} onCreateInvoice={canOpenPage(me, 'issueInvoice') ? () => navigate('issueInvoice') : undefined} />;
     case 'billingStatement': return <FamilyStatementScreen me={me} familyId={familyId} onOpenInvoice={openInvoice} onBack={() => navigate('billing')} />;
     case 'prices': return <Prices me={me} />;
     case 'financeSettings': return <FinanceSettings me={me} />;
@@ -153,6 +154,11 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     return guarded(parseHash(window.location.hash)); // الريفرش بيرجع لنفس الشاشة
   });
   const { page, familyId, args } = route;
+  // Ephemeral navigation context belongs to the application, not the remounted form.
+  const [invoiceNavigation,setInvoiceNavigation] = useState<{ access: string; records: RecordSet }>();
+  const invoiceAccess = accessKey(me);
+  const invoiceRecordSet = page === 'billing' && familyId && invoiceNavigation?.access === invoiceAccess && invoiceNavigation.records.ids.includes(familyId) ? invoiceNavigation.records : undefined;
+  useEffect(() => { if (!invoiceRecordSet) setInvoiceNavigation(undefined); }, [invoiceRecordSet]);
   // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول. لازم الرابط الحالي نفسه — السلسلة الفاضية بتشيل الهاش وترجّع الرئيسية.
   useEffect(() => { window.history.replaceState({ who: me.user.id }, '', window.location.href); }, [me.user.id]); // C1: علّم المدخل الحالي بصاحبه عند الإقلاع/الدخول (من غير تغيير الرابط) — مفيش مدخل من غير صاحب
   // م٣.٥: كل تنقّل بيعدّي على حارس التنقّل الأول — لو فيه تغييرات مش محفوظة، الشل بيسأل بدل ما يضيّعها.
@@ -215,7 +221,13 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
   const navigate = (next: Page, nextArgs: PageArgs = {}) => push({ page: next, args: nextArgs });
   const openFamily = (id: string) => { if (canOpenPage(me, 'families')) push({ page: 'families', familyId: id, args: { record: id } }); };
   // R1: صفحة الفاتورة الصادرة بتيجي من الرابط (#/billing/<id>) — نفس مسار فتح الفاتورة من القايمة.
-  const openInvoice = (id: string) => { if (canOpenPage(me, 'billing')) push({ page: 'billing', familyId: id, args: { record: id } }); };
+  const openInvoice = (id: string, records?: RecordSet) => {
+    if (!canOpenPage(me, 'billing')) return;
+    nav.ask(() => {
+      setInvoiceNavigation(records?.ids.includes(id) ? { access: invoiceAccess, records: { ...records, ids: [...records.ids] } } : undefined);
+      pushNow({ page: 'billing', familyId: id, args: { record: id } });
+    });
+  };
   // كشف حساب الأسرة شاشة مستقلة (طلب أحمد 5 ديسمبر): رابط من القسم على البطاقة + لينك مباشر.
   const openStatement = (id: string) => { if (canOpenPage(me, 'billingStatement')) push({ page: 'billingStatement', familyId: id, args: { record: id } }); };
   // صفحة كتابة تقرير التقدم (قرار 4: صفحة كاملة): موجود ← #/progressReport/<id>، جديد ← #/progressReport?sub=..&month=..
@@ -272,7 +284,7 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     <div className={page === 'launcher' ? 'content launcher-outlet' : 'content'} data-chrome={flushChrome ? 'flush' : undefined}>
       {page === 'launcher' && unknownLink && <p role="alert" className="shell-route-notice">الرابط اللي اتفتح مش معروف. اتنقلت لصفحة الأقسام — اختار القسم من تحت.</p>}
       <PanelHost page={page} args={args} familyId={familyId} onNavigate={go} me={me}>
-        <main data-chrome={flushChrome ? 'flush' : undefined}><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <PageErrorBoundary key={accessKey(me)+':'+page}><Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense></PageErrorBoundary> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
+        <main data-chrome={flushChrome ? 'flush' : undefined}><PageTitleProvider route={routeLabel(page, args)}><NoticeProvider>{canOpenPage(me, page) ? <PageErrorBoundary key={accessKey(me)+':'+page}><Suspense fallback={<LoadingState/>}><PageContent key={accessKey(me)+':'+page+':'+(page==='billing'?'':familyId??'')+':'+JSON.stringify(args)} page={page} args={args} me={me} refresh={refresh} familyId={familyId} openFamily={openFamily} openDraftEditor={openDraftEditor} openInvoice={openInvoice} invoiceRecordSet={invoiceRecordSet} openStatement={openStatement} openReport={openReport} navigate={go} /></Suspense></PageErrorBoundary> : <p role="alert">الصفحة مش متاحة لحسابك. لو محتاجها كلّم المالك أو المحاسب المسؤول.</p>}</NoticeProvider></PageTitleProvider></main>
       </PanelHost>
     </div>
   </div>;

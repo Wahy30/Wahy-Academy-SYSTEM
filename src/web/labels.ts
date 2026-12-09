@@ -99,6 +99,11 @@ export const controlPanelLabels = {
   // أسماء طرق العرض زي أودو 19 (بند 3): قائمة / كانبان / نموذج — الأسماء دي هي اللي بتظهر في المبدّل وفي title الزرار.
   views: { list: 'قائمة', kanban: 'كانبان', form: 'نموذج' },
   pagination: 'التنقل بين الصفحات',
+  recordPagination: 'التنقل بين السجلات',
+  recordActions: 'إجراءات السجل',
+  previousRecord: 'السجل السابق',
+  nextRecord: 'السجل التالي',
+  recordPageScope: 'من نتائج الصفحة المفتوحة',
   rangeWithTotal: (from: number, to: number, total: number) => `${from}-${to} من ${total}`,
   // كلمة الوصل بين النطاق والإجمالي — عنصر مستقل عشان ترتيب العربي مايتقلبش
   rangeSeparator: 'من',

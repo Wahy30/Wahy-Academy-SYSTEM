@@ -15,7 +15,7 @@ export function formatInstantShort(value: string | null | undefined, tz = CAIRO_
   try { return new Intl.DateTimeFormat('ar-EG-u-nu-latn', { timeZone: tz, day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }).format(new Date(value)); }
   catch { return fallback; }
 }
-export function formatDate(value: string | null | undefined, fallback = 'مش متاح'): string {
+export function formatDate(value: string | null | undefined, fallback = ''): string {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return fallback;
   const date = new Date(value + 'T00:00:00.000Z');
   if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) return fallback;
@@ -28,7 +28,7 @@ export function formatDate(value: string | null | undefined, fallback = 'مش م
  * ممنوع `formatInstant` على تاريخ عمل: «ساعة غلط أسوأ من مفيش ساعة» (عيب QA: دفعة اتسجلت ٣:٤٥ م ظهرت «١٢:٠٠ ص»).
  * الدالة بتقبل تاريخ محفوظ كلحظة (منتصف ليل القاهرة 22:00Z أو منتصف ليل UTC) وبتعرض اليوم بس.
  */
-export function formatBusinessDate(value: string | null | undefined, fallback = 'مش متاح'): string {
+export function formatBusinessDate(value: string | null | undefined, fallback = ''): string {
   if (!value) return fallback;
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return formatDate(value, fallback);
   if (!isInstant(value)) return fallback;

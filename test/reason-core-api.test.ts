@@ -9,8 +9,8 @@ import type { Role } from '../src/contracts/types';
 
 const staging: Env = { ...env, APP_ENV: 'staging' };
 const production: Env = { ...env, APP_ENV: 'production' };
-const hit = async (method: string, path: string, opts: { role?: Role | null; e?: Env } = {}) => {
-  const res = await call(frt, method, '/api' + path, { role: opts.role ?? null, envOverride: opts.e ?? staging });
+const hit = async (method: string, path: string, opts: { role?: Role; e?: Env } = {}) => {
+  const res = await call(frt, method, '/api' + path, { role: opts.role, envOverride: opts.e ?? staging });
   return { status: res.status, json: (await res.json().catch(() => null)) as any };
 };
 const reason = (r: { json: any }) => r.json?.error?.reason;

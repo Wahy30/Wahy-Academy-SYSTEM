@@ -17,7 +17,7 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
   const update=<K extends keyof TeacherDraft,>(k:K,v:TeacherDraft[K])=>setDraft(d=>({...d,[k]:v}));
   const toggle=(k:'subjects'|'languages',v:string)=>update(k,draft[k].includes(v)?draft[k].filter(x=>x!==v):[...draft[k],v]);
   async function submit(e:FormEvent){e.preventDefault();if(busy)return;if(missing.length){setInvalid(true);document.getElementById('teacher-'+missing[0])?.focus();return;}if(!teacherBody(draft,original,staff,canLink)){setInvalid(true);return;}if(original&&original.user_id!==null&&draft.user_id!==original.user_id&&!(await ask({title:draft.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;if(original&&draft.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;onSave(draft,staff);}
-  return <Panel as="form" variant="card" className="coordination-form" onSubmit={e=>void submit(e)} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'إضافة مدرس'}</SectionTitle>{confirmNode}
+  return <Panel as="form" variant="card" className="coordination-form" onSubmit={e=>void submit(e)} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'مدرس جديد'}</SectionTitle>{confirmNode}
     {invalid&&<ErrorState message={missing.length?'فيه خانات لازم تتملى قبل الحفظ: '+missing.map(k=>TEACHER_FIELD_LABELS[k]).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <FormSection disabled={busy}><TextField label="اسم المدرس" id="teacher-name" required maxLength={120} invalid={!!fieldMessage('name')} error={fieldMessage('name')} value={draft.name} onChange={v=>update('name',v)}/>
     <LabelSelect id="teacher-gender" label="النوع" required value={draft.gender} options={labels.teacher_genders} message={fieldMessage('gender')} onChange={v=>update('gender',v)}/>
@@ -31,5 +31,5 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
     {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
-    </FormSection><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ الملف" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
+    </FormSection><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
 }

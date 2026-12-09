@@ -12,10 +12,12 @@ describe('ledger source switches', () => {
   beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
   afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
   const fetchFor = () => vi.fn(async (u: string, init?: RequestInit) => init?.method === 'POST' ? json({ source_type_id: 'fs_invoice' }) : String(u).includes('/billing/ledger/sources') ? json(sources) : json({ settings: [] }));
-  it('a role without billing.recordPayment never sees or loads them', async () => {
+  // ٩ ديسمبر ٢٠٢٦: القرار اتغيّر — الفراغ بقى عنوان + سطر يشرح لمين القسم. البيانات لسه مش بتتقرا.
+  it('a role without billing.recordPayment sees the title and the reason, and never loads them', async () => {
     const fetch = fetchFor(); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<FinanceSettings me={me('admin', false)} />));
-    expect(host.textContent).not.toContain('مصادر دفتر الحسابات');
+    expect(host.textContent).toContain('مصادر دفتر الحسابات');
+    expect(host.textContent).toContain('القسم ده للمالك والمحاسب بس.');
     expect(fetch.mock.calls.some(([u]) => String(u).includes('/billing/ledger/sources'))).toBe(false);
   });
   // القسم نفسه (مش الصفحة): صفحة إعدادات الحسابات نفسها لسه بوابتها مالك/إدارة بـ settings.manage (FinanceSettings.tsx:13).

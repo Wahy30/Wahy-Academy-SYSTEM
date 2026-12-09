@@ -77,6 +77,8 @@ export const resolveConflict: RouteHandler = async (c) => c.json(await s.resolve
 import * as pr from './progress';
 import * as tm from './teacher-monthly';
 export const progressReportDetail: RouteHandler = async (c) => c.json(await pr.reportDetail(ctx(c), p(c, 'id')));
+// محرر التقرير الجديد بيتفتح بالاشتراك (`?month=YYYY-MM`) — الأسماء والأرقام بتيجي من الاشتراك، مش من عميل فاضي.
+export const progressReportContext: RouteHandler = async (c) => c.json(await pr.reportContext(ctx(c), p(c, 'id'), c.req.query()));
 export const progressReports: RouteHandler = async (c) => c.json(await pr.listReports(ctx(c), c.req.query()));
 export const progressMonthly: RouteHandler = async (c) => c.json(await pr.monthlyProgress(ctx(c), c.req.query()));
 export const teacherMonthly: RouteHandler = async (c) => c.json(await tm.teacherMonthly(ctx(c), c.req.query()));

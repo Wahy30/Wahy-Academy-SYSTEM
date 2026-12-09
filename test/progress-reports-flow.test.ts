@@ -114,3 +114,47 @@ describe('تقارير التقدم: الحالتين والاعتماد وال�
     expect(page.total!).toBeGreaterThanOrEqual(page.items.length);
   });
 });
+
+// ٩ ديسمبر ٢٠٢٦ (R-27/R-69/R-80): المحرر بيتفتح بالاشتراك، فلازم السيرفر يقول مين الطفل والأسرة والمدرس
+// وأرقام الشهر — من الاشتراك نفسه. قبل كده الشاشة كانت بترسم «غير محدد» لأن مفيش قراءة للاشتراك خالص.
+describe('سياق محرر التقرير الجديد: الاشتراك هو اللي بيحدد الأسماء', () => {
+  it('بالمعرّف بيرجّع اسم الطفل والأسرة والمدرس وشهر القاهرة الافتراضي وأرقام الحصص', async () => {
+    const t = await teacher(), f = await familySub('+12125551301', t);
+    const r = await req('GET', `/subscriptions/${f.subId}/progress-report`, 'admin');
+    expect(r.status).toBe(200);
+    expect(r.json).toMatchObject({ subscription_id: f.subId, month: MONTH, child_name: 'Fake Child', teacher_name: 'Fake Teacher' });
+    expect(typeof r.json.family_name).toBe('string');
+    expect(r.json.family_name.length).toBeGreaterThan(0);
+    expect(r.json.report).toBeNull(); // لسه مفيش تقرير للشهر ده
+    expect(r.json.numbers.attendance).toMatchObject({ held: 0, minutes: 0 });
+  });
+
+  it('الشهر اللي في الرابط بيكسب، والمسودة الموجودة للشهر ده بترجع في نفس الرد (تعديل مش إنشاء)', async () => {
+    const t = await teacher(), f = await familySub('+12125551302', t);
+    const created = await req('POST', '/progress-reports', 'teacher', { subscription_id: f.subId, month: MONTH, rating: 5 });
+    expect(created.status).toBe(201);
+    const r = await req('GET', `/subscriptions/${f.subId}/progress-report?month=${MONTH}`, 'teacher');
+    expect(r.status).toBe(200);
+    expect(r.json.month).toBe(MONTH);
+    expect(r.json.report?.id).toBe(created.json.id);
+    // شهر تاني مالوش تقرير: بيرجّع نفس الأسماء وتقرير فاضي
+    const other = await req('GET', `/subscriptions/${f.subId}/progress-report?month=2025-01`, 'admin');
+    expect(other.status).toBe(200);
+    expect(other.json.month).toBe('2025-01');
+    expect(other.json.report).toBeNull();
+    // شهر مكتوب غلط ← 400 برسالة، مش شهر غلط في السكوت
+    expect((await req('GET', `/subscriptions/${f.subId}/progress-report?month=2026-13`, 'admin')).status).toBe(400);
+  });
+
+  it('اشتراك مش موجود أو مش للمدرس ← 404 (نفس حارس التفاصيل، مفيش تسريب أسماء)', async () => {
+    const t = await teacher(), f = await familySub('+12125551303', t);
+    expect((await req('GET', '/subscriptions/01HZZZZZZZZZZZZZZZZZZZZZZZ/progress-report', 'admin')).status).toBe(404);
+    expect((await req('GET', `/subscriptions/${f.subId}/progress-report`, 'marketing')).status).toBe(403);
+    // مدرس تاني بيفتح اشتراك مش بتاعه ← 404 (الأسماء مش بتتسرّب من مسار المحرر)
+    const other = await req('POST', '/teachers', 'admin', { name: 'Fake Teacher Two', gender: 'male', subjects: ['tajweed'], languages: ['ar'], max_weekly_minutes: 900, user_id: 'u_teacher2' });
+    const t2 = other.json.teacher.id as string;
+    for (let wd = 0; wd < 7; wd++) await req('POST', `/teachers/${t2}/availability`, 'admin', { weekday: wd, start_local: '14:00', end_local: '23:00' });
+    const f2 = await familySub('+12125551304', t2);
+    expect((await req('GET', `/subscriptions/${f2.subId}/progress-report`, 'teacher')).status).toBe(404);
+  });
+});

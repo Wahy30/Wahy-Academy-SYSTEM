@@ -26,13 +26,18 @@ describe('تقييم تقرير التقدم الجديد', () => {
     expect(ratingSelect()!.textContent).toContain('اختار التقييم');
   });
 
-  it('الحفظ مقفول بسببه قبل اختيار التقييم، ومفيش طلب بيروح', async () => {
+  it('الحفظ مقفول بسببه قبل اختيار التقييم، ومفيش حفظ بيروح', async () => {
     const spy = vi.fn(async () => new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
     await renderNew(spy);
     expect(saveButton()!.disabled).toBe(true);
     expect(host.textContent).toContain('اختار التقييم الأول (1 لـ5) قبل الحفظ.');
     await act(async () => { saveButton()!.click(); });
-    expect(spy).not.toHaveBeenCalled();
+    // ٩ ديسمبر ٢٠٢٦: الصفحة بقت بتقرا سياق الاشتراك (GET) عشان تجيب الأسماء، فالشرط هنا إن **مفيش حفظ**
+    // بيروح. الحارس أقوى من الأول: مفيش أي طلب كتابة خالص، والطلب اللي خرج فعلاً قراءة سياق الاشتراك.
+    const calls = spy.mock.calls as unknown as [string, RequestInit][];
+    const writes = calls.filter(([, init]) => (init?.method ?? 'GET') !== 'GET');
+    expect(writes.length).toBe(0);
+    expect(calls.some(([url]) => String(url).includes('/progress-report'))).toBe(true);
   });
 
   it('بعد الاختيار الحفظ بيفتح والتقييم المختار هو اللي بيتبعت', async () => {

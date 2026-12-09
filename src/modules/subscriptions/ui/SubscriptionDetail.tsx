@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel, headerTone, NamedId, NameText, StatusBadge, LoadingState, StatusPill } from '../../../web/ui';
+import { Panel, headerTone, NamedId, NameText, StatusBadge, LoadingState, StatusPill, LinkButton } from '../../../web/ui';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
 import { formatDate } from '../../../web/format';
@@ -13,7 +13,7 @@ import { SubscriptionSchedule } from './SubscriptionSchedule';
 import type { FamilyNames, Subscription, SubscriptionLabels } from './types';
 // ٧ ديسمبر ٢٠٢٦ (مراجع الواجهة): «الحصص متجهزة لحد» قيمة عامة للنظام (lessons_generated_until) كانت بتتعرض
 // كإنها خاصة بالاشتراك، فنفس التاريخ بيظهر على اشتراكات مختلفة. اتشالت من الشاشة؛ الحقل فضل في الـAPI.
-export function SubscriptionDetail({me,subscription:s,labels,family,familyPending=false}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;family:FamilyNames|null;familyPending?:boolean}){
+export function SubscriptionDetail({me,subscription:s,labels,family,familyPending=false,onOpenProgressReport}:{me:Me;subscription:Subscription;labels:SubscriptionLabels;family:FamilyNames|null;familyPending?:boolean;/** تقارير التقدم للاشتراك ده — الشاشة الوحيدة اللي كانت مقطوعة عنها (R-27/R-69/R-80، ٩ ديسمبر ٢٠٢٦). */onOpenProgressReport?:()=>void}){
   const dir=useDirectory(me,[]),teacherName=dir.teacher(s.teacher_id),wait=<LoadingState variant="text" as="span" className="muted" />,unavailable=(id:string)=><span title={id}>مش متاح</span>;
   const visible=family&&family.id===s.family_id&&readFamilyNames(me)&&inFamilyNamesScope(me,family)?family:null;
   // ٧ ديسمبر ٢٠٢٦ (ميوس): «جارٍ التحميل» كانت بتفضل للأبد لما الحساب مش مسموح له يقرا أسماء الأسر أصلًا
@@ -30,5 +30,5 @@ export function SubscriptionDetail({me,subscription:s,labels,family,familyPendin
     {s.stop_reason_key&&<><dt>سبب التوقف</dt><dd>{labelFor(labels.stop_reasons,s.stop_reason_key)}</dd></>}
     {seeNotes(me)&&s.pause_note&&s.pause_note!=='[REDACTED]'&&<><dt>ملاحظة الإيقاف المؤقت</dt><dd className="sub-note">{s.pause_note}</dd></>}
     {seeNotes(me)&&s.stop_note&&s.stop_note!=='[REDACTED]'&&<><dt>ملاحظة التوقف</dt><dd className="sub-note">{s.stop_note}</dd></>}
-  </dl></Panel><SubscriptionSchedule schedules={s.schedules}/></FormSheet></FormViewLayout>;
+  </dl>{onOpenProgressReport&&<div className="screen-actions"><LinkButton type="button" onClick={onOpenProgressReport}>تقرير التقدم الشهري</LinkButton></div>}</Panel><SubscriptionSchedule schedules={s.schedules}/></FormSheet></FormViewLayout>;
 }

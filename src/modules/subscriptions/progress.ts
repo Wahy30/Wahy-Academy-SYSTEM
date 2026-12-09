@@ -307,6 +307,39 @@ export async function reportDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
   return { report: r, numbers, ...names };
 }
 
+/** سياق محرر التقرير الجديد (عيب R-27/R-69/R-80، ٩ ديسمبر ٢٠٢٦): الصفحة بتتفتح من القايمة بـ`?sub=..&month=..`
+ *  وكانت بترسم محرر كامل بأسماء «غير محدد» — مفيش حاجة كانت بتقرا الاشتراك أصلًا.
+ *  هنا الأسماء والأرقام بتييجوا من الاشتراك نفسه (نفس استعلامات القايمة والتفاصيل)، والمسودة الحية للشهر ده
+ *  بترجع في نفس الرد عشان تتفتح للتعديل بدل ما محرر فاضي يكتب فوقها.
+ *  الشهر الافتراضي = شهر القاهرة الحالي (نفس قاعدة pendingReports)، فالفتح من صفحة الاشتراك مش محتاج بارامتر. */
+export async function reportContext(ctx: Omit<Ctx, 'tx'>, subscriptionId: string, q: Record<string, string | undefined>) {
+  const mine = await myTeacherId(ctx);
+  const sub = await ctx.db.prepare('SELECT id, family_id, child_id, teacher_id, status, start_date FROM subscriptions WHERE id = ?1 AND deleted_at IS NULL').bind(subscriptionId)
+    .first<{ id: string; family_id: string; child_id: string; teacher_id: string; status: string; start_date: string }>();
+  if (!sub || (mine && sub.teacher_id !== mine)) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
+  const own = salesFamilyScope(ctx.auth, 'x');
+  if (own) {
+    const ok = await ctx.db.prepare(`SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`).bind(sub.family_id, own.params[0]).first();
+    if (!ok) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
+  }
+  const month = (q.month ?? '').trim() || cairoToday(ctx.now).slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) invalid('month');
+  const names = await ctx.db.prepare(
+    `SELECT c.name AS child_name, f.parent_name AS family_name, t.name AS teacher_name FROM subscriptions s
+     JOIN children c ON c.id = s.child_id JOIN teachers t ON t.id = s.teacher_id
+     LEFT JOIN families f ON f.id = s.family_id AND f.deleted_at IS NULL WHERE s.id = ?1`,
+  ).bind(sub.id).first<{ child_name: string | null; family_name: string | null; teacher_name: string | null }>();
+  const report = await ctx.db.prepare(
+    'SELECT * FROM progress_reports WHERE subscription_id = ?1 AND month = ?2 AND deleted_at IS NULL AND superseded_by_id IS NULL',
+  ).bind(sub.id, month).first<ProgressReportRow>();
+  return {
+    subscription_id: sub.id, month, status: sub.status, start_date: sub.start_date,
+    child_name: names?.child_name ?? null, family_name: names?.family_name ?? null, teacher_name: names?.teacher_name ?? null,
+    numbers: await reportNumbers(ctx.db, sub.id, month),
+    report: report ?? null,
+  };
+}
+
 async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) {
   if (isTeacher(ctx.auth)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const r = await getProgressReport(ctx.db, id);

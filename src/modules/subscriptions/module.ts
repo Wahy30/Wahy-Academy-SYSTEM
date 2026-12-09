@@ -32,6 +32,9 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/subscriptions/booking/clash', handler: 'bookingClash', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions', handler: 'list', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions/:id', handler: 'get', permission: 'subscriptions.read' },
+    // محرر التقرير الجديد (عيب R-27/R-69/R-80، ٩ ديسمبر ٢٠٢٦): الشاشة بتتفتح بالاشتراك، والطفل والأسرة والمدرس
+    // وأرقام الحصص بتييجوا من الاشتراك نفسه. قراءة بس — الحفظ لسه POST /progress-reports.
+    { method: 'GET', path: '/subscriptions/:id/progress-report', handler: 'progressReportContext', permission: 'progressReports.read' },
     { method: 'POST', path: '/subscriptions', handler: 'create', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/change', handler: 'change', permission: 'subscriptions.write' },
     { method: 'POST', path: '/subscriptions/:id/scheduled-changes', handler: 'scheduleChange', permission: 'subscriptions.write' },

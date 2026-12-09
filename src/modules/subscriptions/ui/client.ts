@@ -2,7 +2,9 @@ import { api, HttpError, type Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { loadLabels } from '../../../web/labels';
 import type { Teacher } from '../../../shared/teacher-choice';
+// ٩ ديسمبر ٢٠٢٦: الشاشات بتاخد بحث الأسر من هنا بدل ما تفتح حافة جديدة على موديول الأسر.
 import { getFamily, listFamilies } from '../../families/ui/client';
+export { getFamily, listFamilies };
 import { getHistory } from '../../pipeline/ui/client';
 import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';

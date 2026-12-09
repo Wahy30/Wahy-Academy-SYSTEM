@@ -1,5 +1,5 @@
-import { ActionButton, EmptyState, ErrorState, FilterBar, LoadingState, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
-import { useRef, useState, type FormEvent } from 'react';
+import { ActionButton, EmptyState, ErrorState, FilterBar, LabelSelect, LoadingState, SearchSelect, StatusBadge, StatusPill, LinkButton, AddButton, type SearchSelectOption } from '../../../web/ui';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
@@ -10,7 +10,7 @@ import { useDirectory } from '../../../web/directory';
 import { labelFor } from '../../../web/labels';
 import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS, SUBSCRIPTION_TONES } from '../keys';
 import { MoneyDisplay } from './MoneyDisplay';
-import { listSubscriptions, seeMoney } from './client';
+import { getFamily, listFamilies, listSubscriptions, readFamilyNames, seeMoney } from './client';
 import { validLimit, validSubscriptionQuery } from './validation';
 import type { Limited, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const RESERVATION_OPTIONS:FilterOption[]=[{value:'held',label:'محجوز'},{value:'released',label:'اتحرر'}];
@@ -29,18 +29,37 @@ export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;q
   // The selected teacher stays selectable even when it is not in the directory page (same as before).
   const teacherOptions=(selected:string):FilterOption[]=>[...teachers.map(t=>({value:t.id,label:t.name})),...(selected&&!teachers.some(t=>t.id===selected)?[{value:selected,label:'المدرس المختار مش في القايمة'}]:[])];
   const clear=(k:'status'|'pause_reservation_state'|'teacher_id'|'child_id'|'family_id'|'reference')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): فلتر الأسرة والطفل بقى بحث بالاسم على الكومبوننت الموحّد — الموظف كان
+  // لازم يعرف معرّف داخلي عشان يستخدمه، وده مستحيل في الشغل اليومي. الأسرة بالاسم (وبتطابق اسم الطفل كمان)،
+  // والطفل بيتختار من أطفال الأسرة المختارة. الحساب اللي مالهوش `families.read` بيفضل على خانة المعرّف.
+  const canSearchFamilies=!!me&&readFamilyNames(me);
+  const [familyName,setFamilyName]=useState<string|null>(null),[childName,setChildName]=useState<string|null>(null);
+  const [kids,setKids]=useState<{id:string;name:string|null}[]>([]);
+  const loadFamilies=useCallback(async(query:string,signal:AbortSignal,cursor?:string)=>{
+    const page=await listFamilies(me!,{stage:'',phone:'',name:query||undefined,cursor},signal);
+    const options:SearchSelectOption[]=page.families.map(f=>({key:f.id,label:(f.parent_name??'أسرة بدون اسم')+(f.matched_child?' · طفل: '+f.matched_child:''),dir:'auto' as const}));
+    return {options,nextCursor:page.next_cursor};
+  },[me]);
+  useEffect(()=>{
+    const id=draft.family_id;
+    if(!canSearchFamilies||!id){setKids([]);return;}
+    const ctrl=new AbortController();
+    getFamily(me!,id,ctrl.signal).then(f=>setKids(f.children.map(c=>({id:c.id,name:c.name}))),()=>setKids([]));
+    return ()=>ctrl.abort();
+  },[draft.family_id,me,canSearchFamilies]);
   const facets=filterFacets([
     {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
     {id:'pause_reservation_state',label:'حجز المكان',value:query.pause_reservation_state,display:optionLabel(RESERVATION_OPTIONS,query.pause_reservation_state),onRemove:clear('pause_reservation_state')},
     {id:'teacher_id',label:'المدرس',value:query.teacher_id,display:optionLabel(teacherOptions(query.teacher_id),query.teacher_id),onRemove:clear('teacher_id')},
-    {id:'child_id',label:'معرف الطفل',value:query.child_id,onRemove:clear('child_id')},
-    {id:'family_id',label:'معرف الأسرة',value:query.family_id,onRemove:clear('family_id')},
+    {id:'child_id',label:'الطفل',value:query.child_id,display:childName??undefined,onRemove:clear('child_id')},
+    {id:'family_id',label:'الأسرة',value:query.family_id,display:familyName??undefined,onRemove:clear('family_id')},
     // ٠٢٠٧ (قرار المالك): الموظف بيدوّر بالرقم اللي الأسرة بتقوله في التليفون — بحث من السيرفر مش فلتر محلي.
     {id:'reference',label:'رقم الاشتراك',value:query.reference,display:query.reference,onRemove:clear('reference')},
   ]);
   const filters = <form noValidate onSubmit={submit}><FilterBar><FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
     <FilterSelect label="حجز المكان" value={draft.pause_reservation_state} options={RESERVATION_OPTIONS} allLabel="الكل" onChange={v=>update('pause_reservation_state',v as SubscriptionQuery['pause_reservation_state'])}/>
-    {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}
+    {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{canSearchFamilies?<><SearchSelect label="الأسرة" emptyLabel="كل الأسر" placeholder="اكتب اسم الأسرة أو الطفل" value={draft.family_id} selectedLabel={familyName} onChange={v=>{const label=v?(kids.length?'':null):null;update('family_id',v);update('child_id','');setFamilyName(label);setChildName(null);}} load={loadFamilies}/>
+      <LabelSelect label="الطفل" emptyLabel="كل الأطفال" value={draft.child_id} disabled={!draft.family_id} onChange={v=>{update('child_id',v);setChildName(kids.find(k=>k.id===v)?.name??null);}} options={kids.map(k=>({key:k.id,label:k.name??'طفل بدون اسم',dir:'auto' as const}))}/></>:<>{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}</>}
     <FilterInput label="رقم الاشتراك" dir="ltr" placeholder="SUB/2026/00001" value={draft.reference} onChange={v=>update('reference',v.trim().toUpperCase())}/>
     <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} invalid={limitInvalid} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message={invalid}/>}</form>;
   const registered = useToolbar({ filters, facets, actions: onCreate ? <AddButton noun="اشتراك" onClick={onCreate} /> : undefined }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers, !!onCreate]));

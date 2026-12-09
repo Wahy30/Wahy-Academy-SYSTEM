@@ -41,7 +41,7 @@ beforeEach(resetFamilies);
 
 describe('tasks.read contract and row-level access',()=>{
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  it('registers the read routes and owner/admin-only task write routes',()=>{
+  it('registers the read routes, the owner/admin write routes, and the assignee-scoped complete route',()=>{
     expect(isPermission(permission)).toBe(true);
     expect(isPermission('tasks.write')).toBe(true);
     for(const role of ROLES)expect(scopeFor(role,permission)).toBe(grants[role]);
@@ -50,7 +50,8 @@ describe('tasks.read contract and row-level access',()=>{
       {method:'GET',path:'/tasks',permission},{method:'GET',path:'/tasks/:id',permission},
       {method:'POST',path:'/tasks',permission:'tasks.write'},
       {method:'POST',path:'/tasks/:id/assign',permission:'tasks.write'},
-      {method:'POST',path:'/tasks/:id/complete',permission:'tasks.write'},
+      // ٩ ديسمبر ٢٠٢٦: الإغلاق على قراءة المهام — القيد الحقيقي جوه الإجراء (المسؤول عن المهمة).
+      {method:'POST',path:'/tasks/:id/complete',permission},
       {method:'POST',path:'/tasks/:id/reschedule',permission:'tasks.write'},
     ]);
   });

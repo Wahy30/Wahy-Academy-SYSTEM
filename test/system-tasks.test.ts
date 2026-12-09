@@ -78,7 +78,8 @@ describe('T11-05: WhatsApp Business reminder', () => {
     const first = (await reminder(firstAt))!;
     const request = {expected_version:first.version,idempotency_key:crypto.randomUUID()};
     const path = '/api/tasks/'+first.id+'/complete';
-    expect((await call(frt,'POST',path,{role:'sales',body:request})).status).toBe(403);
+    // ٩ ديسمبر ٢٠٢٦: مسار الإغلاق بقى على قراءة المهام، والمبيعات مش شايفة مهمة النظام أصلًا ← نفس 404 بتاع القراءة.
+    expect((await call(frt,'POST',path,{role:'sales',body:request})).status).toBe(404);
     expect((await call(frt,'POST',path,{role:'admin',body:request})).status).toBe(200);
     const completed = (await reminder(firstAt))!;
     expect(completed.status).toBe('done');

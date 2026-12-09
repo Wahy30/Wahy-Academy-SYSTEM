@@ -13,7 +13,7 @@ import { formatInstant } from '../../../web/format';
 import { useResource } from '../../../web/useResource';
 import { useMutation } from '../../../web/useMutation';
 import { usePanelHistory } from '../../../web/use-panel-history';
-import { canReadTasks, canWriteTasks, canChangeTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
+import { canReadTasks, canWriteTasks, canChangeTask, canCompleteTask, createTask, changeTask, getTask, listTasks, scopeLabels, statusLabels, taskLabel, type TaskChange, type TaskCreate, type TaskFilters, type TaskView } from './client';
 import { TaskActionForm, TaskCreateForm } from './TaskForms';
 // مقياس 7 ديسمبر: مفتوحة محايد · مكتملة أخضر · ملغاة أحمر.
 const TASK_TONES: Record<string, 'neutral' | 'success' | 'danger'> = { open: 'neutral', done: 'success', cancelled: 'danger' };
@@ -43,19 +43,23 @@ function TaskTable({rows,me,onOpen}:{rows:TaskView[];me:Me;onOpen?:(id:string)=>
     ]}/>;
 }
 function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:()=>void}){
-  const [status,setStatus]=useState<TaskFilters['status']>('open'),[scope,setScope]=useState<TaskFilters['scope']>(''),[cursors,setCursors]=useState<{id:string;offset:number}[]>([]);
+  const [status,setStatus]=useState<TaskFilters['status']>('open'),[scope,setScope]=useState<TaskFilters['scope']>(''),[assigneeFilter,setAssigneeFilter]=useState<TaskFilters['assignee']>(''),[cursors,setCursors]=useState<{id:string;offset:number}[]>([]);
   const cursor=cursors.at(-1)?.id;
-  const {resource,reload}=useResource(canReadTasks(me)?JSON.stringify([status,scope,cursor??null]):null,s=>listTasks(me,{status,scope,cursor},s));
+  const {resource,reload}=useResource(canReadTasks(me)?JSON.stringify([status,scope,assigneeFilter,cursor??null]):null,s=>listTasks(me,{status,scope,assignee:assigneeFilter,cursor},s));
   const statusOptions:FilterOption[]=[{value:'open',label:'مفتوحة'},{value:'done',label:'مكتملة'},{value:'cancelled',label:'ملغاة'},{value:'all',label:'كل الحالات'}];
   const scopeOptions:FilterOption[]=[{value:'family',label:'أسرة'},...(me.user.role!=='sales'?[{value:'teacher',label:'مدرس'}]:[]),...(['owner','admin'].includes(me.user.role)?[{value:'system',label:'السيستم'}]:[])];
-  const changeStatus=(v:string)=>{setStatus(v as TaskFilters['status']);setCursors([]);},changeScope=(v:string)=>{setScope(v as TaskFilters['scope']);setCursors([]);};
+  // ٩ ديسمبر ٢٠٢٦: «مهامي» — الفلتر اللي كان ناقص عشان المسؤول يوصل لمهامه من قايمة فيها مئات الصفوف.
+  const assigneeOptions:FilterOption[]=[{value:'me',label:'مهامي'}];
+  const changeStatus=(v:string)=>{setStatus(v as TaskFilters['status']);setCursors([]);},changeScope=(v:string)=>{setScope(v as TaskFilters['scope']);setCursors([]);},changeAssignee=(v:string)=>{setAssigneeFilter(v as TaskFilters['assignee']);setCursors([]);};
   const filters=<>
       <FilterSelect label="حالة المهمة" value={status} options={statusOptions} onChange={changeStatus}/>
       <FilterSelect label="نطاق المهمة" value={scope} options={scopeOptions} allLabel="كل المهام المتاحة" onChange={changeScope}/>
+      <FilterSelect label="المسؤول" value={assigneeFilter??''} options={assigneeOptions} allLabel="كل المسؤولين" onChange={changeAssignee}/>
     </>;
   const facets=filterFacets([
     {id:'status',label:'حالة المهمة',value:status,defaultValue:'open',display:optionLabel(statusOptions,status),onRemove:()=>changeStatus('open')},
     {id:'scope',label:'نطاق المهمة',value:scope,display:optionLabel(scopeOptions,scope),onRemove:()=>changeScope('')},
+    {id:'assignee',label:'المسؤول',value:assigneeFilter??'',display:optionLabel(assigneeOptions,assigneeFilter??''),onRemove:()=>changeAssignee('')},
   ]);
   const actions=<>{canWriteTasks(me)&&<AddButton noun="مهمة" onClick={onCreate}/>}<RefreshButton onClick={reload} target="المهام" /></>;
   // السيرفر بيرجّع الإجمالي مع الصفحة، فالترقيم بيكتب المدى زي الفواتير بدل «صفحة N».
@@ -63,7 +67,7 @@ function TaskList({me,onOpen,onCreate}:{me:Me;onOpen:(id:string)=>void;onCreate:
   // «٣٠ متأخرة» و٣٠ منهم بس على الصفحة كان رقم بيطمّن غلط. مفيش رقم بديل محسوب هنا لو السيرفر مش بيرجّعه.
   const offset=cursors.at(-1)?.offset??0,loaded=resource.status==='ready'?resource.data.rows.length:0,late=resource.status==='ready'?(resource.data.overdue??0):0;
   const cursorPager=resource.status==='ready'?{count:cursors.length,next:resource.data.next_cursor,total:resource.data.total,from:loaded?offset+1:0,to:offset+loaded,onBack:()=>setCursors(c=>c.slice(0,-1)),onNext:(next:string)=>setCursors(c=>[...c,{id:next,offset:offset+loaded}])}:undefined;
-  const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
+  const registered=useToolbar({filters,facets,actions,cursorPager},JSON.stringify([status,scope,assigneeFilter,cursors,resource.status,cursorPager?.next,canWriteTasks(me),me.user.role]));
   return <>{!registered&&<FilterBar>{filters}{actions}</FilterBar>}
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>}
@@ -83,7 +87,9 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
   const busy=mutation.pending||mutation.uncertain;
   function refresh(){if(busy)return;actionPanel.closePanel();setAction(null);setNotice(null);reload();}
   async function submit(change:TaskChange){
-    if(resource.status!=='ready'||!canChangeTask(me,resource.data)||mutation.uncertain||action!==change.kind)return;
+    if(resource.status!=='ready'||mutation.uncertain||action!==change.kind)return;
+    // الإغلاق بيفتح للمسؤول عن المهمة، والباقي (توزيع/إعادة جدولة) للمالك والإدارة — نفس بوابة changeTask.
+    if(change.kind==='complete'?!canCompleteTask(me,resource.data):!canChangeTask(me,resource.data))return;
     const row=resource.data;setNotice(null);setFailed(false);
     const result=await mutation.run(signal=>changeTask(me,row,change,crypto.randomUUID(),signal));
     if(result.status==='success'){actionPanel.closePanel();setAction(null);setNotice('اتحفظت المهمة.');reload();}
@@ -104,7 +110,7 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
     {resource.status==='loading'&&<LoadingState/>}
     {resource.status==='error'&&<ErrorState message={resource.message} retry={mutation.pending?undefined:reload}/>}
     {resource.status==='ready'&&(()=>{
-      const row=resource.data,writable=canChangeTask(me,row);
+      const row=resource.data,writable=canChangeTask(me,row),completable=canCompleteTask(me,row);
       return <>
         <Panel>
           <div className="screen-heading"><h3>{taskLabel(row)}</h3><StatusBadge tone={TASK_TONES[row.status]}>{statusLabels[row.status]}</StatusBadge></div>
@@ -118,13 +124,13 @@ function TaskDetail({me,id,onBack,onOpenFamily}:{me:Me;id:string;onBack:()=>void
             <LinkButton type="button" disabled={mutation.pending} onClick={()=>onOpenFamily(row.family_id!)}>فتح ملف الأسرة</LinkButton>
             {!!permissionScope(me,'families.write')&&!!permissionScope(me,'families.phones.read')&&<p className="hint">لتسجيل طلب عدم التواصل، استخدم الإجراء الموجود في ملف الأسرة.</p>}
           </div>}
-          {writable?<div className="screen-actions">
-            <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>إتمام المهمة</>} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}} />
-            <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}} label={<>إعادة الجدولة</>} />
-            <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}} label={<>تغيير المسؤول</>} />
+          {completable||writable?<div className="screen-actions">
+            {completable&&<ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(busy) }} label={<>إتمام المهمة</>} onClick={()=>{setAction('complete');actionPanel.openPanel('complete');}} />}
+            {writable&&<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('reschedule');actionPanel.openPanel('reschedule');}} label={<>إعادة الجدولة</>} />}
+            {writable&&<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={()=>{setAction('assign');actionPanel.openPanel('assign');}} label={<>تغيير المسؤول</>} />}
           </div>:<p className="hint">{row.status==='open'?'التعديل مش متاح للمهمة دي أو لحسابك.':'المهمة مقفولة ومينفعش تتعدل.'}</p>}
         </Panel>
-        {writable&&actionPanel.open!==null&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>{actionPanel.closePanel();setAction(null);}}/>}
+        {(action==='complete'?completable:writable)&&actionPanel.open!==null&&action&&<TaskActionForm key={action+':'+row.version} me={me} row={row} action={action} busy={busy} onSubmit={c=>void submit(c)} onCancel={()=>{actionPanel.closePanel();setAction(null);}}/>}
         {row.type_key==='followup'&&row.scope==='family'&&<Panel aria-label="دورة المتابعة المرجعية">
           <h3>دورة المتابعة المرجعية</h3>
           <p className="hint">الأيام المحددة في خطة العمل، مش سجل تنفيذ الأسرة ولا مواعيد محجوزة.</p>

@@ -11,7 +11,7 @@ export interface TaskView {
   type_key:TaskTypeKey|null; due_at:string; assignee_id:string|null; assignee_name?:string|null; family_name?:string|null; status:TaskStatus; version:number;
 }
 export interface TaskPage {rows:TaskView[];next_cursor:string|null;total?:number;overdue?:number}
-export type TaskFilters={status:TaskStatus|'all';scope:TaskScope|'';cursor?:string};
+export type TaskFilters={status:TaskStatus|'all';scope:TaskScope|'';assignee?:'me'|'';cursor?:string};
 export type TaskChange={kind:'complete'}|{kind:'assign';assignee_id:string}|{kind:'reschedule';due_at:string};
 export interface TaskCreate {
   scope:TaskScope; type_key:'next_step'|'followup'; family_id:string|null; teacher_id:string|null;
@@ -47,8 +47,19 @@ function visible(me:Me,row:TaskView):boolean{
   return me.user.role==='owner'||me.user.role==='admin';
 }
 export const taskLabel=(row:TaskView)=>knownType(row.type_key)?TASK_TYPE_LABELS[row.type_key]:'مهمة مش مصنفة';
+const openRow=(me:Me,row:TaskView):boolean=>visible(me,row)&&row.status==='open'&&isUlid(row.id)&&validVersion(row.version)&&knownType(row.type_key);
+/** تعديل المهمة (توزيع/إعادة جدولة) — للمالك والإدارة بصلاحية الكتابة الكاملة بس. */
 export function canChangeTask(me:Me,row:TaskView):boolean{
-  return canWriteTasks(me)&&visible(me,row)&&row.status==='open'&&isUlid(row.id)&&validVersion(row.version)&&knownType(row.type_key);
+  return canWriteTasks(me)&&openRow(me,row);
+}
+/**
+ * إغلاق المهمة: المسؤول عن المهمة يقفلها هو (مبيعات/تنسيق)، والمالك والإدارة بصلاحية الكتابة زي ما هم.
+ * ده إغلاق بس — مش توزيع ولا إعادة جدولة ولا إنشاء.
+ */
+export function canCompleteTask(me:Me,row:TaskView):boolean{
+  if(!openRow(me,row))return false;
+  if(me.user.role==='owner'||me.user.role==='admin')return canWriteTasks(me);
+  return canReadTasks(me)&&row.assignee_id!==null&&row.assignee_id===me.user.id;
 }
 export function validCreate(v:TaskCreate):boolean{
   return knownScope(v.scope)&&(v.type_key==='next_step'||(v.type_key==='followup'&&v.scope==='family'))&&
@@ -60,6 +71,8 @@ export async function listTasks(me:Me,filters:TaskFilters,signal:AbortSignal):Pr
   if(!(filters.status==='all'||knownStatus(filters.status))||(filters.scope!==''&&!knownScope(filters.scope)))throw invalid();
   const q=new URLSearchParams({status:filters.status,limit:'30'});
   if(filters.scope)q.set('scope',filters.scope);
+  // «مهامي»: المسؤول عن المهمة هو الحساب الحالي — السيرفر بيستقبل assignee_id أصلًا.
+  if(filters.assignee==='me')q.set('assignee_id',me.user.id);
   if(filters.cursor)q.set('cursor',filters.cursor);
   const data=await api<unknown>('GET','/tasks?'+q,undefined,signal);
   if(!record(data)||!Array.isArray(data.rows)||!(data.next_cursor===null||typeof data.next_cursor==='string'))throw malformed();
@@ -93,7 +106,7 @@ export async function createTask(me:Me,input:TaskCreate,key:string,signal:AbortS
   return parseAck(await api<unknown>('POST','/tasks',{idempotency_key:key,scope,type_key,family_id,teacher_id,assignee_id,due_at},signal));
 }
 export async function changeTask(me:Me,row:TaskView,change:TaskChange,key:string,signal:AbortSignal):Promise<TaskAck>{
-  if(!canChangeTask(me,row))throw denied();
+  if(change.kind==='complete'?!canCompleteTask(me,row):!canChangeTask(me,row))throw denied();
   if(!validKey(key))throw invalid();
   const base={idempotency_key:key,expected_version:row.version};
   let body:Record<string,unknown>=base;

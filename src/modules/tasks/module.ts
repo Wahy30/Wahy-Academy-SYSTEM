@@ -22,12 +22,14 @@ export const def: ModuleDef = {
   // تنبيه أمني من جوه ترانزاكشن إجراء: الإشعار بيتكتب بـ appender وحدة core (مالكة الجدول).
   appends: [{ table: 'system_notifications', append: 'core.systemNotification', fn: appendSystemNotification }],
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
+  // ٩ ديسمبر ٢٠٢٦: الإغلاق (complete) على قراءة المهام في الراوتر، والقيد الحقيقي جوه الإجراء —
+  // المسؤول عن المهمة يقفلها، وأي كتابة تانية (إنشاء/توزيع/إعادة جدولة) لسه على tasks.write للمالك والإدارة.
   routes: [
     { method: 'GET', path: '/tasks', handler: 'list', permission: 'tasks.read' },
     { method: 'GET', path: '/tasks/:id', handler: 'detail', permission: 'tasks.read' },
     { method: 'POST', path: '/tasks', handler: 'create', permission: 'tasks.write' },
     { method: 'POST', path: '/tasks/:id/assign', handler: 'assign', permission: 'tasks.write' },
-    { method: 'POST', path: '/tasks/:id/complete', handler: 'complete', permission: 'tasks.write' },
+    { method: 'POST', path: '/tasks/:id/complete', handler: 'complete', permission: 'tasks.read' },
     { method: 'POST', path: '/tasks/:id/reschedule', handler: 'reschedule', permission: 'tasks.write' },
   ],
   tables: ['tasks', 'notification_queue', 'task_write_requests'],

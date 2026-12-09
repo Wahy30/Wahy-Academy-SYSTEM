@@ -18,7 +18,7 @@ import { module as tasks } from '../src/modules/tasks/module';
 import { module as core } from '../src/modules/core/module';
 import { createTask } from '../src/modules/tasks/service';
 import { onTrialReopened } from '../src/modules/tasks/handlers';
-import { followupDaily, FOLLOWUP_JOB, FOLLOWUP_BATCH } from '../src/modules/tasks/followup-cadence';
+import { followupDaily, FOLLOWUP_JOB, FOLLOWUP_BATCH, FOLLOWUP_DAYS } from '../src/modules/tasks/followup-cadence';
 import { computeStage } from '../src/modules/pipeline/queries';
 import { createCard, resetFamilies } from './support/families-harness';
 import { count } from './support/harness';
@@ -54,9 +54,9 @@ async function deliverPayment(familyId:string,paymentId:string){
 beforeEach(async()=>{seq=0;await env.DB.batch(['payment_allocations','payments','invoices'].map(t=>env.DB.prepare('DELETE FROM '+t)));await resetFamilies();await env.DB.prepare("DELETE FROM settings WHERE key IN ('tasks.fallback_coordinator_id','labels.task_types.followup')").run();});
 
 describe('T11-03 proposed daily follow-up cadence',()=>{
-  it('matches manual calendar computation; exact milestones, unpaid subscription, UTC due, no duplicates or extra create audits',async()=>{
-    const expected:string[]=[];
-    for(const d of [0,1,2,3,7,14,29,30,31]){const f=await family(d);if(d===3)await stage(f,'subscribed_unpaid');if([1,3,7,14,30].includes(d))expected.push(`followup_d${d}:${f}`);}
+  it('matches manual calendar computation; the latest reached milestone, unpaid subscription, UTC due, no duplicates or extra create audits',async()=>{
+    const expected:string[]=[],milestone=(age:number)=>[...FOLLOWUP_DAYS].filter(d=>d<=age).at(-1);
+    for(const d of [0,1,2,3,7,14,29,30,31]){const f=await family(d);if(d===3)await stage(f,'subscribed_unpaid');const m=milestone(d);if(m)expected.push(`followup_d${m}:${f}`);}
     await daily();await drain();const first=await rows();expect(first.map(r=>r.dedupe_key).sort()).toEqual(expected.sort());
     expect(first.every(r=>r.due_at==='2026-11-27T22:00:00.000Z'&&r.assignee_id==='u_sales'&&r.status==='open'&&/^متابعة \(اليوم (1|3|7|14|30)\)$/.test(r.title))).toBe(true);
     const audit=await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='create'");await daily();await drain();expect(await rows()).toEqual(first);expect(await count("SELECT COUNT(*) AS n FROM audit_log WHERE entity='tasks' AND action='create'")).toBe(audit);
@@ -79,7 +79,23 @@ describe('T11-03 proposed daily follow-up cadence',()=>{
     expect(await rows()).toEqual(expect.arrayContaining([expect.objectContaining({family_id:a,dedupe_key:`followup_d1:${a}`,due_at:'2026-04-23T22:00:00.000Z'}),expect.objectContaining({family_id:b,dedupe_key:`followup_d1:${b}`,due_at:'2026-10-29T22:00:00.000Z'})]));
   });
   it('assigns the milestone by Cairo midnight, not the UTC creation date',async()=>{
-    const a=await family(0,'2026-11-26T22:00:00.000Z');await family(0,'2026-11-26T21:59:59.999Z');await daily();await drain();expect((await rows()).map(r=>r.family_id)).toEqual([a]);
+    // نفس اللحظة الحدودية: ٢١:٥٩:٥٩.٩٩٩Z لسه يوم ٢٥ في القاهرة (عمر ٣ أيام ← اليوم ٣)، و٢٢:٠٠:٠٠Z بقى يوم ٢٦ (عمر يومين ← اليوم ١).
+    const a=await family(0,'2026-11-25T21:59:59.999Z'),b=await family(0,'2026-11-25T22:00:00.000Z');await daily();await drain();
+    expect((await rows()).map(r=>r.dedupe_key).sort()).toEqual([`followup_d1:${b}`,`followup_d3:${a}`].sort());
+  });
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): إغلاق متأخر ميقفلش الدورة — الأسرة بترجع عند أحدث معلم وصلت له.
+  it('a late close rejoins the cadence at the latest milestone instead of stopping for good',async()=>{
+    const f=await family(1);
+    await daily();await drain();
+    expect((await rows()).map(r=>r.dedupe_key)).toEqual([`followup_d1:${f}`]);
+    // لسه مفتوحة يوم ٥ ديسمبر (الأسرة عمرها ٨ أيام): مفيش تكديس ومفيش قفز — NO_OPEN بيمنع.
+    await daily(new Date('2026-12-05T03:00:00.000Z'));await drain();
+    expect((await rows()).map(r=>r.dedupe_key)).toEqual([`followup_d1:${f}`]);
+    await env.DB.prepare("UPDATE tasks SET status='done' WHERE dedupe_key=?1").bind(`followup_d1:${f}`).run();
+    await daily(new Date('2026-12-06T03:00:00.000Z'));await drain();
+    const after=await rows();
+    expect(after.map(r=>r.dedupe_key).sort()).toEqual([`followup_d1:${f}`,`followup_d7:${f}`]);
+    expect(after.find(r=>r.dedupe_key===`followup_d7:${f}`)?.title).toBe('متابعة (اليوم 7)');
   });
   it('drains overflow without truncation or duplicate jobs on same-day replay',async()=>{
     for(let i=0;i<FOLLOWUP_BATCH*2+1;i++)await family(7);await daily();await daily();expect(await count('SELECT COUNT(*) AS n FROM jobs WHERE type=?1',FOLLOWUP_JOB)).toBe(1);await drain();expect(await rows()).toHaveLength(FOLLOWUP_BATCH*2+1);await daily();await drain();expect(await rows()).toHaveLength(FOLLOWUP_BATCH*2+1);

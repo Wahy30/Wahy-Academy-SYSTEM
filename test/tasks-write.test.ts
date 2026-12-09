@@ -30,10 +30,10 @@ const change=(v:number,extra:Record<string,unknown>={})=>({idempotency_key:key()
 beforeEach(resetFamilies);
 
 describe('task write HTTP authorization',()=>{
-  it('rejects every write for sales, coordinator, marketing, teacher, service tokens and anonymous callers',async()=>{
+  it('rejects every task write for sales, coordinator, marketing, teacher, service tokens and anonymous callers',async()=>{
     const {id,family}=await setup(),paths:[string,unknown][]=[
       ['',createInput(family)],['/'+id+'/assign',change(1,{assignee_id:'u_admin'})],
-      ['/'+id+'/reschedule',change(1,{due_at:later})],['/'+id+'/complete',change(1)]
+      ['/'+id+'/reschedule',change(1,{due_at:later})]
     ],before=await snapshot();
     for(const [path,body] of paths){
       for(const role of ['sales','coordinator','marketing','teacher'] as const)expect((await post(path,body,role)).status).toBe(403);
@@ -41,6 +41,31 @@ describe('task write HTTP authorization',()=>{
       expect((await call(frt,'POST',url+path,{token:'tasks.write,tasks.read',body})).status).toBe(403);
     }
     expect(await snapshot()).toEqual(before);
+  });
+  // ٩ ديسمبر ٢٠٢٦: الإغلاق بقى من حق المسؤول عن المهمة — مفيش كتابة كاملة جديدة، بس إغلاق لمهمته هو.
+  it('closes only the task assigned to the caller: sales and coordinator close their own, nobody else does',async()=>{
+    const f1=(await createCard('+12125550114')).family.id,f2=(await createCard('+12125550115')).family.id,f3=(await createCard('+12125550116',{assignee_id:'u_sales2'})).family.id;
+    const mine=await ack(await post('',createInput(f1,{assignee_id:'u_sales'})),201);
+    const coord=await ack(await post('',createInput(f2,{assignee_id:'u_coordinator'})),201);
+    const other=await ack(await post('',createInput(f3,{assignee_id:'u_sales2'})),201);
+    const before=await snapshot();
+    // مهمة مسندة لغير المتصل: المبيعات مش شايفاها (404)، والتنسيق شايفها ومش مسؤول عنها (403).
+    expect((await post('/'+other.task_id+'/complete',change(1),'sales')).status).toBe(404);
+    expect((await post('/'+other.task_id+'/complete',change(1),'coordinator')).status).toBe(403);
+    expect((await post('/'+mine.task_id+'/complete',change(1),'coordinator')).status).toBe(403);
+    for(const role of ['marketing','teacher'] as const)expect((await post('/'+mine.task_id+'/complete',change(1),role)).status).toBe(403);
+    expect((await call(frt,'POST',url+'/'+mine.task_id+'/complete',{token:'tasks.read',body:change(1)})).status).toBe(403);
+    expect(await snapshot()).toEqual(before);
+    const body=change(1);
+    await ack(await post('/'+mine.task_id+'/complete',body,'sales'));
+    await ack(await post('/'+mine.task_id+'/complete',body,'sales'));
+    expect(await audits(mine.task_id,'complete')).toBe(1);
+    expect(await read(mine.task_id,'sales')).toMatchObject({status:'done',version:2});
+    await ack(await post('/'+coord.task_id+'/complete',change(1),'coordinator'));
+    expect(await read(coord.task_id,'coordinator')).toMatchObject({status:'done',version:2});
+    // ولا صلاحية زيادة: التوزيع وإعادة الجدولة لسه مرفوضين للمبيعات والتنسيق.
+    expect((await post('/'+coord.task_id+'/assign',change(2,{assignee_id:'u_admin'}),'sales')).status).toBe(403);
+    expect((await post('/'+coord.task_id+'/reschedule',change(2,{due_at:later}),'coordinator')).status).toBe(403);
   });
   it('requires the live administrative role and rejects cross-origin writes',async()=>{
     const {id}=await setup(),body=change(1),before=await snapshot();

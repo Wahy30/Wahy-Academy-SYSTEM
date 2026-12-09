@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-// T11-03 / O16: delegated, revocable pilot proposal. TODO(owner): approve cadence, missed-day and open-task policies; configure before production.
+// T11-03 / O16: delegated, revocable pilot proposal. TODO(owner): approve cadence and open-task policies; configure before production.
+// ٩ ديسمبر ٢٠٢٦: سياسة اليوم اللي فات — الأسرة بترجع عند أحدث معلم وصلت له (قرار المالك)، مش تتخطاه للأبد.
 import type { DailyHook, EventHandler, HandlerCtx, JobRunner } from '../../contracts/module';
 import { addDays, CAIRO_TZ, isIsoDate, zonedToUtc } from '../../shared/time';
 import { NO_RECORDED_PAYMENT_SQL } from '../billing/queries';
@@ -24,12 +25,19 @@ export async function assertFollowupEligible(ctx:HandlerCtx,id:string):Promise<b
 const OPEN_AND_NEW_SQL=`${ELIGIBLE_SQL} AND created_at=?4 AND assignee_id IS ?5 AND EXISTS (${NO_OPEN_FAMILY_FOLLOWUP_SQL})
   AND NOT EXISTS (SELECT 1 FROM tasks WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND scope='family' AND type_key='followup' AND substr(dedupe_key,1,length(?6))=?6)`;
 interface Candidate{id:string;created_at:string;assignee_id:string|null;day:Day}
-function windows(today:string){return FOLLOWUP_DAYS.map(day=>{const date=addDays(today,-day);return {day,start:zonedToUtc(date,'00:00',CAIRO_TZ).toISOString(),end:zonedToUtc(addDays(date,1),'00:00',CAIRO_TZ).toISOString()};});}
+/**
+ * ٩ ديسمبر ٢٠٢٦ (قرار المالك): الأسرة بترجع للدورة عند أحدث معلم وصلت له، مش بتقف للأبد لما الإغلاق يتأخر.
+ * `end` = بداية اليوم اللي بعد اليوم N قبل النهارده بتوقيت القاهرة — أي أسرة اتعملت قبله عدّى عليها المعلم N.
+ * اللي بيمنع تكديس أكتر من متابعة مفتوحة هو NO_OPEN_FAMILY_FOLLOWUP_SQL — مش النافذة.
+ */
+function milestones(today:string){return FOLLOWUP_DAYS.map(day=>({day,end:zonedToUtc(addDays(today,-day+1),'00:00',CAIRO_TZ).toISOString()}));}
 async function stagePage(ctx:HandlerCtx,today:string,after:string){
   const {env:{DB:db},tx,now}=ctx,dueAt=zonedToUtc(today,'00:00',CAIRO_TZ).toISOString();
-  const {results}=await db.prepare(`SELECT f.id,f.created_at,f.assignee_id,CAST(json_extract(w.value,'$.day') AS INTEGER) AS day
-    FROM json_each(?1) w JOIN families f ON f.created_at>=json_extract(w.value,'$.start') AND f.created_at<json_extract(w.value,'$.end')
-    WHERE f.id>?2 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND f.contact_opt_out=0 ORDER BY f.id LIMIT ?3`).bind(JSON.stringify(windows(today)),after,FOLLOWUP_BATCH+1).all<Candidate>();
+  // أكبر معلم فات معاده للأسرة (١/٣/٧/١٤/٣٠) — لو اليوم ١ اتقفل متأخر، الأسرة بترجع عند ٣ أو ٧ مش بتختفي.
+  const {results}=await db.prepare(`SELECT f.id,f.created_at,f.assignee_id,MAX(CAST(json_extract(w.value,'$.day') AS INTEGER)) AS day
+    FROM json_each(?1) w JOIN families f ON f.created_at<json_extract(w.value,'$.end')
+    WHERE f.id>?2 AND f.deleted_at IS NULL AND f.merged_into_id IS NULL AND f.anonymized_at IS NULL AND f.contact_opt_out=0
+    GROUP BY f.id ORDER BY f.id LIMIT ?3`).bind(JSON.stringify(milestones(today)),after,FOLLOWUP_BATCH+1).all<Candidate>();
   const page=results.slice(0,FOLLOWUP_BATCH);let processed=0;
   for(const f of page){
     const args=[...eligibilityArgs(f.id),f.created_at,f.assignee_id,prefix(f.day)];

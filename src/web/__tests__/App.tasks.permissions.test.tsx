@@ -165,11 +165,40 @@ describe('task workspace permissions, requests and session fences',()=>{
     await click('متابعة');
     expect(host.textContent).toContain('مش مرتبطة بأسرة');
   });
-  it.each(['sales','coordinator'] as const)('read-only %s cannot see create or update controls',async(role)=>{
+  // ٩ ديسمبر ٢٠٢٦: الإغلاق بقى للمسؤول عن المهمة. المبيعات والتنسيق بيقفلوا مهمتهم هي بس —
+  // التوزيع وإعادة الجدولة والإنشاء فضلوا للمالك والإدارة.
+  it.each(['sales','coordinator'] as const)('read-only %s closes only the task assigned to them, never reassigns or reschedules',async(role)=>{
     current=me(role);current.permissions.push('tasks.write');
     await openList();expect(button('إضافة مهمة')).toBeUndefined();
-    await click('متابعة');for(const action of actions)expect(button(action)).toBeUndefined();
+    await click('متابعة');
+    expect(button('إتمام المهمة')).toBeDefined();
+    for(const action of ['إعادة الجدولة','تغيير المسؤول'])expect(button(action)).toBeUndefined();
     expect(writes()).toHaveLength(0);
+  });
+  it.each(['sales','coordinator'] as const)('%s gets no close control on a task assigned to someone else',async(role)=>{
+    row={...task,assignee_id:'fictional-other'};
+    current=me(role);
+    await openList();
+    // المبيعات مش بتشوف الصف أصلًا (قايمة المهام بترمي اللي مش مسند لها)، والتنسيق بيشوفه من غير أزرار.
+    if(role==='sales')expect(button('متابعة')).toBeUndefined();
+    else{await click('متابعة');for(const action of actions)expect(button(action)).toBeUndefined();}
+    expect(writes()).toHaveLength(0);
+  });
+  it('lets a sales assignee close their own task through the same confirm step',async()=>{
+    current=me('sales');
+    await openDetail();await click('إتمام المهمة');await click('تأكيد الإتمام');
+    expect(writes()).toHaveLength(1);
+    expect(writes()[0]![0]).toBe('/api/tasks/'+id+'/complete');
+    expect(host.textContent).toContain('مكتملة');
+  });
+  it('filters the list to the caller own tasks through the existing server assignee filter',async()=>{
+    await openList();
+    const toolbar=host.querySelector('.wahy-odoo-panel')!;
+    await act(async()=>{(toolbar.querySelector('.control-panel-filter-menu summary') as HTMLElement).click();});
+    await field('المسؤول','me','select');
+    const last=new URL(reads().at(-1)![0],'https://fictional.test');
+    expect(last.searchParams.get('assignee_id')).toBe('fictional-user');
+    expect(host.textContent).toContain('مهامي');
   });
   it('hides write controls when an owner lacks tasks.write',async()=>{
     current=without(me(),'tasks.write');await openList();

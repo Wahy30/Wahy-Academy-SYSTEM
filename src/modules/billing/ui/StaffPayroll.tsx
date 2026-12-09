@@ -13,7 +13,8 @@ import { Result, Table } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 import { voidReasons, type VoidReason } from './payroll-client';
 import { canPayStaffPayroll, canSettleStaffPayroll, confirmStaffPayroll, listStaffPayroll, payStaffPayroll, staffPayrollDetail, voidStaffPayroll, type StaffPayrollDetail, type StaffPayrollRow } from './staff-payroll-client';
-import { FormNotices, TextField } from '../../../web/form';
+import { FormErrorSummary, FormNotices, TextField, useValidatedForm } from '../../../web/form';
+import { staffPayrollPayFields, type StaffPayrollPayDraft } from './staff-payroll-fields';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 const statusLabel: Record<StaffPayrollRow['status'], string> = { draft: 'مسودة', confirmed: 'معتمد', cancelled: 'ملغي', voided: 'معكوس' };
@@ -24,11 +25,14 @@ const iso = (d: string) => <bdi dir="ltr">{d}</bdi>;
 function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () => void }) {
   const settle = canSettleStaffPayroll(me), pay = canPayStaffPayroll(me);
   const [review, setReview] = useState<'confirm' | 'void' | null>(null), [reason, setReason] = useState<VoidReason>('correction');
-  const [amount, setAmount] = useState(''), [date, setDate] = useState(cairoToday(new Date())), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  const [payDraft, setPayDraft] = useState<StaffPayrollPayDraft>(() => ({ amount: '', payment_date: cairoToday(new Date()) }));
+  const [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // الحقول موصوفة في `staff-payroll-fields.ts`: الشاشة بتربط بس، والرسالة والفوكس من العقد.
+  const payForm = useValidatedForm(staffPayrollPayFields(d), payDraft, (values) => void act(() => payStaffPayroll(me, d, values, signal()), 'اتسجّل الصرف.'));
   if (!settle && !pay) return null; // المحاسب: مفيش أزرار خالص
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);
-    try { await fn(); setNotice({ ok: true, text: done }); setReview(null); setAmount(''); onDone(); }
+    try { await fn(); setNotice({ ok: true, text: done }); setReview(null); setPayDraft((p) => ({ ...p, amount: '' })); onDone(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); }
     finally { setBusy(false); }
   }
@@ -49,14 +53,15 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
         <LabelSelect label="سبب العكس" allowEmpty={false} value={reason} disabled={busy} onChange={v => setReason(v as VoidReason)} options={voidReasons.map(([key, label]) => ({key,label}))}/>
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
         <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setReview(null)} /></div></div>}
-      {pay && d.outstanding > 0 && <Panel as="form" variant="billing" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
+      {pay && d.outstanding > 0 && <Panel as="form" variant="billing" onSubmit={payForm.onSubmit}>
+        <FormErrorSummary {...payForm.summary} />
         <FormSection disabled={busy} legend="تسجيل صرف">
           <div className="billing-fields">
-            <TextField label="المبلغ" required dir="ltr" inputMode="decimal" value={amount} disabled={busy} reason={busy?'جاري التسجيل — استنى لحد ما يخلص.':null} onChange={setAmount} />
-            <DateField label="تاريخ الصرف" required value={date} onChange={setDate} />
+            <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={payDraft.amount} disabled={busy} reason={busy?'جاري التسجيل — استنى لحد ما يخلص.':null} onChange={(v) => setPayDraft((p) => ({ ...p, amount: v }))} {...payForm.field('amount')} />
+            <DateField label="تاريخ الصرف" value={payDraft.payment_date} onChange={(v) => setPayDraft((p) => ({ ...p, payment_date: v }))} {...payForm.field('payment_date')} />
           </div>
           <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>
-          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !amount) }} type="submit" className="primary-action" label={<>تسجيل الصرف</>} />
+          <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" className="primary-action" label={<>تسجيل الصرف</>} />
         </FormSection></Panel>}
       {pay && d.outstanding === 0 && <p className="hint">الاستحقاق مصروف بالكامل.</p>}
     </>}

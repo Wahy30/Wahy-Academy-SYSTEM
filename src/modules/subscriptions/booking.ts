@@ -182,7 +182,9 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_outside_availability');
   }
   if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {
-    throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`, 'schedule_conflict', 'teacher_schedule_clash');
+    // تعارض موجود في كل أنظمة التوقيت لوحده = عادي (مالوش علاقة بالتوقيت الصيفي)؛ تعارض في بعضها بس أو جاي من فحص شبابيك التحويل = صيفي.
+    const everyRegime = regimes.length > 0 && regimes.every((o) => recurringConflicts(items, teacherRec.items, [o]).length > 0);
+    throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${everyRegime ? '' : dstNote}`, 'schedule_conflict', everyRegime ? 'teacher_schedule_clash' : 'teacher_schedule_clash_dst');
   }
   if (recurringConflicts(items, childRec.items, regimes).length || exactConflicts(items, childRec.items, windows).length) {
     throw new BookingError('conflict', 'schedule overlaps another subscription of this child', 'schedule_conflict', 'child_booking_conflict');

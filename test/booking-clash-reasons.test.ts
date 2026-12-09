@@ -11,6 +11,8 @@ const seedSql = () => env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsW
 beforeEach(async () => {
   await resetFamilies();
   await env.DB.prepare(seedSql()).run();
+  TA = null; // resetFamilies بتمسح المدرسين، فالمعرّف المتخزن بيبقى ميّت في التست اللي بعده.
+  TB = null;
 });
 
 const PKG = 'pkg_m30_w2';
@@ -49,6 +51,24 @@ it('مدرّس عنده اشتراك في نفس الميعاد ← 409 teacher_
   expect(clash.status).toBe(409);
   expectErrorBody(clash.json, 'conflict', undefined, 'teacher_schedule_clash');
   expect((clash.json as any).error.message).not.toBe('البيانات اتغيّرت من وقت ما فتحت الصفحة. حدّثها وراجع التغيير قبل ما تأكّد تاني.');
+  // تعارض عادي (نفس التوقيت، نفس الميعاد) مالوش علاقة بالتوقيت الصيفي: النص ما يذكرش التوقيت الصيفي.
+  expect((clash.json as any).error.message).toBe('المواعيد دي بتتعارض مع مواعيد تانية لنفس المدرّس. غيّر ساعة البداية أو اليوم، أو اختار مدرّس تاني، وبعدها احفظ.');
+  expect((clash.json as any).error.message).not.toContain('الصيفي');
+});
+
+it('تعارض بيظهر بس في أسابيع فرق تحويل التوقيت (نيويورك/القاهرة) ← 409 teacher_schedule_clash_dst بنص التوقيت الصيفي', async () => {
+  const teacherId = await teacherA();
+  const a = await makeFamily();
+  expect((await req('POST', '/subscriptions', 'coordinator', body(a.childId, teacherId, TWO_SLOTS))).status).toBe(201); // القاهرة ١٨:٠٠
+  const NY = 'America/New_York';
+  const c = await createCard(phone(), { timezone: NY });
+  const ch = await req('POST', `/families/${c.family.id}/children`, 'admin', { name: 'NY Child' });
+  const childId = (ch.json.children as any[])[0].id as string;
+  // ١١:٠٠ نيويورك = ١٨:٠٠ القاهرة لما التحويلين متزامنين (فرق ٧ ساعات) بس ١٩:٠٠ في الأسابيع اللي فرقها ٨ — تعارض في بعض الأنظمة مش كلها.
+  const clash = await req('POST', '/subscriptions', 'coordinator', { ...body(childId, teacherId, [{ weekday: 1, start_local: '11:00' }, { weekday: 3, start_local: '11:00' }]), tz: NY });
+  expect(clash.status).toBe(409);
+  expectErrorBody(clash.json, 'conflict', undefined, 'teacher_schedule_clash_dst');
+  expect((clash.json as any).error.message).toContain('فترة تغيير التوقيت الصيفي');
 });
 
 it('موعدين متقاطعين في نفس الطلب ← 400 validation schedule_slots_overlap', async () => {

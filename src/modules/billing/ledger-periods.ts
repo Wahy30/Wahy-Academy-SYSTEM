@@ -53,6 +53,6 @@ export async function changePeriodLock(ctx:Ctx,input:unknown){
   ctx.tx.assert('SELECT 1 WHERE COALESCE((SELECT MAX(version) FROM period_lock_actions WHERE period=?1),0)=?2 AND EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)=?3',[period,old.version,old.locked]);
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run('INSERT INTO period_lock_actions(id,period,version,action,created_at,created_by,issue_count) VALUES(?1,?2,?3,?4,?5,?6,?7)',[id,period,version,action,at,ctx.tx.actor,issuesAtClose],{entity:'period_lock_actions',entityId:id,action,before:{period,version:old.version,locked:old.locked===1},after:reason===undefined?{period,version,locked,issue_count:issuesAtClose}:{period,version,locked,reason,issue_count:issuesAtClose}});
-  try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e)||/ledger_period_conflict|ledger_reconciliation_conflict/i.test(String(e)))return conflict('period state or reconciliation changed','period_needs_reconciliation');throw e;}
+  try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e)||/ledger_period_conflict|ledger_reconciliation_conflict/i.test(String(e)))return conflict('period state or reconciliation changed','period_state_changed');throw e;}
   return {period,version,locked};
 }

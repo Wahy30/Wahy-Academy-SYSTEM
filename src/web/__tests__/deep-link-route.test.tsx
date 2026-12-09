@@ -95,4 +95,13 @@ describe('لينك مباشر في الهاش', () => {
     await render(<App />);
     expect(title()).toBe('أكاديمية وحي'); // صفحة الأقسام بقت تصميم أحمد: العنوان «وحي أكاديمي» وتحته «اختر القسم»
   });
+  it('same-route history traversal preserves the local panel marker and session owner', async () => {
+    window.history.replaceState(null, '', '/#/ledgerReports');
+    boot('owner');
+    await render(<App />);
+    window.history.pushState({ who: me('owner').user.id, panel: 'edit' }, '', '#/ledgerReports');
+    await act(async () => { window.dispatchEvent(new PopStateEvent('popstate', { state: window.history.state })); });
+    expect(window.location.hash).toBe('#/ledgerReports');
+    expect(window.history.state).toMatchObject({ who: me('owner').user.id, panel: 'edit' });
+  });
 });

@@ -9,6 +9,7 @@ import type { PanelConfig } from './control-panel/types';
 import { cursorPagerProps, pagerPropsFromInfo, recordPagerProps } from './control-panel/Pager';
 import { ListBar } from './control-panel/ListBar';
 import { RecordCommandBar } from './control-panel/RecordCommandBar';
+import { FormStatusIndicator } from './control-panel/FormStatusIndicator';
 
 export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   cfg: PanelConfig; breadcrumbs: ReactNode; innerRef?: Ref<HTMLElement>;
@@ -88,6 +89,7 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
   </div>{cfg.description && <div className="cp-description">{cfg.description}</div>}</>;
   // شرائح الفلاتر النشطة جوه إطار البحث نفسه (بند 3) — نفس اللي في شريط React المشترك.
   const recordCommands = cfg.view?.mode === 'form' && cfg.recordCommands ? <RecordCommandBar commands={cfg.recordCommands} /> : null;
+  const formStatus = cfg.formStatus ? <FormStatusIndicator status={cfg.formStatus} /> : null;
   const search = <>
     <PanelSearchField search={cfg.search} facets={cfg.facets}/>
     {(cfg.filters || cfg.grouping) && <details className="control-panel-filter-menu" ref={filterMenu}>
@@ -115,11 +117,12 @@ export default function OdooControlPanel({ cfg, breadcrumbs, innerRef }: {
     {slots ? <>
       {createPortal(actions, slots.actions)}
       {recordCommands && createPortal(recordCommands, slots.additionalActions)}
+      {formStatus && createPortal(formStatus, slots.formStatus)}
       {/* شاشة السجل مالهاش بحث ولا شرائح: من غير السطر ده كان بيتطبع إطار فاضي رفيع تحت الرأس. */}
       {hasSearch && createPortal(search, slots.search)}
       {createPortal(listBar, slots.pager)}
     </> : <div className="control-panel-fallback" data-state={failed ? 'failed' : 'mounting'}>
-      {actions}{hasSearch && search}{listBar}
+      {actions}{recordCommands}{formStatus}{hasSearch && search}{listBar}
     </div>}
   </section>;
 }

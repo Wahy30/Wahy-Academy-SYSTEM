@@ -1,34 +1,35 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { ActionButton, ErrorState, LabelSelect, SearchSelect, LoadingState, LinkButton, Panel, useConfirm, SectionTitle } from '../../../web/ui';
-import { CheckField, FormErrorSummary, TextField, useValidatedForm } from '../../../web/form';
+import { CheckField, FormErrorSummary, TextField, useRecordForm, type RecordSaveResult } from '../../../web/form';
 import { FormSection } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherFields, type TeacherDraft } from './validation';
-export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void}){
-  const [draft,setDraft]=useState(()=>teacherDraft(original)),[rejected,setRejected]=useState(false);
-  // 8 ديسمبر 2026: الفورم بيقول للشاشة لو فيه تعديل مش محفوظ، عشان الرجوع يسأل قبل ما يضيّعه.
-  useEffect(()=>{onDirtyChange?.(JSON.stringify(draft)!==JSON.stringify(teacherDraft(original)));},[draft,original,onDirtyChange]);
+export function TeacherForm({me,labels,original:loadedOriginal,busy,onSave,onCancel,onDirtyChange,controlPanel=false,saveBlocked=false}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[],original?:Teacher)=>RecordSaveResult|Promise<RecordSaveResult>;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void;controlPanel?:boolean;saveBlocked?:boolean}){
+  // Keep the original version used to construct this draft, even during SWR.
+  const [original]=useState(()=>loadedOriginal);
+  const [rejected,setRejected]=useState(false);
   const {ask,node:confirmNode}=useConfirm();
   const canLink=canLoadTeacherUsers(me),{resource,reload}=useResource(canLink?'teacher-users':null,s=>teacherUsers(me,s)),staff=resource.status==='ready'?resource.data:[];
+  const controller=useRecordForm({initial:teacherDraft(original),fields:teacherFields,onSave:save,onDiscard:()=>{setRejected(false);onCancel();},busy,isNew:!original,controlPanel,onDirtyChange,leavePolicy:controlPanel&&!original?'prompt':'none'});
+  const {draft,setDraft,form}=controller;
   const update=<K extends keyof TeacherDraft,>(k:K,v:TeacherDraft[K])=>setDraft(d=>({...d,[k]:v}));
   const toggle=(k:'subjects'|'languages',v:string)=>update(k,draft[k].includes(v)?draft[k].filter(x=>x!==v):[...draft[k],v]);
   // الخانات موصوفة في `validation.ts`: الشاشة بتربط بس، والرسالة والفوكس من العقد.
-  const form=useValidatedForm(teacherFields(draft),draft,values=>void save(values));
   const gender=form.field('gender');
   async function save(values:TeacherDraft){
-    if(busy)return;
+    if(busy||saveBlocked)return {saved:false as const};
     // العقد قال إن الخانات سليمة والبيانات نفسها مرفوضة (ربط حساب مش مسموح، مادة أو لغة مش معروفة): رسالة عامة (D9).
     if(!teacherBody(values,original,staff,canLink)){setRejected(true);return;}
     setRejected(false);
     if(original&&original.user_id!==null&&values.user_id!==original.user_id&&!(await ask({title:values.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;
     if(original&&values.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;
-    onSave(values,staff);
+    return await onSave(values,staff,original);
   }
-  return <Panel as="form" variant="card" className="coordination-form" onSubmit={form.onSubmit} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'مدرس جديد'}</SectionTitle>{confirmNode}
-    <FormErrorSummary {...form.summary}/>{rejected&&form.general&&<ErrorState code="form_invalid"/>}
-    <FormSection disabled={busy}><TextField label="اسم المدرس" maxLength={120} value={draft.name} onChange={v=>update('name',v)} {...form.field('name')}/>
+  return <Panel as="form" variant="card" className="coordination-form" id={controller.formId} onSubmit={controller.submit} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'مدرس جديد'}</SectionTitle>{confirmNode}
+    <FormErrorSummary {...form.summary}/>{rejected&&form.general&&<ErrorState code="form_invalid"/>}{controller.saveFailed&&<ErrorState code="internal"/>}
+    <FormSection disabled={controller.busy}><TextField label="اسم المدرس" maxLength={120} value={draft.name} onChange={v=>update('name',v)} {...form.field('name')}/>
     <LabelSelect label="النوع" value={draft.gender} options={labels.teacher_genders} onChange={v=>update('gender',v)} id={gender.id} required={gender.required} invalid={gender.invalid} message={gender.error}/>
     <FormSection legend="المواد">{labels.teacher_subjects.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>)}</FormSection>
     <FormSection legend="لغات التدريس">{labels.teacher_languages.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>)}</FormSection>
@@ -40,5 +41,5 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
     {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
-    </FormSection><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
+    </FormSection>{!controller.hosted&&<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={controller.busy||saveBlocked} label="حفظ" /><LinkButton type="button" disabled={controller.busy} onClick={controller.discard}>رجوع</LinkButton></div>}</Panel>;
 }

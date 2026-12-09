@@ -18,7 +18,16 @@ export type ExportInfo = { label?: string; onExport: () => void; reason?: string
 /** Controller declares only the record commands it actually implements and is authorized to expose. */
 export type RecordCommand = { id: string; label: string; action: ActionView; onRun: () => void; busy?: boolean };
 export type RecordCommands = { edit?: RecordCommand; actions?: readonly RecordCommand[]; print?: readonly RecordCommand[] };
+/** Only an explicitly hosted editor registers this status, independently of the view toolbar. */
+export type FormEditStatus = {
+  formId: string;
+  mode: 'saved' | 'dirty' | 'invalid';
+  isNew: boolean;
+  busy: boolean;
+  onDiscard: () => void;
+};
 export type PanelConfig = {
+  formStatus?: FormEditStatus;
   recordCommands?: RecordCommands;
   onFocusResults?: () => void;
   record?: Crumb;

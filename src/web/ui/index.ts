@@ -29,4 +29,4 @@ export { RecordRow } from './RecordRow';
 // ٨ ديسمبر ٢٠٢٦: الاختيار القابل للبحث — بديل `LabelSelect` لأي حقل بيختار من قايمة.
 export * from './search-select';
 // ٩ ديسمبر ٢٠٢٦: سياق شريط التحكم وهوكه — الطبقة الأولى، عشان شاشات الموديولات ماتستوردش من الشِل.
-export { PanelCtx, useToolbar, type PanelStore } from './panel-store';
+export { PanelCtx, useToolbar, useFormStatus, type PanelStore } from './panel-store';

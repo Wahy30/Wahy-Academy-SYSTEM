@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { useState } from 'react';
 import '@fontsource/cairo/400.css';
 import '@fontsource/cairo/500.css';
 import '@fontsource/cairo/600.css';
@@ -11,6 +12,8 @@ import { PanelHost } from '../src/web/shell/ControlPanel';
 import { PageTitleProvider } from '../src/web/page-title';
 import { NoticeProvider } from '../src/web/ui';
 import { useFlushChrome } from '../src/web/form/pageChrome';
+import { TeacherForm } from '../src/modules/teachers/ui/TeacherForm';
+import type { TeacherLabels } from '../src/modules/teachers/ui/client';
 import { Staff } from '../src/modules/billing/ui/Staff';
 import { InvoicePageScreen } from '../src/modules/billing/ui/invoice/InvoicePageScreen';
 import { routeLabel } from '../src/web/routes';
@@ -20,8 +23,8 @@ const INVOICE_ID = '01JABCDEFGHJKMNPQRSTVW1234';
 const FAMILY_ID = '01JFAMABCDEFGHJKMNPQRSTVWX';
 const params = new URLSearchParams(window.location.search);
 const state = params.get('state') === 'draft' ? 'draft' : 'issued';
-const page = params.get('screen') === 'staff' ? 'staff' : 'billing';
-const familyId = page === 'billing' ? INVOICE_ID : undefined;
+const page = params.get('screen') === 'staff' ? 'staff' : params.get('screen') === 'teacher' ? 'teachers' : 'billing';
+const familyId = page === 'billing' ? INVOICE_ID : page === 'teachers' ? 'new' : undefined;
 const permissions = [
   'billing.read', 'billing.recordPayment', 'billing.notes', 'payroll.read', 'payroll.manage',
   'families.read', 'families.write', 'teachers.read', 'teachers.write',
@@ -103,6 +106,19 @@ window.fetch = (async (input: RequestInfo | URL) => {
   return json({});
 }) as typeof window.fetch;
 
+const teacherLabels: TeacherLabels = {
+  teacher_genders: [{key:'male',label:'ذكر',default_label:'ذكر',customized:false},{key:'female',label:'أنثى',default_label:'أنثى',customized:false}],
+  teacher_subjects: [], teacher_languages: [], teacher_suspend_reasons: [],
+};
+function TeacherFixture() {
+  const [saves, setSaves] = useState(0);
+  return <>
+    <TeacherForm controlPanel me={me} labels={teacherLabels} busy={false}
+      onSave={() => { setSaves(value => value + 1); }} onCancel={() => {}} />
+    <output data-testid="fixture-save-count">{saves}</output>
+  </>;
+}
+
 function VisualApp() {
   const flush = useFlushChrome();
   const navigate = () => {};
@@ -113,7 +129,7 @@ function VisualApp() {
         <main data-chrome={flush ? 'flush' : undefined}>
           <PageTitleProvider route={routeLabel(page, {})}>
             <NoticeProvider>
-              {page === 'staff' ? <Staff me={me} /> : <InvoicePageScreen
+              {page === 'teachers' ? <TeacherFixture /> : page === 'staff' ? <Staff me={me} /> : <InvoicePageScreen
                 me={me}
                 id={INVOICE_ID}
                 onClose={navigate}

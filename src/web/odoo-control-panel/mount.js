@@ -10,6 +10,7 @@ class Host extends Component {
     setup() {
         this.actions = useRef('actions');
         this.additionalActions = useRef('additionalActions');
+        this.formStatus = useRef('formStatus');
         this.search = useRef('search');
         this.pager = useRef('pager');
     }
@@ -47,6 +48,7 @@ export function mountControlPanel(element, initial, callbacks) {
     const ready = app.mount(element).then(host => ({
         actions: host.actions.el,
         additionalActions: host.additionalActions.el,
+        formStatus: host.formStatus.el,
         search: host.search.el,
         pager: host.pager.el,
     }));

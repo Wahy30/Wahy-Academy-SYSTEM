@@ -105,3 +105,23 @@ Wahy's shared RecordCommands contract separates editing and generic record actio
 ### Native Odoo view switcher slot (batch 5)
 
 The view switcher is now supplied as `views` in the Owl host config and rendered by the adapted Odoo 19 `control-panel-navigation` template after the pager. The React `ListBar` is only the result count + pager; it no longer owns a second view-switcher implementation. This preserves Odoo's desktop button group and mobile dropdown behavior, while the controller still owns the available views and `onChange` callback. No CSS overrides were added.
+
+
+### Record form controller — first pilot (after PR #241)
+
+References: [Odoo 19 FormController](https://github.com/odoo/odoo/blob/19.0/addons/web/static/src/views/form/form_controller.js) (save, discard, beforeLeave, onPagerUpdate) and [FormStatusIndicator](https://github.com/odoo/odoo/tree/19.0/addons/web/static/src/views/form/form_status_indicator) (dirty/invalid/saved state and control-panel-status-indicator).
+
+The shared `useRecordForm` composes the existing validation contract, immutable draft state, dirty signal, an immediate submit lock (including asynchronous confirmations), and discard. It does not implement persistence or replace `useMutation`. The explicit hosted editor registration is separate from the parent toolbar and scoped to the current route. The native status-indicator slot hosts an associated HTML submit button (one form submission path, including keyboard submit) and discard; standalone/inline editors retain local controls. The create-teacher route is the pilot. The teacher form's ordinary create rejection keeps its input; uncertain writes retain the existing review protocol. Permissions and server confirmations stay in the feature. No new CSS or auto-save of financial operations.
+
+This is an adaptation of the upstream responsibilities, not a copy of the ORM or a complete FormController port. Wahy keeps invalid Save actionable for existing field feedback. Automatic save on navigation, version-conflict reconciliation, global navigation guard integration, and migration of other screens are follow-up work; the inline teacher editor still uses its existing panel history and discard confirmation.
+
+
+### Before-leave policy
+
+The record controller now registers with the existing shell navigation guard only when explicitly enabled. `prompt` requests a user decision (the create-teacher pilot); `save` attempts an ordinary **existing** record save before leaving, with the same validation and an explicit successful server receipt. New records never auto-create on navigation. Failed, rejected, uncertain or legacy void saves do not authorize navigation. An in-flight write/confirmation blocks competing navigation and discard. A successful manual create follows the returned record route only after releasing the dirty guard; save-and-leave follows the user's requested destination instead. The existing financial workflows and inline history guard are unchanged. Urgent unload writes (Odoo sendBeacon) are deliberately not implemented: the browser's existing unsaved warning remains.
+
+### Existing teacher editor — optimistic version safety
+The controller holds the initial draft baseline for its mounted lifetime; a later prop refresh is not an implicit rebase. TeacherForm holds the original record snapshot and passes it to the feature write callback, so the server receives the version actually edited. Definitive update rejection keeps the draft mounted. A conflict blocks a second write, retains the entered values, and only explicit discard reloads the record. The parent refresh button is disabled during inline editing. Existing uncertainty review still follows its prior protocol. The same-hash inline history owner remains separate; existing-record automatic navigation save is not activated by this batch.
+
+### History ownership
+Same-hash traversal is owned by the inline panel; the shell must not run its route guard for it or erase the panel marker. For real route traversals, the shell marks the PopStateEvent in capture phase before restoring the URL; panel listeners ignore the marked event. A blocked local back restores the actual panel entry metadata. The companion hashchange at the restored current URL is a no-op. This removes double ownership without converting the established same-hash history contract into a new edit route. Existing-record auto-save is not enabled by this change; the next step is to connect the existing editor's acknowledged save and close lifecycle to that boundary.

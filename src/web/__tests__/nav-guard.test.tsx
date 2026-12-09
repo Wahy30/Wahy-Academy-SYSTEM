@@ -6,9 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NavGuardProvider, useNavGuard, useUnsavedGuard } from '../nav-guard';
 import { UNSAVED_QUESTION } from '../unsaved-prompt';
 
-function Screen({ dirty, save, discard, onNavigated }: { dirty: boolean; save?: () => Promise<boolean>; discard?: () => void; onNavigated: () => void }) {
+function Screen({ dirty, save, discard, onNavigated, autoSave, busy }: { dirty: boolean; save?: () => Promise<boolean>; discard?: () => void; onNavigated: () => void; autoSave?: boolean; busy?: boolean }) {
   const nav = useNavGuard();
-  useUnsavedGuard({ dirty, save, discard });
+  useUnsavedGuard({ dirty, save, discard, autoSave, busy });
   return <button type="button" onClick={() => nav.ask(() => onNavigated())}>انتقل</button>;
 }
 
@@ -74,5 +74,46 @@ describe('حارس التنقّل (م٣.٥)', () => {
     expect(fire()).toBe(true);
     await act(async () => root.render(<NavGuardProvider><Screen dirty={false} onNavigated={() => {}} /></NavGuardProvider>));
     expect(fire()).toBe(false);
+  });
+
+  it('does not offer a successful save when the editor has no save callback', async () => {
+    const go=vi.fn();
+    await act(async()=>root.render(<NavGuardProvider><Screen dirty onNavigated={go}/></NavGuardProvider>));
+    await act(async()=>button('انتقل')!.click());
+    expect(button('حفظ وانتقال')).toBeUndefined();
+    expect(go).not.toHaveBeenCalled();
+  });
+
+  it('opted-in automatic save waits for acknowledgement and blocks competing navigation', async () => {
+    const go=vi.fn();let finish!:(ok:boolean)=>void;
+    const save=vi.fn(()=>new Promise<boolean>(resolve=>{finish=resolve;}));
+    await act(async()=>root.render(<NavGuardProvider><Screen dirty autoSave save={save} onNavigated={go}/></NavGuardProvider>));
+    await act(async()=>{button('انتقل')!.click();button('انتقل')!.click();});
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    expect(button('انتقال من غير حفظ')?.disabled).toBe(true);
+    await act(async()=>finish(true));
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(text()).not.toContain(UNSAVED_QUESTION);
+  });
+
+  it('rejected automatic save stays put and offers the existing prompt', async () => {
+    const go=vi.fn(),save=vi.fn(async()=>{throw new Error('rejected');});
+    await act(async()=>root.render(<NavGuardProvider><Screen dirty autoSave save={save} onNavigated={go}/></NavGuardProvider>));
+    await act(async()=>button('انتقل')!.click());
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    expect(text()).toContain(UNSAVED_QUESTION);
+    await act(async()=>button('فضل هنا')!.click());
+    expect(text()).not.toContain(UNSAVED_QUESTION);
+  });
+
+  it('busy editor blocks navigation and browser unload even if the draft is clean', async () => {
+    const go=vi.fn();
+    await act(async()=>root.render(<NavGuardProvider><Screen dirty={false} busy onNavigated={go}/></NavGuardProvider>));
+    await act(async()=>button('انتقل')!.click());
+    expect(go).not.toHaveBeenCalled();
+    const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);
+    expect(e.defaultPrevented).toBe(true);
   });
 });

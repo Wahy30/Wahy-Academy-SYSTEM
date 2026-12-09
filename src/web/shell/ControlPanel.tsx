@@ -5,7 +5,7 @@ import { PanelCtx, useToolbar, type PanelStore } from '../ui';
 import { canOpenPage, type Page } from '../access';
 import type { Me } from '../api';
 import type { PageArgs } from '../hash-route';
-import type { Crumb, PanelConfig, RecordNavigation } from '../control-panel/types';
+import type { Crumb, PanelConfig, RecordNavigation, FormEditStatus } from '../control-panel/types';
 import { resolveTrail } from '../routes/resolve';
 import { Breadcrumbs } from '../Breadcrumbs';
 import { isListLayout } from '../list/layout';
@@ -38,8 +38,17 @@ export { PanelCtx, useToolbar } from '../ui/panel-store';
 export function PanelHost({ page, args, familyId, onNavigate, me, children }: { page: Page; args: PageArgs; familyId?: string; onNavigate: (p: Page, a?: PageArgs) => void; me?: Me; children: ReactNode }) {
   const route = JSON.stringify([page, args, familyId ?? null]);
   const [registration, setRegistration] = useState<{ route: string; cfg: PanelConfig | null }>();
-  const store = useMemo<Store>(() => ({ set: cfg => setRegistration({ route, cfg }) }), [route]);
-  const cfg = registration?.route === route ? registration.cfg : null;
+  const [editor, setEditor] = useState<{ route: string; token: object; status: FormEditStatus }>();
+  const store = useMemo<Store>(() => ({
+    set: cfg => setRegistration({ route, cfg }),
+    registerFormStatus: page === 'launcher' ? undefined : status => {
+      const token = {};
+      setEditor({ route, token, status });
+      return () => setEditor(current => current?.token === token ? undefined : current);
+    },
+  }), [route, page]);
+  const viewConfig = registration?.route === route ? registration.cfg : null;
+  const cfg = editor?.route === route ? { ...viewConfig, formStatus: editor.status } : viewConfig;
   // ارتفاع شريط التحكم الثابت: رأس الجدول الثابت والـscroll-padding بيقفوا تحته بالظبط (بيتغير لو الشريط لفّ سطر).
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   const noPanel = page === 'launcher';

@@ -2,6 +2,7 @@ import { ActionButton, LOCAL_ACTION, NoticeProvider, LoadingState } from './ui';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { PageErrorBoundary } from './page-error-boundary';
 import { NavGuardProvider, useNavGuard } from './nav-guard';
+import { markRoutePop } from './use-panel-history';
 import { PageTitleProvider } from './page-title';
 import { routeLabel } from './routes';
 import { advanceApiSession, api, HttpError, onSessionExpired, ROLE_LABELS, type Me } from './api';
@@ -242,14 +243,23 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     // الرجوع بيولّد popstate وhashchange مع بعض: التنقّل اللي بيوصل لنفس المسار اللي احنا فيه
     // مبيلمسش الذاكرة ولا النيّة — وإلا الحدث التاني بيكتب إزاحة الصفحة اللي رجعنا لها بصفر.
     const follow = () => { const next = guarded(parseHash(window.location.hash)); if (toHash(next) === here()) { sd('follow same ' + toHash(next)); return; } sd('follow ' + here() + ' -> ' + toHash(next)); rememberScroll(); navIntent.current = 'pop'; setRoute(next); };
-    const onPop = () => {
+    const onPop = (event: PopStateEvent) => {
       const st = window.history.state as { who?: unknown } | null;
       // D-ADD-01: تنقّل الهاش في نفس المستند بيعمل مدخل جديد بـ state فاضي — ده تنقّل المستخدم نفسه، مش مدخل حد تاني.
       if (st && st.who !== undefined && st.who !== me.user.id) { // M4/C1: رجوع لمدخل مستخدم سابق ← الرئيسية، ممنوع يوصل لشاشة المستخدم السابق
+        markRoutePop(event);
         window.history.replaceState({ who: me.user.id }, '', '#/launcher');
         setRoute({ page: 'launcher', args: {} });
         return;
       }
+      // A same-URL traversal belongs to the inline panel, not the route guard.
+      // Keep its history metadata; do not open a second unsaved prompt.
+      if (window.location.hash === here()) {
+        if (st?.who === undefined) window.history.replaceState({ ...st, who: me.user.id }, '', window.location.href);
+        return;
+      }
+      // The route owns this event even if it restores the original hash.
+      markRoutePop(event);
       // م٣.٥: زرار رجوع المتصفح مش حارس تنقّل لوحده — بنرجّع الرابط الحالي مكانه الأول ونسأل،
       // وبعد الموافقة ننفّذ نفس الانتقال اللي المتصفح كان هيعمله.
       if (nav.blocked()) {
@@ -263,6 +273,9 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
     };
     // لينك مباشر اتفتح في تاب شغّال (مفيش history state ومفيش popstate) بيوصل كـ hashchange بس — من غيره الشاشة بتفضل الرئيسية (QA على 22ff327)
     const onHash = () => {
+      // popstate may already have restored the current URL. Do not handle
+      // the companion hashchange as another attempted navigation.
+      if (window.location.hash === here()) return;
       if (nav.blocked()) {
         const target = window.location.href;
         window.history.replaceState({ who: me.user.id }, '', toHash(routeRef.current));
@@ -271,9 +284,10 @@ function SessionShell({ me, refresh, logout }: { me: Me; refresh: () => void; lo
       }
       window.history.replaceState({ who: me.user.id }, '', window.location.href); follow();
     };
-    window.addEventListener('popstate', onPop);
+    // Capture identifies the owner before the inline panel's ordinary listener.
+    window.addEventListener('popstate', onPop, true);
     window.addEventListener('hashchange', onHash);
-    return () => { window.removeEventListener('popstate', onPop); window.removeEventListener('hashchange', onHash); };
+    return () => { window.removeEventListener('popstate', onPop, true); window.removeEventListener('hashchange', onHash); };
   }, [me, nav]);
   const go = (next: Page, nextArgs?: PageArgs) => { navigate(next, nextArgs); }; // السكرول بيتظبط في إفكت المسار تحت، مش هنا
   // إطار الصفحة: شاشة السجل بتطلبه من الكومبوننت (FormViewLayout) والشل بيرسمه سمة على .content و main.

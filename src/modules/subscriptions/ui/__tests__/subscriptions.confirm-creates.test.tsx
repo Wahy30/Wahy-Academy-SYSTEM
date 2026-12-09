@@ -13,6 +13,7 @@ import { SubscriptionForm } from '../SubscriptionForm';
 import { me, subLabels } from './fixtures';
 import { bookingNow, bookingFamilyFixture as family, bookingTeacher as teacher, bookingPackage as pkg, bookingDraftFixture as draft, createdSubscription as created, capacity, slots } from './fixtures.booking';
 import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
+import { formatDate } from '../../../../web/format';
 
 let host: HTMLDivElement, root: Root;
 beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(bookingNow); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
@@ -38,6 +39,7 @@ function loaders() {
     teachers: vi.spyOn(client, 'bookingTeachers').mockResolvedValue([teacher]),
     packages: vi.spyOn(client, 'bookingPackages').mockResolvedValue([pkg]),
     capacity: vi.spyOn(client, 'getBookingCapacity').mockResolvedValue(capacity),
+    price: vi.spyOn(client, 'bookingPrice').mockResolvedValue(null),
   };
 }
 /** نفس اللي الموظف بيعمله بالإيد: أسرة، طفل، مدرس، باقة، تاريخ، توقيت، عملة، موعدين. */
@@ -168,4 +170,30 @@ it('D6: تاريخ النهاية خانة اختيارية وبتتبعت مع 
   expect(write).toHaveBeenCalledTimes(1);
   expect(write.mock.calls[0]?.[1]).toEqual({ ...draft, end_date: '2026-12-11' });
   expect(save).toHaveBeenCalledTimes(1);
+});
+
+// D1 (٩ ديسمبر ٢٠٢٦): قرار المالك — السعر يبان للعلم بس من قائمة الأسعار بمصدره، ومفيش خانة تعديل.
+it('D1: السعر بيبان للعلم من قائمة الأسعار بمصدره، ومفيش خانة تعديل', async () => {
+  const l = loaders();
+  l.price.mockResolvedValue({ id: 'fictional-price', amount: 12000, currency: 'EGP', effective_from: '2026-01-01' });
+  vi.spyOn(client, 'bookingSnapshot').mockResolvedValue({ rows: [], limitReached: false });
+  await render(<SubscriptionForm me={actor as Me} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  await fill();
+  expect(l.price).toHaveBeenCalled();
+  const [, packageId, currency, startDate] = l.price.mock.calls[0]!;
+  expect([packageId, currency, startDate]).toEqual([pkg.id, 'EGP', draft.start_date]);
+  expect(host.textContent).toContain('السعر من قائمة الأسعار');
+  expect(host.textContent).toContain('120.00 EGP');
+  expect(host.textContent).toContain('ساري من ' + formatDate('2026-01-01'));
+  // مفيش خانة تعديل سعر: أي input/select/textarea ليبل بتاعه فيه «سعر» = صفر
+  expect([...host.querySelectorAll('input,select,textarea')].filter(e => ((e.closest('label')?.textContent) ?? '').includes('سعر'))).toHaveLength(0);
+});
+it('D1: مفيش سعر ساري ← الكلام بيتقال صريح، ومفيش رقم مخترع', async () => {
+  const l = loaders();
+  l.price.mockResolvedValue(null);
+  vi.spyOn(client, 'bookingSnapshot').mockResolvedValue({ rows: [], limitReached: false });
+  await render(<SubscriptionForm me={actor as Me} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  await fill();
+  expect(host.textContent).toContain('مفيش سعر ساري');
+  expect(host.textContent).not.toContain('السعر من قائمة الأسعار');
 });

@@ -27,6 +27,8 @@ export const createPackage: RouteHandler = async (c) => c.json(await s.createPac
 export const list: RouteHandler = async (c) => c.json(await s.list(ctx(c), c.req.query()));
 export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.req.query()));
 export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));
+// D1 (٩ ديسمبر ٢٠٢٦): السعر اللي الإنشاء هيستخدمه، للعرض للعلم في فورم الاشتراك.
+export const bookingPrice: RouteHandler = async (c) => c.json(await s.bookingPrice(ctx(c), c.req.query()));
 export const get: RouteHandler = async (c) => c.json(await s.getOne(ctx(c), p(c, 'id')));
 export const create: RouteHandler = async (c) => c.json(await s.create(ctx(c), await body(c)), 201);
 export const change: RouteHandler = async (c) => c.json(await s.change(ctx(c), p(c, 'id'), await body(c)), 201);

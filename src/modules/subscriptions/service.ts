@@ -360,6 +360,21 @@ function endDateOf(input: Input, startDate: string, fallback: string | null): st
   return v as string;
 }
 
+/** السعر الساري اللي الإنشاء هيستخدمه — للعرض للعلم بس في فورم الاشتراك (D1، ٩ ديسمبر ٢٠٢٦).
+ *  نفس دالة السيرفر (`currentPrice`) بنفس (الباقة، العملة، تاريخ البداية)، فمفيش قاعدة أسعار تانية في الواجهة،
+ *  ومفيش تعديل من الفورم: السعر بيتغير من قائمة الأسعار بس (CLAUDE.md §٣).
+ *  مين مش شايف فلوس بياخد null — مفيش تسريب مبلغ. */
+export async function bookingPrice(ctx: Ctx, q: Record<string, string | undefined>) {
+  if (!canSeeMoney(ctx.auth)) return { price: null };
+  const packageId = id(q.package_id, 'package_id');
+  const currency = oneOf(q.currency, CURRENCIES, 'currency');
+  const onDate = q.start_date !== undefined && isIsoDate(q.start_date) ? q.start_date : cairoToday(ctx.now);
+  const price = await currentPrice(ctx.db, packageId, currency, onDate);
+  return price === null
+    ? { price: null }
+    : { price: { id: price.id, amount: price.amount, currency: price.currency, effective_from: price.effective_from } };
+}
+
 export async function create(ctx: Ctx, input: Input) {
   const { db, tx, now } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));

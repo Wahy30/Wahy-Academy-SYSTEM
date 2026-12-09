@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
+import { useRef, type ReactNode } from 'react';
 import './form.css';
-import { useDeclareFlushChrome } from './pageChrome';
+import { useDeclareFlushChrome, useMarkFlushFill } from './pageChrome';
 
 export type FormViewLayoutProps = { children: ReactNode; statusbar?: ReactNode; aside?: ReactNode; dir?: 'rtl' | 'ltr';
   /** كثافة الكونترول: comfortable (٤٤px) أو compact (٣٢px على الديسكتوب، ٤٤px على الموبايل). */
@@ -21,7 +21,9 @@ export function FormViewLayout({ children, statusbar, aside, notices, dir = 'rtl
   // الليست (full-bleed) فالهيدر بيتقص لـ1px والعنوان مايبانش. الشاشة بتقول flush={false}.
   const wantsFlush = flush ?? isRecord;
   useDeclareFlushChrome(wantsFlush);
-  return <div className="wahy-form-view" dir={dir} data-record={isRecord || undefined} data-form-density={density}><div className="wahy-form-layout" data-has-aside={hasAside}>
+  const rootRef = useRef<HTMLDivElement>(null);
+  useMarkFlushFill(rootRef, wantsFlush);
+  return <div ref={rootRef} className="wahy-form-view" dir={dir} data-record={isRecord || undefined} data-form-density={density}><div className="wahy-form-layout" data-has-aside={hasAside}>
     <div className="wahy-form-main" dir={dir}>
       {hasStatusbar && <div className="wahy-form-statusbar-slot">{statusbar}</div>}
       <div className="wahy-form-sheet-background">{notices != null && typeof notices !== 'boolean' && <div className="wahy-form-notices-slot">{notices}</div>}{children}</div>

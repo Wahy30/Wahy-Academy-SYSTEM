@@ -40,11 +40,13 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   const detail = useResource<Detail>(reportId ? 'report:' + reportId : null, s => api('GET', '/progress-reports/' + encodeURIComponent(reportId!), undefined, s));
   const r = detail.resource.status === 'ready' ? detail.resource.data.report : null;
   const { act, busy, Feedback } = useAct(() => { detail.reload(); });
-  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [rating, setRating] = useState('4'), [surah, setSurah] = useState(false);
+  // ٩ ديسمبر ٢٠٢٦ (QA): التقييم كان جاي مختار ٤ من نفسه في التقرير الجديد — رقم بيدخل التقرير من غير
+  // ما حد يختاره. بقى فاضي لحد ما المدرس يختار، والحفظ بيتقفل بسببه مكتوب.
+  const [from, setFrom] = useState(''), [to, setTo] = useState(''), [rating, setRating] = useState(''), [surah, setSurah] = useState(false);
   const [notes, setNotes] = useState(''), [support, setSupport] = useState(''), [plan, setPlan] = useState(''), [reason, setReason] = useState('');
   useEffect(() => { // الفورم بيتملى من التقرير لما يوصل
     if (!r) return;
-    setFrom(r.memorized_from ?? ''); setTo(r.memorized_to ?? ''); setRating(String(r.rating)); setSurah(!!r.surah_completed);
+    setFrom(r.memorized_from ?? ''); setTo(r.memorized_to ?? ''); setRating(r.rating ? String(r.rating) : ''); setSurah(!!r.surah_completed);
     setNotes(r.teacher_notes ?? ''); setSupport(r.support_points ?? ''); setPlan(r.next_month_plan ?? '');
   }, [r?.id, r?.updated_at]);
   const writer = can(me, 'progressReports.write');
@@ -59,6 +61,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   // سبب التعطيل محسوب من نفس الشرط اللي بيعطّل الحقول: مقفول ≠ بيتحفظ.
   const fieldReason = locked ? 'التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّق بسبب.' : busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null;
   const requiredMissing = !support.trim() || !plan.trim();
+  const ratingMissing = !rating;
   const reportMonth = r?.month ?? month ?? '';
   const saveBody = () => ({
     subscription_id: r?.subscription_id ?? sub, month: reportMonth, memorized_from: from.trim() || null, memorized_to: to.trim() || null,
@@ -67,7 +70,7 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
   });
   async function save(e: FormEvent) {
     e.preventDefault();
-    if (locked) return;
+    if (locked || ratingMissing) return;
     if (await act('POST', '/progress-reports', saveBody(), 'اتحفظت المسودة.')) { if (!r) onBack(); else detail.reload(); }
   }
   return <section dir="rtl" className="report-page">
@@ -108,13 +111,14 @@ export function ProgressReportPage({ me, reportId, sub, month, onBack }: { me: M
         <h3>محتوى التقرير</h3>
         <TextField label="الحفظ من" value={from} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setFrom} />
         <TextField label="الحفظ لحد" value={to} maxLength={80} disabled={busy || locked} reason={fieldReason} onChange={setTo} />
-        <LabelSelect label="التقييم (1–5)" allowEmpty={false} value={rating} disabled={busy || locked} onChange={setRating} options={[1, 2, 3, 4, 5].map(n => ({key:String(n),label:String(n)}))}/>
+        <LabelSelect label="التقييم (1–5)" emptyLabel="اختار التقييم" invalid={ratingMissing} describedBy={ratingMissing ? 'report-rating-reason' : undefined} value={rating} disabled={busy || locked} onChange={setRating} options={[1, 2, 3, 4, 5].map(n => ({key:String(n),label:String(n)}))}/>
         <CheckField ariaLabel="ختم سورة الشهر ده" label="ختم سورة الشهر ده" layout="inline" checked={surah} disabled={busy || locked} reason={fieldReason} onChange={setSurah} />
         <TextArea label="ملاحظات المدرس" rows={3} maxLength={1000} value={notes} disabled={busy || locked} onChange={setNotes} />
         <TextArea label="نقاط تحتاج دعم (إجباري للاعتماد)" rows={3} maxLength={1000} value={support} disabled={busy || locked} onChange={setSupport} />
         <TextArea label="خطة الشهر الجاي (إجباري للاعتماد)" rows={3} maxLength={1000} value={plan} disabled={busy || locked} onChange={setPlan} />
         <div className="screen-actions">
-          {writer && !locked && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ المسودة</>} />}
+          {writer && !locked && <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || ratingMissing) }} type="submit" label={<>حفظ المسودة</>} />}
+          {writer && !locked && ratingMissing && <DisabledReason id="report-rating-reason">اختار التقييم الأول (1 لـ5) قبل الحفظ.</DisabledReason>}
           {locked && <DisabledReason id="report-locked">التقرير معتمد أو اتبعت، فمينفعش يتعدّل. التصحيح بيعمل نسخة جديدة موثّقة بسبب.</DisabledReason>}
           {r && !locked && can(me, 'progressReports.approve') && <LinkButton type="button" disabled={busy || requiredMissing || !canApprove(me, r)} {...reasonAttrs(requiredMissing ? 'اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.' : !canApprove(me, r) ? 'الاعتماد للمشرف الأكاديمي (المالك أو الأدمن)، ومش اللي كتب التقرير.' : null, 'report-approve-reason')} onClick={() => void act('POST', '/progress-reports/' + encodeURIComponent(r.id) + '/approve', { expected_updated_at: r.updated_at }, 'اتعمد.')}>اعتماد</LinkButton>}
           {r && !locked && requiredMissing && <DisabledReason id="report-required-reason">اكتب «نقاط تحتاج دعم» و«خطة الشهر الجاي» الأول.</DisabledReason>}

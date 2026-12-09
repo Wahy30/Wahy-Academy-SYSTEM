@@ -14,6 +14,8 @@ export function ScreenHeading({
   action,
   level = 3,
   className,
+  hint,
+  variant = 'stacked',
 }: {
   title: ReactNode;
   /** شارات/حالة جنب العنوان (StatusBadge وأخواتها). */
@@ -22,12 +24,23 @@ export function ScreenHeading({
   action?: ReactNode;
   level?: 2 | 3 | 4;
   className?: string;
+  /** سطر تلميح تحت العنوان — للساشات اللي كانت بتكتبه بإيدها جوه نفس الصف. */
+  hint?: ReactNode;
+  /** `stacked` (الافتراضي) = نفس DOM النهاردة: `div > div > h3` والشارات جوه الـ`div` الداخلي.
+   *  `flat` = `h3` والشارات أولاد مباشرين للصف — للساشات اللي CSS بتاعها بيتوقع كده. */
+  variant?: 'stacked' | 'flat';
 }) {
+  const heading = createElement('h' + level, null, title);
+  const cls = className ? `screen-heading ${className}` : 'screen-heading';
+  if (variant === 'flat') {
+    return <div className={cls} data-heading-variant="flat">{heading}{badges}{hint ? <p className="hint">{hint}</p> : null}{action}</div>;
+  }
   return (
-    <div className={className ? `screen-heading ${className}` : 'screen-heading'}>
+    <div className={cls}>
       <div>
-        {createElement('h' + level, null, title)}
+        {heading}
         {badges}
+        {hint ? <p className="hint">{hint}</p> : null}
       </div>
       {action}
     </div>

@@ -33,18 +33,26 @@ export type PanelProps = Omit<NativeProps, 'title'> & {
   /** كلاس إضافي على `<header>` بتاع العنوان — كلاس عائلة الشاشة (`billing-panel-heading` …).
    *  الشكل لسه في CSS العائلة، والكومبوننت بيمسك التركيب. */
   headingClassName?: string;
+  /** عنوان كطفل مباشر للبانل من غير `<header>` — للبانلات اللي CSS العائلة بتاعتها بيتوقع `h3` ابن مباشر
+   *  (`.card > h3` · `.perm-area > h3`). مع `hint`/`action` مش مدعوم عن قصد: الشكل ده عنوان بس. */
+  bareTitle?: boolean;
   ref?: Ref<HTMLElement>;
   children?: ReactNode;
   [data: `data-${string}`]: string | number | boolean | undefined;
 };
 
-export function Panel({ as = 'section', variant = 'card', className, title, hint, action, headingLevel = 3, titleId, headingClassName, children, ...rest }: PanelProps) {
+export function Panel({ as = 'section', variant = 'card', className, title, hint, action, headingLevel = 3, titleId, headingClassName, bareTitle, children, ...rest }: PanelProps) {
   const autoId = useId();
   const variants = variant === null ? [] : typeof variant === 'string' ? [variant] : variant;
   const cls = [...variants.map(v => PANEL_CLASS[v]), className].filter(Boolean).join(' ') || undefined;
   const headingId = title !== undefined ? (titleId ?? (rest.id ? rest.id + '-title' : autoId)) : undefined;
-  const header = title !== undefined
+  const bare = title !== undefined && bareTitle;
+  const header = title !== undefined && !bare
     ? <header className={headingClassName}><div>{createElement('h' + headingLevel, { id: headingId }, title)}{hint ? <p className="hint">{hint}</p> : null}</div>{action}</header>
     : null;
+  if (bare) {
+    const bareHeading = createElement('h' + headingLevel, { id: headingId }, title);
+    return createElement(as, { ...rest, className: cls, 'aria-labelledby': rest['aria-labelledby'] ?? headingId }, bareHeading, children);
+  }
   return createElement(as, { ...rest, className: cls, 'aria-labelledby': rest['aria-labelledby'] ?? headingId }, header, children);
 }

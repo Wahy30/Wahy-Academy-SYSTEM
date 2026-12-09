@@ -31,7 +31,7 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   async function change(label:string,value:string){
     // الحقول بقت على TextField/DateField: الليبل مبقاش أب الحقل، فبنوصل للحقل من الليبل نفسه (label.control)
     // والنص بيتقارن من غير نجمة الإلزام.
-    const norm=(t:string|null|undefined)=>(t??'').replace('*','').trim();
+    const norm=(t:string|null|undefined)=>(t??'').replaceAll('*','').trim();
     const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===label) ?? Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith(label));
     const el=(l as HTMLLabelElement|undefined)?.control ?? l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.

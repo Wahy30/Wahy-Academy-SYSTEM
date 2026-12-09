@@ -66,7 +66,32 @@ describe('trial screens',()=>{
   const field=<T extends HTMLElement>(name:string,selector:string):T=>{const el=fieldByLabel<T>(host,name,selector);expect(el).toBeDefined();return el!;};
   const input=(name:string)=>field<HTMLInputElement>(name,'input');
   async function click(name:string){const b=button(name);expect(b).toBeDefined();const r0=rec,t0=rebookTab;await act(async()=>b!.click());if(rec!==r0||rebookTab!==t0)await rerender();}
-  async function select(name:string,value:string){const el=field<HTMLSelectElement>(name,'select');await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});}
+  // ٨ ديسمبر ٢٠٢٦: «الأسرة» و«المدرس» بقوا حقول بحث مشتركة (`SearchSelect`) مش `<select>` —
+  // الهيلبر بيتعامل مع الحالتين: قايمة أصلية، أو حقل بحث بيتفتح وبيتختار منه الخيار بالمعرّف.
+  async function select(name:string,value:string){
+    // الحقل ممكن يظهر بعد نداء سيرفر (اختيار الأسرة بيجيب أطفالها) — بنستنى ظهوره بدل ما نفترض إنه موجود.
+    // الهيلبر بيرجع العنصر بالـid مهما كان نوعه، فبنطابق النوع بنفسنا: `<select>` أصلي، أو حقل بحث مشترك.
+    let native:HTMLSelectElement|null=null, box:HTMLInputElement|null=null;
+    for(let i=0;i<40;i++){
+      const byId=fieldByLabel<HTMLElement>(host,name,'select');
+      native=byId instanceof HTMLSelectElement?byId:null;
+      const maybeBox=fieldByLabel<HTMLElement>(host,name,'input');
+      box=maybeBox instanceof HTMLInputElement?maybeBox:null;
+      if(native||box)break;
+      await act(async()=>{await new Promise(r=>setTimeout(r,50));});
+    }
+    if(native){await act(async()=>{native!.value=value;native!.dispatchEvent(new Event('change',{bubbles:true}));});return;}
+    if(!box)throw new Error('missing field: '+name);
+    await act(async()=>{box!.focus();});
+    // بنستنى ظهور الخيار (البحث بيستنى الكتابة تهدى) بدل انتظار ثابت — أسرع ولما يظهر بندوس فورًا.
+    let option:HTMLElement|undefined;
+    for(let i=0;i<60&&!option;i++){
+      option=[...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o=>o.dataset.key===value);
+      if(!option)await act(async()=>{await new Promise(r=>setTimeout(r,25));});
+    }
+    expect(option,'خيار '+name+' بالقيمة '+value).toBeDefined();
+    await act(async()=>{option!.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));});
+  }
   async function fill(name:string,value:string){
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقول تاريخ التجربة بقت PICKER — بنفتح التقويم ونختار اليوم.
     const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===name||(b.closest('label')?.textContent??'').includes(name));
@@ -86,13 +111,14 @@ describe('trial screens',()=>{
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('names trial filters, booking picker, selected slot and rebooking controls in Arabic',async()=>{
     await render('owner');expectArabicControlNames(host,6);
-    await click('إضافة تجربة');expectArabicControlNames(host,6);
+    // ٨ ديسمبر ٢٠٢٦: حقل البحث النصي وحقل اختيار الأسرة بقوا حقل واحد (`SearchSelect`)، فعدد الحقول نزل واحد.
+    await click('إضافة تجربة');expectArabicControlNames(host,5);
     await prepareBooking();await loadSlot();
     expect(host.querySelector('input[type="number"][min="0"]')).not.toBeNull();
     // حقول تاريخ التجربة لازم تكون تقويم عربي — على النسخة القديمة العدد صفر.
     expect(host.querySelectorAll('button[data-date-field]').length).toBeGreaterThan(0);
     // ومفيش كتابة يدوية في حقول تاريخ التجربة — القديم كان input[type=date].
-    expect([...host.querySelectorAll<HTMLInputElement>('.date-field input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);expectArabicControlNames(host,8);
+    expect([...host.querySelectorAll<HTMLInputElement>('.date-field input')].filter(i=>i.type!=='time'&&i.type!=='hidden')).toHaveLength(0);expectArabicControlNames(host,7);
     await click('رجوع للتجارب');await click('فتح التجربة');
     expectArabicControlNames(host,0);
     await click('إلغاء التجربة');expect(host.querySelector('dialog[open]')).not.toBeNull();expectArabicControlNames(host,0);

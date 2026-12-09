@@ -1,5 +1,5 @@
-import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, ActionButton, LOCAL_ACTION, StatusPill, FormSection } from '../../../web/ui';
-import { useRef, useState, type FormEvent } from 'react';
+import { Panel, EmptyState, DateField, LabelSelect, ConfirmDialog, ErrorState, ActionButton, LOCAL_ACTION, StatusPill, FormSection, SearchSelect, type SearchSelectOption } from '../../../web/ui';
+import { useCallback, useRef, useState, type FormEvent } from 'react';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import type { Me } from '../../../web/api';
 import { CheckField, TextField } from '../../../web/form';
@@ -27,7 +27,7 @@ export function PaymentForm(props:Props){
 }
 function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const privileged=canRecord(me),[family,setFamily]=useState(fixedFamily?.id??initialInvoice?.family_id??''),[pickedName,setFamilyName]=useState(fixedFamily?.parent_name??''),[currency,setCurrency]=useState<Currency|''>(initialInvoice?.currency??''),[amount,setAmount]=useState(''),[date,setDate]=useState(()=>todayInCairo()),[lines,setLines]=useState<Line[]>([{id:'0',invoice:initialInvoice?.id??'',amount:''}]);
-  const [familyCursors,setFamilyCursors]=useState<string[]>([]),[invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[dupText,setDupText]=useState(''),[separate,setSeparate]=useState(false);
+  const [invoiceCursors,setInvoiceCursors]=useState<string[]>([]),[review,setReview]=useState<Draft|null>(null),[receipt,setReceipt]=useState<Receipt|RequestAck|null>(null),[error,setError]=useState(''),[retryReviewed,setRetryReviewed]=useState(false),[duplicate,setDuplicate]=useState<Draft|null>(null),[dupText,setDupText]=useState(''),[separate,setSeparate]=useState(false);
   const sequence=useRef(1),attempt=useRef<Draft|null>(null),mutation=useMutation(),busy=mutation.pending||mutation.uncertain||!!review||!!receipt;
   // 8 ديسمبر 2026: مودال تأكيد الدفعة بيدخل الهيستوري — الرجوع بيقفله والفورم بيفضل زي ما هو.
   const reviewPanel=usePanelHistory<string>(()=>setReview(null));
@@ -35,20 +35,25 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   const [accountId,setAccountId]=useState(''),accounts=useResource(mode==='record'&&privileged?'cash-accounts':null,s=>cashAccounts(s));
   // مرجع العملية الخارجي (قرار 7 ديسمبر 2026): بيظهر للمحاسب/الإدارة في وضع التسجيل المباشر، وبيتبعت مع الدفعة.
   const [externalRef,setExternalRef]=useState('');
-  const families=useResource(privileged&&!fixedFamily?JSON.stringify(familyCursors):null,s=>listFamilies(me,{stage:'',phone:'',cursor:familyCursors.at(-1)},s));
+  // ٩ ديسمبر ٢٠٢٦: حقل الأسرة بقى الحقل المشترك القابل للبحث. الكتابة بتروح للسيرفر (`/families?name=`) —
+  // نفس النداء ونفس النطاق (`scopeWhere`)، فالبحث بيغطي كل الأسر اللي `listFamilies` بيرجّعها مش الصفحة الأولى بس.
+  // الفلتر في الفرونت (`inFamilyScope`) فاضل كأمان تاني، والاسم المختار بيتسجل من آخر تحميل في `familyLabels`.
+  const familyLabels=useRef(new Map<string,string>());
+  const loadFamilies=useCallback(async(query:string,signal:AbortSignal,cursor?:string)=>{
+    const page=await listFamilies(me,{stage:'',phone:'',...(query?{name:query}:{}),cursor},signal);
+    const options:SearchSelectOption[]=page.families.filter(f=>inFamilyScope(me,f)).map(f=>{
+      const label=f.parent_name??'أسرة بدون اسم';familyLabels.current.set(f.id,label);return {key:f.id,label,dir:'auto' as const};
+    });
+    return {options,nextCursor:page.next_cursor};
+  },[me]);
   const choices=useResource(privileged&&validId(family)?JSON.stringify([family,invoiceCursors]):null,s=>invoices(me,s,invoiceCursors.at(-1),family));
   const selectable=choices.resource.status==='ready'?choices.resource.data.rows.filter(i=>i.currency===currency&&(i.status==='open'||i.status==='partial')):[];
   const salesChoices=!privileged&&currency?billingGaps.salesInvoiceChoices(family,currency):null;
   // QA المرحلة 2 (5 ديسمبر): اسم الأسرة والفاتورة كانوا «غير متاح» في المراجعة لما الشاشة تتفتح من فاتورة،
   // لأن الاسم كان بيتسجل من تغيير القايمة بس. الاسم بيتقرأ دلوقتي من القوايم المحمّلة نفسها.
   const familyName=pickedName
-    ||(families.resource.status==='ready'?families.resource.data.families.find(f=>f.id===family)?.parent_name??'':'')
+    ||familyLabels.current.get(family)
     ||(initialInvoice&&initialInvoice.family_id===family?initialInvoice.family_name??'':'');
-  // خيارات الأسرة كبيانات لـ`LabelSelect`: نفس الترتيب القديم — خيار احتياطي للأسرة الحالية لو مش في القايمة، وبعده الأسر المسموحة لحسابك.
-  const familyOptions = () => [
-    ...(family && (families.resource.status !== 'ready' || !families.resource.data.families.some(f => f.id === family)) ? [{ key: family, label: familyName || 'أسرة بدون اسم' }] : []),
-    ...(families.resource.status === 'ready' ? families.resource.data.families.filter(f => inFamilyScope(me, f)).map(f => ({ key: f.id, label: f.parent_name ?? 'أسرة بدون اسم' })) : []),
-  ];
   const invoiceRef=(invoiceId:string):string|null=>{
     const hit=selectable.find(a=>a.id===invoiceId)??(choices.resource.status==='ready'?choices.resource.data.rows.find(a=>a.id===invoiceId):undefined);
     const label=hit?(hit as {reference?:string|null}).reference??null:null;
@@ -106,12 +111,12 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     {duplicate&&!mutation.uncertain&&<div className="billing-gap" role="alert"><p>{dupText||DUPLICATE_WARNING}</p><CheckField ariaLabel="اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين" checked={separate} onChange={setSeparate} label="اتأكدت إن دي دفعة منفصلة ومش نفس الدفعة متسجلة مرتين" /><div className="screen-actions"><ActionButton tone="primary" busy={mutation.pending} label="سجّلها كدفعة منفصلة" action={{visible:true,allowed:separate,reason:'علّم إن دي دفعة منفصلة الأول.'}} onClick={()=>void send({...duplicate,duplicate_ack:true})} /><ActionButton busy={mutation.pending} action={LOCAL_ACTION} label="إلغاء" onClick={()=>setDuplicate(null)} /></div></div>}
     {mutation.uncertain&&<div className="billing-gap" role="alert"><p>{REASON_TEXT.result_uncertain}</p><CheckField ariaLabel="راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف" checked={retryReviewed} onChange={setRetryReviewed} label="راجعت العملية وأريد إعادة نفس البيانات ونفس المعرّف" /><ActionButton label="مراجعة إعادة المحاولة" action={{visible:true,allowed:retryReviewed&&!!attempt.current,reason:'راجع العملية وعلّم إنك عايز تعيد بنفس البيانات.'}} onClick={()=>{const draft=attempt.current;if(draft){setReview(draft);reviewPanel.openPanel('review');}}} /></div>}
     <form noValidate onSubmit={(e)=>{e.preventDefault();prepare();}} autoComplete="off"><FormSection disabled={busy} legend="بيانات الدفعة"><div className="billing-fields">
-      {fixedFamily?<TextField label="الأسرة" value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly />:<div><LabelSelect label="الأسرة" required value={family} emptyLabel="اختار الأسرة" options={familyOptions()} onChange={v=>{setFamily(v);setFamilyName(familyOptions().find(o=>o.key===v)?.label??'');resetLines();}} /><Result resource={families.resource} reload={families.reload}>{p=><Pager count={familyCursors.length} next={p.next_cursor} onBack={()=>setFamilyCursors(c=>c.slice(0,-1))} onNext={c=>setFamilyCursors(old=>[...old,c])}/>}</Result></div>}
+      {fixedFamily?<TextField label="الأسرة" value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly />:<div><SearchSelect label="الأسرة" required value={family} emptyLabel="اختار الأسرة" placeholder="اكتب جزء من اسم الأسرة" noResultsLabel="مفيش أسرة قريبة من الاسم ده." load={loadFamilies} selectedLabel={familyName||null} onChange={v=>{setFamily(v);setFamilyName(familyLabels.current.get(v)??'');resetLines();}} /></div>}
       <LabelSelect label="العملة" required value={currency} emptyLabel="اختار العملة" options={CURRENCIES.map(c => ({ key: c, label: c }))} onChange={v => { setCurrency(v as Currency | ''); resetLines(); }} />
       <TextField label="المبلغ المستلم (بالعملة المختارة)" required dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" invalid={amountIssue ? true : undefined} error={amountIssue ?? undefined} />
       <DateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder="مثال: TRX-88213" help="نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين." />:null}
-    {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<LabelSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
+    {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<SearchSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
     </div></FormSection><FormSection disabled={busy} legend="توزيع الدفعة على الفواتير"><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<p className="hint">اكتب معرّف الفاتورة اللي مع الأسرة في خانة «الفاتورة». الأسعار والأرصدة مش معروضة لحسابك.</p>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<EmptyState message={`مفيش فواتير غير مسددة أو مسددة جزئيًا بالعملة دي في الصفحة الحالية.`} />}</>}</Result>}

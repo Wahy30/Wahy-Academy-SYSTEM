@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { chooseSearchOption } from './helpers/search-select';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Expenses } from '../../modules/billing/ui/Expenses';
@@ -45,7 +46,7 @@ describe('expense screen, proposed endpoints only',()=>{
  };
 // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
  const pickDate=async(label:string,iso:string)=>{const t=host.querySelector<HTMLButtonElement>(`button[data-date-field][aria-label="${label}"]`);expect(t,label).toBeTruthy();await pickDay(host,t!,iso);};
- async function value(label:string,v:string){const el=field(label);expect(el).toBeTruthy();const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
+ async function value(label:string,v:string){const el=field(label);expect(el).toBeTruthy();if(el instanceof HTMLInputElement&&el.getAttribute('role')==='combobox'){await chooseSearchOption(host,el,v);return;}const select=el instanceof HTMLSelectElement,proto=select?HTMLSelectElement.prototype:HTMLInputElement.prototype;await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,v);el!.dispatchEvent(new Event(select?'change':'input',{bubbles:true}));});}
  async function fillExpense(){await value('تصنيف المصروف',facts.category_code);await value('الجهة المستفيدة',facts.payee_label);await value('العملة',facts.currency);await value('المبلغ','48٫01');await pickDate('تاريخ المصروف (القاهرة)',day);await value('وصف المصروف',facts.description);}
  async function prepareExpense(){await fillExpense();await click('مراجعة المصروف');expect(host.querySelector('.expense-review .billing-money')?.textContent).toBe(moneyText(facts.amount,facts.currency));}
  async function fillAd(kind:'base'|'adjustment',amount:string){await value('الحساب الإعلاني',account);await pickDate('اليوم (القاهرة)',day);await value('نوع السجل',kind);await value('المبلغ',amount);if(kind==='adjustment')await value('سبب التسوية','platform_credit');}
@@ -235,7 +236,8 @@ describe('expense screen, proposed endpoints only',()=>{
   await click('إضافة حساب إعلاني');
   await value('معرّف حساب Meta المصري', '123456789');
   await click('حفظ الحساب');
-  expect(field('الحساب الإعلاني')?.value).toBe(account);
+  // الحقل بقى بحث مشترك: بيعرض اسم الحساب المختار مش معرّفه. اختبارات الإرسال اللي بتختار الحساب بالمعرّف بتأكد إن المعرّف هو اللي بيتبعت.
+  expect(field('الحساب الإعلاني')?.value).toBe('حساب تجريبي · EGP');
   expect((field('العملة') as HTMLInputElement).value).toBe('EGP');
  });
  it('reviews exact amount, saves only a draft, prevents duplicate click, then separately confirms without payment',async()=>{
@@ -334,7 +336,7 @@ describe('expense review names the wrong field', () => {
     const linked = id ? document.getElementById(id) : null;
     return (linked as HTMLInputElement | HTMLSelectElement | null) ?? undefined;
   };
-  const value = async (label: string, v: string) => { const el = field(label)!; const sel = el instanceof HTMLSelectElement, proto = sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); }); };
+  const value = async (label: string, v: string) => { const el = field(label)!; if (el instanceof HTMLInputElement && el.getAttribute('role') === 'combobox') { await chooseSearchOption(host, el, v); return; } const sel = el instanceof HTMLSelectElement, proto = sel ? HTMLSelectElement.prototype : HTMLInputElement.prototype; await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(sel ? 'change' : 'input', { bubbles: true })); }); };
   it('an empty form names the category and marks it, and a zero amount names the amount', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => response(catalog)));
     await act(async () => root.render(<Expenses initialView="new" me={actor('owner')} />));

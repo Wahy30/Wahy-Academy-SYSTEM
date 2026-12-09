@@ -203,9 +203,10 @@ export const writeSubscriptions=(me:Me)=>readSubscriptions(me)&&permissionScope(
 export const canBookSubscription=(me:Me)=>writeSubscriptions(me)&&permissionScope(me,'families.read')==='all'&&permissionScope(me,'teachers.read')==='all';
 export const canChangeSubscription=(me:Me,s:Subscription)=>canBookSubscription(me)&&s.status==='active';
 export const canOverrideCapacity=(me:Me)=>writeSubscriptions(me)&&(me.user.role==='owner'||me.user.role==='admin');
-export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal):Promise<{families:BookingFamilyChoice[];next_cursor:string|null}>{
+export async function bookingFamilies(me:Me,cursor:string|undefined,signal:AbortSignal,name?:string):Promise<{families:BookingFamilyChoice[];next_cursor:string|null}>{
   if(!canBookSubscription(me))throw denied();
-  const v=await listFamilies(me,{stage:'',phone:'',cursor},signal);
+  // بحث الاسم على السيرفر (`/families?name=`) — نفس النداء ونفس النطاق، بس بكلمة البحث لو اتكتبت.
+  const v=await listFamilies(me,{stage:'',phone:'',...(name?{name}:{}),cursor},signal);
   if(!record(v)||!Array.isArray(v.families)||!nullableId(v.next_cursor))throw malformed();
   const rows=v.families.map(f=>{if(!record(f)||!nonempty(f.id)||!(f.parent_name===null||typeof f.parent_name==='string'))throw malformed();return {id:f.id,parent_name:f.parent_name};});
   if(!unique(rows))throw malformed();

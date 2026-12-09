@@ -1,4 +1,5 @@
 import { act, useState } from 'react';
+import { chooseSearchOption } from './helpers/search-select';
 import { createRoot,type Root } from 'react-dom/client';
 import { afterEach,beforeEach,describe,expect,it,vi } from 'vitest';
 import { Payroll } from '../../modules/billing/ui/Payroll';
@@ -30,11 +31,12 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   async function change(label:string,value:string){
     // الحقول بقت على TextField/DateField: الليبل مبقاش أب الحقل، فبنوصل للحقل من الليبل نفسه (label.control)
     // والنص بيتقارن من غير نجمة الإلزام.
-    const norm=(t:string|null|undefined)=>(t??'').replace('*','').trim();
+    const norm=(t:string|null|undefined)=>(t??'').replaceAll('*','').trim();
     const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===label) ?? Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith(label));
     const el=(l as HTMLLabelElement|undefined)?.control ?? l?.querySelector<HTMLInputElement|HTMLSelectElement>('input,select');expect(el,label).toBeDefined();
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: التاريخ بقى PICKER — بنفتح التقويم ونضغط اليوم زي الموظف.
     if(el instanceof HTMLButtonElement&&el.hasAttribute('data-date-field')){if(!value){const c=el.closest('.date-field')?.querySelector<HTMLButtonElement>('.date-field-clear');if(c)await act(async()=>c.click());return;}await pickDay(host,el,value);return;}
+    if(el instanceof HTMLInputElement&&el.getAttribute('role')==='combobox'){await chooseSearchOption(host,el,value);return;}
     await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event('input',{bubbles:true}));el!.dispatchEvent(new Event('change',{bubbles:true}));});
   }
   async function fill(){await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await change('المبلغ','4500.01');await change('العملة','EGP');}

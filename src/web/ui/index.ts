@@ -26,3 +26,5 @@ export { ActionRow } from './ActionRow';
 export { ScreenHeading } from './ScreenHeading';
 export { DetailList, DetailItem } from './DetailList';
 export { RecordRow } from './RecordRow';
+// ٨ ديسمبر ٢٠٢٦: الاختيار القابل للبحث — بديل `LabelSelect` لأي حقل بيختار من قايمة.
+export * from './search-select';

@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
+import { chooseSearchOption } from './helpers/search-select';
 import { Prices } from '../../modules/billing/ui/Prices';
 const all = ['billing.read', 'billing.recordPayment', 'settings.manage', 'account.self'];
 const me = (role: Role, permissions = all): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions });
@@ -48,10 +49,12 @@ describe('packages and prices screen', () => {
     // «سحب» للسعر اللي مش مستخدم بس: واحد في قايمة الباقة اللي عليها سعر مجدول، وصفر في الباقة اللي بلا أسعار.
     expect(await inRowMenu(0, 'سحب')).toHaveLength(1);
     expect(await inRowMenu(1, 'سحب')).toHaveLength(0);
-    const [pkg, currency] = Array.from(priceForm().querySelectorAll('select'));
+    const pkg = priceForm().querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    const [currency] = Array.from(priceForm().querySelectorAll('select'));
     const amount = host.querySelector<HTMLInputElement>('input[inputmode=decimal]')!;
     const set = (el: HTMLInputElement | HTMLSelectElement, v: string) => { const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, v); el.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); };
-    await act(async () => { set(pkg!, 'pkg_m30_w2'); set(currency!, 'EGP'); set(amount, '1200٫5'); });
+    await chooseSearchOption(host, pkg, 'pkg_m30_w2');
+    await act(async () => { set(currency!, 'EGP'); set(amount, '1200٫5'); });
     await act(async () => buttons('حفظ السعر')[0]!.click());
     const post = fetch.mock.calls.find(([, init]) => init?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/prices');
@@ -67,7 +70,7 @@ describe('packages and prices screen', () => {
     expect(save.disabled).toBe(false);
     await act(async () => save.click());
     expect(fetch.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0);
-    expect(document.activeElement).toBe(priceForm().querySelectorAll('select')[0]);
+    expect(document.activeElement).toBe(priceForm().querySelector('input[role="combobox"]'));
     expect(host.textContent).toContain('اختار الباقة.');
   });
   it('حساب من غير settings.manage: بلوك «باقة جديدة» بيظهر بسطر بيقول لمين، مش بيختفي ولا بيدّعي إنه للمالك بس', async () => {

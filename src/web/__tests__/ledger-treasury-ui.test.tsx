@@ -1,5 +1,6 @@
 // Opening balances, transfers and gateway fees screen (master plan M8-M10): owner only, minor units, a valid ULID transfer id.
 import { act } from 'react';
+import { chooseSearchOption } from './helpers/search-select';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me, Role } from '../api';
@@ -27,13 +28,13 @@ describe('ledger treasury screen', () => {
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
     expect(host.textContent).toContain('بنك'); expect(host.textContent).toContain('فيه فرق');
     const openings=host.querySelector('table[aria-label="الأرصدة الافتتاحية"]')!,recon=host.querySelector('table[aria-label="المطابقة الشهرية"]')!;expect(openings.querySelectorAll('th[scope="col"]')).toHaveLength(2);expect(openings.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(1);expect(recon.querySelectorAll('th[scope="col"]')).toHaveLength(5);expect(recon.querySelectorAll('tbody td[dir="ltr"]')).toHaveLength(3);
-    const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
+    const sel = (l: string) => host.querySelectorAll<HTMLInputElement>('section[aria-label="تحويل بين حسابين"] input[role="combobox"]')[Number(l) - 1]!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
     // قبل أي إدخال: الزرار مقفول وبيقول ناقص إيه بدل ما يقف ساكت
     expect(sec.textContent).toContain('الزرار هيتفتح لما تكمّل');
     const dateTrig = () => sec.querySelector<HTMLButtonElement>('button[data-date-field]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_cash'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
+    await chooseSearchOption(host, sel('1'), 'la_cash'); await chooseSearchOption(host, sel('2'), 'la_cash'); await act(async () => { set(sec.querySelector('input[inputmode="decimal"]')!, '40.5'); });
     expect(btn().disabled).toBe(true);
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER عربي (مش تقويم الجهاز) — بنفتح التقويم
     // ونختار اليوم، والقيمة بتتخزن ISO. اللي بيتحرس هنا: إنه مسمّى «التاريخ»، وإن «نفس الحساب» بتقول السبب.
@@ -41,7 +42,7 @@ describe('ledger treasury screen', () => {
     await pickDay(host, dateTrig(), '2026-12-02');
     expect(btn().disabled).toBe(true);
     expect(sec.textContent).toContain('اختار حسابين مختلفين');
-    await act(async () => { set(sel('2'), 'la_bank'); });
+    await chooseSearchOption(host, sel('2'), 'la_bank');
     expect(btn().disabled).toBe(false);
     // مسح التاريخ بيرجّع الزرار يقفل تاني — مفيش خانة نصية تتكتب فيها تاريخ مستحيل خلاص.
     await act(async () => { sec.querySelector<HTMLButtonElement>('.date-field-clear')!.click(); });
@@ -62,10 +63,10 @@ describe('ledger treasury screen', () => {
     });
     vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerTreasury me={me('owner')} />));
-    const sel = (l: string) => host.querySelector(`section[aria-label="تحويل بين حسابين"] label:nth-of-type(${l}) select`)!;
+    const sel = (l: string) => host.querySelectorAll<HTMLInputElement>('section[aria-label="تحويل بين حسابين"] input[role="combobox"]')[Number(l) - 1]!;
     const btn = () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'تحويل') as HTMLButtonElement;
     const sec = host.querySelector('section[aria-label="تحويل بين حسابين"]')!;
-    await act(async () => { set(sel('1'), 'la_cash'); set(sel('2'), 'la_bank'); set(sec.querySelectorAll('input')[0]!, '40.5'); });
+    await chooseSearchOption(host, sel('1'), 'la_cash'); await chooseSearchOption(host, sel('2'), 'la_bank'); await act(async () => { set(sec.querySelector('input[inputmode="decimal"]')!, '40.5'); });
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: تاريخ التحويل بقى من التقويم العربي.
     await pickDay(host, sec.querySelector<HTMLButtonElement>('button[data-date-field]')!, '2026-12-02');
     await act(async () => btn().click()); // fails (network)
@@ -74,7 +75,7 @@ describe('ledger treasury screen', () => {
     expect(posts).toHaveLength(2);
     const ids = posts.map((p) => JSON.parse(String(p[1]!.body)).transfer_id);
     expect(ids[0]).toBe(ids[1]);
-    await act(async () => { set(sec.querySelectorAll('input')[0]!, '41'); });
+    await act(async () => { set(sec.querySelector('input[inputmode="decimal"]')!, '41'); });
     await act(async () => btn().click()); // new submission after success: new id
     const posts2 = fetch.mock.calls.filter((c) => c[1]?.method === 'POST');
     expect(posts2).toHaveLength(3);
@@ -89,8 +90,8 @@ describe('ledger treasury screen', () => {
     // منتقي الشهر بقى MonthField (سيلكتات) بدل input type=month، فبنختار الحقول بأسمائها مش بترتيبها.
     // ٨ ديسمبر ٢٠٢٦: حقل «رصيد الكشف» بقى `TextField` — الليبل مابقاش بيلف الحقل، فبنوصل له بـ`label.control`.
     const byLabel = (start: string) => [...sec.querySelectorAll('label')].find((l) => l.textContent?.startsWith(start))!;
-    const control = (start: string) => (byLabel(start).control ?? byLabel(start).querySelector('select,input'))!;
-    await act(async () => { set(control('الحساب'), 'la_bank'); set(control('رصيد الكشف'), '0'); });
+    const control = (start: string) => (byLabel(start).control ?? byLabel(start).querySelector('input[role="combobox"],select,input'))!;
+    await chooseSearchOption(host, control('الحساب') as HTMLInputElement, 'la_bank'); await act(async () => { set(control('رصيد الكشف'), '0'); });
     await act(async () => ([...sec.querySelectorAll('button')].find((b) => b.textContent === 'سجّل المطابقة') as HTMLButtonElement).click());
     const post = fetch.mock.calls.find((c) => c[1]?.method === 'POST')!;
     expect(post[0]).toBe('/api/billing/ledger/reconciliations');

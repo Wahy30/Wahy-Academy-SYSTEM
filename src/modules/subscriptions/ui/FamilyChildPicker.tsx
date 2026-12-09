@@ -1,19 +1,20 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { useState } from 'react';
+import { useCallback } from 'react';
 import type { Me } from '../../../web/api';
-import { NameText, ErrorState, LoadingState, LabelSelect, FormSection } from '../../../web/ui';
-import { useResource } from '../../../web/useResource';
+import { NameText, ErrorState, LabelSelect, SearchSelect, FormSection, type SearchSelectOption } from '../../../web/ui';
 import { bookingFamilies, canBookSubscription } from './client';
 import { eligibleFamily } from './validation';
 import type { BookingFamily } from './types';
-import { Pager } from '../../../web/control-panel/Pager';
 export function FamilyChildPicker({me,familyId,childId,family,disabled,fixed,onFamily,onChild}:{me:Me;familyId:string;childId:string;family:BookingFamily|null;disabled:boolean;fixed:boolean;onFamily:(id:string)=>void;onChild:(id:string)=>void}){
-  const [cursor,setCursor]=useState<string|undefined>(undefined);
-  const list=useResource(!fixed&&canBookSubscription(me)?JSON.stringify(cursor??null):null,s=>bookingFamilies(me,cursor,s));
+  // ٩ ديسمبر ٢٠٢٦: الأسرة بقت حقل بحث مشترك (`SearchSelect`) — الكتابة بتروح للسيرفر (`/families?name=`)،
+  // و«عرض المزيد» بيكمّل بالـcursor بدل الـPager. نفس النداء ونفس النطاق (حجز الاشتراك لحسابات families.read=all بس).
+  const load=useCallback(async(query:string,signal:AbortSignal,cursor?:string)=>{
+    const page=await bookingFamilies(me,cursor,signal,query||undefined);
+    const options:SearchSelectOption[]=page.families.map(f=>({key:f.id,label:f.parent_name??'أسرة بدون اسم',dir:'auto' as const}));
+    return {options,nextCursor:page.next_cursor};
+  },[me]);
   if(!canBookSubscription(me))return null;
-  const page=list.resource.status==='ready'?list.resource.data:null;
-  return <FormSection disabled={disabled} legend="الأسرة والطفل">{fixed?<p>الأسرة: <NameText>{family ? (family.parent_name??'أسرة بدون اسم') : familyId}</NameText> · الطفل: <NameText>{family?.children.find(c=>c.id===childId)?.name??childId}</NameText></p>:<><LabelSelect label="الأسرة" emptyLabel="اختار الأسرة" value={familyId} onChange={onFamily} options={[...(familyId&&!page?.families.some(f=>f.id===familyId)?[{key:familyId,label:family ? (family.parent_name??'أسرة بدون اسم') : familyId,dir:'auto' as const}]:[]),...(page?.families??[]).map(f=>({key:f.id,label:f.parent_name??'أسرة بدون اسم',dir:'auto' as const}))]}/>
-    {list.resource.status==='error'?<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>:list.resource.status!=='ready'?<LoadingState/>:<Pager label="صفحة الأسر" canPrev={!!cursor} canNext={!!page?.next_cursor} onPrev={()=>setCursor(undefined)} onNext={()=>{const next=page?.next_cursor;if(next)setCursor(next);}} />}
+  return <FormSection disabled={disabled} legend="الأسرة والطفل">{fixed?<p>الأسرة: <NameText>{family ? (family.parent_name??'أسرة بدون اسم') : familyId}</NameText> · الطفل: <NameText>{family?.children.find(c=>c.id===childId)?.name??childId}</NameText></p>:<><SearchSelect label="الأسرة" emptyLabel="اختار الأسرة" placeholder="اكتب جزء من اسم الأسرة" value={familyId} onChange={onFamily} load={load} selectedLabel={family?(family.parent_name??'أسرة بدون اسم'):null} noResultsLabel="مفيش أسرة قريبة من الاسم ده."/>
     <LabelSelect label="الطفل" emptyLabel="اختار الطفل" value={childId} disabled={!family||!eligibleFamily(family)} onChange={onChild} options={(family?.children??[]).map(c=>({key:c.id,label:c.name,dir:'auto' as const}))}/></>}
     {family&&!eligibleFamily(family)&&<ErrorState message="الأسرة غير مؤهلة للاشتراك."/>}</FormSection>;
 }

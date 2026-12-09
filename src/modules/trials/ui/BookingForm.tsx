@@ -1,4 +1,4 @@
-import { Panel, ErrorState, LoadingState, EmptyState, DateField, LabelSelect, ActionButton, LOCAL_ACTION, FieldGroup } from '../../../web/ui';
+import { Panel, ErrorState, LoadingState, EmptyState, DateField, SearchSelect, ActionButton, LOCAL_ACTION, FieldGroup } from '../../../web/ui';
 import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -43,7 +43,7 @@ export function BookingForm({me,teachers,old,knownFamily,busy,refreshToken,onSav
   const eligible=active.filter(teacherBookable);
   return <Panel className="trial-form"><h3>{old?'إعادة حجز تجربة':'حجز تجربة جديدة'}</h3>
     {old?<p className="hint">إعادة الحجز للطفل نفسه فقط. التجربة الأصلية المحجوزة تبقى مؤجلة، وعدم الحضور يفضل مسجل. المدة والمدرس الحاليين ظاهرين وقابلين للتغيير.</p>:<><FamilyChildPicker me={me} familyId={familyId} childId={childId} family={family} busy={busy} onFamily={id=>{setFamilyId(id);setChildId('');clearSlots();}} onChild={id=>{setChildId(id);clearSlots();}}/>{familyRead.resource.status==='loading'&&<LoadingState/>}{familyRead.resource.status==='error'&&<ErrorState code={familyRead.resource.code} read network={familyRead.resource.network} retry={familyRead.reload}/>}</>}
-    <form noValidate className="trial-form" onSubmit={search}><FieldGroup disabled={busy}><LabelSelect label="المدرس" required value={teacherId} emptyLabel="اختار المدرس" onChange={v=>{setTeacherId(v);setFrom('');clearSlots();}} options={[...(old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)?[{key:teacherId,label:'المدرس الحالي (ممكن مايكونش متاح)'}]:[]),...active.map(t=>({key:t.id,label:teacherBookable(t)?t.name:t.name+' — '+TEACHER_NO_ACCOUNT_REASON,disabled:!teacherBookable(t),reason:teacherBookable(t)?null:TEACHER_NO_ACCOUNT_REASON,dir:'auto' as const}))]} />
+    <form noValidate className="trial-form" onSubmit={search}><FieldGroup disabled={busy}><SearchSelect label="المدرس" required value={teacherId} emptyLabel="اختار المدرس" placeholder="اكتب جزء من اسم المدرس" noResultsLabel="مفيش مدرس قريب من الاسم ده." onChange={v=>{setTeacherId(v);setFrom('');clearSlots();}} options={[...(old&&teacherId===old.teacher_id&&!eligible.some(t=>t.id===teacherId)?[{key:teacherId,label:'المدرس الحالي (ممكن مايكونش متاح)'}]:[]),...active.map(t=>({key:t.id,label:t.name,disabled:!teacherBookable(t),reason:teacherBookable(t)?null:TEACHER_NO_ACCOUNT_REASON,dir:'auto' as const}))]} />
       {teacherRead.resource.status==='loading'&&<LoadingState/>}{teacherRead.resource.status==='error'&&<ErrorState code={teacherRead.resource.code} read network={teacherRead.resource.network} retry={teacherRead.reload}/>}
       {teacher&&!teacher.active&&<EmptyState message="المدرس الحالي مش نشط."/>}
       <TextField label="مدة التجربة بالدقائق" type="number" min={TRIAL_MIN_MINUTES} max={TRIAL_MAX_MINUTES} step={1} required value={duration} onChange={v=>{setDuration(v);clearSlots();}} />

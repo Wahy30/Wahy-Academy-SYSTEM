@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption, openSearchOptions, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -152,7 +153,7 @@ describe('booking DOM, loader gates and submit',()=>{
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل الكتابة.
     const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===label||(b.closest('label')?.textContent??'').includes(label));
     if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
-    const el=input(label);expect(el).toBeDefined();const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+    const el=input(label);expect(el).toBeDefined();if(el instanceof HTMLInputElement&&el.getAttribute('role')==='combobox'){await chooseSearchOption(host,el,value);return;}const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});
     expect(el!.value).toBe(value);
   }
@@ -172,7 +173,11 @@ describe('booking DOM, loader gates and submit',()=>{
   it('owner create controls visible, but booking loaders not called before opening',async()=>{
     const spy=loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
     await render(<SubscriptionsShell me={actor}/>);expect(button('إضافة اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
-    await click('إضافة اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await click('إضافة اشتراك');expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);
+    // ٩ ديسمبر ٢٠٢٦: قايمة الأسر بقت بحث سيرفر — بتتحمّل لما الحقل يتفتح، مش مع فتح الفورم.
+    expect(spy.families).not.toHaveBeenCalled();
+    expect((await openSearchOptions(host,'الأسرة')).map(o=>o.value)).toEqual([family.id]);
+    expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
   });
   it('B8-03: tabs stay enabled with an open create form; untouched navigates, changed asks first',async()=>{
     loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
@@ -194,7 +199,7 @@ describe('booking DOM, loader gates and submit',()=>{
   });
   it('package picker excludes inactive option independently of client',async()=>{
     await render(<PackagePicker packages={[pkg,{...otherPackage,active:false}]} value="" labels={subLabels.packages} disabled={false} onChange={vi.fn()}/>);
-    expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(['',pkg.id]);
+    expect((await openSearchOptions(host,'الباقة')).map(o=>o.value)).toEqual([pkg.id]);
   });
   it('capacity display renders exact numbers and flags without recomputing',async()=>{
     await render(<CapacityWarning capacity={{...capacity,percent:101.7,warn_percent:83,near_limit:false,at_limit:false}}/>);

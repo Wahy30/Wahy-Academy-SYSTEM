@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PaymentForm } from '../../modules/billing/ui/PaymentForm';
+import { chooseSearchOption } from '../__tests__/helpers/search-select';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // jsdom ما بيعرفهوش showModal/close — بنحاكيه هنا عشان دايلوج التأكيد يفتح في الاختبار.
@@ -11,7 +12,9 @@ HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) { thi
 HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) { this.open = false; };
 const me = { user: { id: 'fictional-admin', name: 'ادمن تجريبي', username: 'fake', role: 'admin', totp_enabled: true, mfa_required: true }, permissions: ['billing.read', 'billing.recordPayment', 'families.read'] } as never;
 const FAM = '01M8S3DZSZAR5SQ47A94BTH8MR', INV = '01M8S3DZSZAR5SQ47A94BTH8MS';
-const invoice = { id: INV, family_id: FAM, reference: 'INV/2026/0001', currency: 'USD', status: 'open', total: 200000, allocated: 50000, due_date: '2026-12-20', period_start: '2026-12-01', period_end: '2026-12-31', subtotal: 200000, discount_total: 0 };
+// ٩ ديسمبر ٢٠٢٦: صف الفاتورة من السيرفر بييجي فيه `family_name` (لقطة الاسم — `billing/service.ts:235`)،
+// وبقى هو مصدر اسم الأسرة في الفورم اللي بيتفتح من فاتورة: قايمة الأسر مبقتش بتتحمّل مع فتح الشاشة.
+const invoice = { id: INV, family_id: FAM, family_name: 'أسرة QA-Fin-12', reference: 'INV/2026/0001', currency: 'USD', status: 'open', total: 200000, allocated: 50000, due_date: '2026-12-20', period_start: '2026-12-01', period_end: '2026-12-31', subtotal: 200000, discount_total: 0 };
 let root: Root | null = null;
 afterEach(() => { act(() => root?.unmount()); root = null; document.body.innerHTML = ''; vi.unstubAllGlobals(); });
 let posts: unknown[] = [];
@@ -73,8 +76,18 @@ describe('payment form review', () => {
     const review = [...el.querySelectorAll('button')].find((b) => b.textContent?.includes('مراجعة الدفعة'))!;
     await act(async () => review.click());
     expect(el.textContent).toContain('أسرة QA-Fin-12');
+    expect((field(el, 'الأسرة') as HTMLInputElement).value).toBe('أسرة QA-Fin-12');
     expect(el.textContent).toContain('INV/2026/0001');
     expect(el.textContent).not.toContain('غير متاح');
+  });
+  it('الاسم المعروض بيتبع الاختيار الحالي مش لقطة الفاتورة', async () => {
+    const other = '01M8S3DZSZAR5SQ47A94BTH8MT';
+    const el = await render({ families: [{ id: FAM, parent_name: 'أسرة QA-Fin-12', stage_key: 'active', assignee_id: 'fictional-admin' }, { id: other, parent_name: 'أسرة تانية خالص', stage_key: 'active', assignee_id: 'fictional-admin' }] });
+    const box = field(el, 'الأسرة') as HTMLInputElement;
+    await act(async () => { box.focus(); await new Promise(r => setTimeout(r, 400)); });
+    await act(async () => { await chooseSearchOption(el, box, other); });
+    expect((field(el, 'الأسرة') as HTMLInputElement).value).toBe('أسرة تانية خالص');
+    expect((field(el, 'الأسرة') as HTMLInputElement).value).not.toBe('أسرة QA-Fin-12');
   });
   it('takes the family name from the invoice when the family is outside the loaded page', async () => {
     const el = await render({ families: [], invoice: { family_name: 'أسرة خارج الصفحة الأولى' } });

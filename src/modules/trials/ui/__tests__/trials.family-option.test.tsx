@@ -10,9 +10,13 @@ it('family options show names only, never ids, and number equal names', async ()
   vi.stubGlobal('fetch',vi.fn(async()=>new Response(JSON.stringify({families:[fam('01M8W90N3554R6YN1D6QA7Y50F','QA-E2E-US1',['Sam']),fam('01M8W90N3554R6YN1D6QA7Y50G','Same',['A']),fam('01M8W90N3554R6YN1D6QA7Y50H','Same',['B'])],next_cursor:null}),{status:200})));
   const host=document.createElement('div');document.body.append(host);const root=createRoot(host);
   await act(async()=>root.render(<FamilyChildPicker me={{user:{id:'u',role:'owner'},permissions:Object.keys(ROLE_GRANTS.owner)} as any} familyId="" childId="" family={null} busy={false} onFamily={()=>{}} onChild={()=>{}}/>));
-  await act(async()=>{await new Promise(r=>setTimeout(r,20));});
-  const labels=[...host.querySelectorAll('option')].map(o=>o.textContent);
-  expect(labels.length).toBeGreaterThan(3);
+  // ٨ ديسمبر ٢٠٢٦: البحث بقى جوّه حقل الاختيار نفسه — بنفتحه ونسيب بحث السيرفر يرجّع.
+  const box=host.querySelector<HTMLInputElement>('[data-search-select-input]');
+  expect(box).not.toBeNull();
+  await act(async()=>{box!.focus();});
+  await act(async()=>{await new Promise(r=>setTimeout(r,450));});
+  const labels=[...host.querySelectorAll('[role="option"]')].map(o=>o.textContent??'');
+  expect(labels.length).toBe(3);
   expect(labels.join('|')).not.toMatch(/01M8W90N/);
   expect(labels).toContain('QA-E2E-US1');
   expect(new Set(labels).size).toBe(labels.length);

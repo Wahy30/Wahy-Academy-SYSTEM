@@ -1,5 +1,5 @@
 // Opening balances, internal transfers and gateway fees (master plan M8, M9, M10). Owner only on screen. USD and EGP are never summed.
-import { Panel, ActionButton, EmptyState, PageHeader, LabelSelect, MonthField, UnavailablePage, DateField, StatusBadge, ScreenContainer, LinkButton } from '../../../web/ui';
+import { Panel, ActionButton, EmptyState, PageHeader, LabelSelect, MonthField, UnavailablePage, DateField, StatusBadge, ScreenContainer, LinkButton, SearchSelect } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
 import { HttpError, api, errorText, type Me } from '../../../web/api';
@@ -83,7 +83,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           {key:'balance',label:'الرصيد',headerScope:'col',dir:'ltr',render:b=><>{moneyText(b.amount, b.currency)}</>}
         ]}/>}</Result>
         <div className="billing-fields">
-          <LabelSelect label="الحساب" value={oAcc} options={accOpts(a.accounts)} onChange={setOAcc} />
+          <SearchSelect label="الحساب" value={oAcc} options={accOpts(a.accounts)} onChange={setOAcc} />
           <LabelSelect label="العملة" value={oCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setOCur} />
           <TextField label="الرصيد" dir="ltr" inputMode="decimal" value={oAmt} onChange={setOAmt} />
         </div>
@@ -92,8 +92,8 @@ export function LedgerTreasury({ me }: { me: Me }) {
       <Panel variant="billing" aria-label="تحويل بين حسابين">
         <h3>تحويل بين حسابين</h3>
         <div className="billing-fields">
-          <LabelSelect label="من" value={tFrom} options={accOpts(a.accounts)} onChange={setTFrom} />
-          <LabelSelect label="إلى" value={tTo} options={accOpts(a.accounts)} onChange={setTTo} />
+          <SearchSelect label="من" value={tFrom} options={accOpts(a.accounts)} onChange={setTFrom} />
+          <SearchSelect label="إلى" value={tTo} options={accOpts(a.accounts)} onChange={setTTo} />
           <LabelSelect label="العملة" value={tCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setTCur} />
           <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={tAmt} onChange={setTAmt} />
           <DateField label="التاريخ" value={tDay} onChange={setTDay} />
@@ -107,9 +107,9 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>تحويل عملة (دولار إلى جنيه)</h3>
         <p className="hint">بيتسجّل بالمبلغين الفعليين. الفرق عن سعر الصرف المرجعي بيروح على حساب فروق العملة، والدولار والجنيه مش بيتجمعوا.</p>
         <div className="billing-fields">
-          <LabelSelect label="حساب الدولار" value={cU} options={accOpts(convertible(a.accounts))} onChange={setCU} />
+          <SearchSelect label="حساب الدولار" value={cU} options={accOpts(convertible(a.accounts))} onChange={setCU} />
           <TextField label="المبلغ بالدولار" dir="ltr" inputMode="decimal" value={cUa} onChange={setCUa} />
-          <LabelSelect label="حساب الجنيه" value={cE} options={accOpts(convertible(a.accounts))} onChange={setCE} />
+          <SearchSelect label="حساب الجنيه" value={cE} options={accOpts(convertible(a.accounts))} onChange={setCE} />
           <TextField label="المبلغ بالجنيه" dir="ltr" inputMode="decimal" value={cEa} onChange={setCEa} />
           <DateField label="التاريخ" value={cDay} onChange={setCDay} />
         </div>
@@ -120,7 +120,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
         <h3>الحساب الجاري للمالك (سحب أو إيداع)</h3>
         <div className="billing-fields">
           <LabelSelect label="النوع" value={wKind} allowEmpty={false} options={[{ key: 'owner-drawings', label: 'سحب شخصي' }, { key: 'owner-contributions', label: 'إيداع من المالك' }]} onChange={(v) => setWKind(v as typeof wKind)} />
-          <LabelSelect label="الحساب" value={wAcc} options={accOpts(a.accounts)} onChange={setWAcc} />
+          <SearchSelect label="الحساب" value={wAcc} options={accOpts(a.accounts)} onChange={setWAcc} />
           <LabelSelect label="العملة" value={wCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setWCur} />
           <TextField label="المبلغ" dir="ltr" inputMode="decimal" value={wAmt} onChange={setWAmt} />
           <DateField label="التاريخ" value={wDay} onChange={setWDay} />
@@ -165,7 +165,7 @@ export function LedgerTreasury({ me }: { me: Me }) {
           })()}
         ]}/>}</Result>}
         <div className="billing-fields">
-          <LabelSelect label="الحساب" value={rAcc} options={accOpts(a.accounts)} onChange={setRAcc} />
+          <SearchSelect label="الحساب" value={rAcc} options={accOpts(a.accounts)} onChange={setRAcc} />
           <LabelSelect label="العملة" value={rCur} allowEmpty={false} options={CURS.map((c) => ({ key: c, label: c }))} onChange={setRCur} />
           <TextField label="رصيد الكشف في آخر الشهر" dir="ltr" inputMode="decimal" value={rAmt} onChange={setRAmt} />
         </div>

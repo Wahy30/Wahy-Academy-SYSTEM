@@ -1,4 +1,6 @@
 // M7: the record-payment form lets an owner or admin pick the receiving cash-type account.
+import { chooseSearchOption, openSearchOptions } from './helpers/search-select';
+import { fieldByLabel } from './helpers/field';
 /** @vitest-environment jsdom */
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -17,7 +19,9 @@ describe('payment form account choice', () => {
     await act(async () => root!.render(<PaymentForm me={me} mode="record" />));
     await act(async () => { await Promise.resolve(); });
     expect(calls.some((u) => u.endsWith('/api/billing/ledger/cash-accounts'))).toBe(true);
-    const options = [...el.querySelectorAll('select')].map((s) => [...s.options].map((o) => o.text)).find((o) => o.includes('Bank'));
-    expect(options).toEqual(['الافتراضي (كاش)', 'Bank']);
+    // الاختيار الافتراضي (الفاضي) بقى نص الحقل لما مفيش حساب مختار، والخيارات المعروضة هي الحسابات بس.
+    const box = fieldByLabel<HTMLInputElement>(el, 'الحساب', 'input[role="combobox"]')!;
+    expect(box.placeholder).toBe('الافتراضي (كاش)');
+    expect((await openSearchOptions(el, 'الحساب')).map((o) => o.textContent)).toEqual(['Bank']);
   });
 });

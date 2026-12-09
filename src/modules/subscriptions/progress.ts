@@ -142,7 +142,7 @@ export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
   const at = ctx.now.toISOString();
   const numbers = await reportNumbers(ctx.db, sub.id, v.month);
   const attendance = JSON.stringify(numbers.attendance), metrics = JSON.stringify(numbers.metrics);
-  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [sub.family_id]);
+  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [sub.family_id], 'family_changed');
   let id: string;
   if (old) {
     if (old.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');
@@ -241,7 +241,7 @@ export async function correctReport(ctx: Ctx, id: string, input: Record<string, 
   if (r.content_state !== 'approved') throw new ApiError('conflict', REASON_TEXT.report_not_approved, 'report_not_approved');
   const reason = normalizedText(input.correction_reason, 'correction_reason', 500, true, 'multiline');
   const at = ctx.now.toISOString(), newId = ulid(), version = r.version + 1;
-  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id]);
+  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id], 'family_changed');
   // ⚠ شرط مش اختياري (قرار الأب 06/12/2026): القفل والإضافة في نفس الترنزاكشن، وبالترتيب ده —
   // الفهرس الحيّ ux_progress_reports_live بيسمح بصف واحد لكل (اشتراك، شهر)، فقفل القديمة الأول هو اللي بيسمح
   // بإضافة الجديدة. أي تعديل بعد كده لازم يحافظ على الشرطين دول مع بعض.
@@ -269,7 +269,7 @@ export async function sendReport(ctx: Ctx, id: string, input: Record<string, unk
   if (r.content_state !== 'approved') throw new ApiError('conflict', REASON_TEXT.report_not_approved, 'report_not_approved');
   const at = ctx.now.toISOString();
   ctx.tx.expect('progress_reports', r.id, input.expected_updated_at as string);
-  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id]);
+  ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL', [r.family_id], 'family_changed');
   ctx.tx.run(
     `UPDATE progress_reports SET send_error = NULL, reviewed_by = COALESCE(reviewed_by, ?2), reviewed_at = COALESCE(reviewed_at, ?3), updated_at = ?3
      WHERE id = ?1 AND send_state <> 'sent'`,

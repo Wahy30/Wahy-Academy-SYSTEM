@@ -19,7 +19,7 @@ export function dropFutureLessons(tx: HandlerTx, subId: string, now: Date, reaso
  */
 export async function cancelConflicts(db: D1Database, tx: HandlerTx, sub: SubscriptionRow, now: Date, futureOnly: boolean) {
   const open = await openConflictsOf(db, sub.id);
-  tx.assert(OPEN_CONFLICTS_SNAPSHOT_SQL, [sub.id, open.map((c) => c.id).join(',')]);
+  tx.assert(OPEN_CONFLICTS_SNAPSHOT_SQL, [sub.id, open.map((c) => c.id).join(',')], 'subscription_changed');
   const at = now.toISOString();
   const targets = futureOnly ? open.filter((c) => c.starts_at > at) : open;
   if (!targets.length) return;

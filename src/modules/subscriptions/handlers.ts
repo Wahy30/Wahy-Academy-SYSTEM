@@ -39,7 +39,7 @@ export const onFamilyMerged: EventHandler<'family.merged'> = async (event, { env
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Old handler policy (base handlers.ts:15-17): finish an already-committed merge even after erasure.
   // Check the observed erasure state in the batch; redaction event is committed with the move, never before it.
-  tx.assert(CANONICAL_FAMILY_SQL + (anonymized ? ' AND anonymized_at IS NOT NULL' : ' AND anonymized_at IS NULL'), [final]);
+  tx.assert(CANONICAL_FAMILY_SQL + (anonymized ? ' AND anonymized_at IS NOT NULL' : ' AND anonymized_at IS NULL'), [final], 'family_changed');
   if (anonymized) tx.emit('family.mergeAuditRedaction', { familyId: final, unit: 'subscriptions' });
   const clear = (col: string) => `${col} = CASE WHEN ?4 = 1 AND ${col} IS NOT NULL THEN '${REDACTED}' ELSE ${col} END`;
   if (subs.length) {

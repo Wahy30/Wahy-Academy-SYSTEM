@@ -14,7 +14,7 @@ const stamp='2026-11-25T12:00:00.000Z',signal=new AbortController().signal;
 const me=(role:Role):Me=>({user:{id:'fictional-user',name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
 const teacher:Teacher={id:'fictional-teacher',user_id:null,name:'مدرس تجريبي',gender:'male',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,active:true,updated_at:stamp};
 const account:Staff={id:'fictional-account',name:'حساب تجريبي',role:'teacher',active:true};
-const slot:Slot={id:'fictional-slot',weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp};
+const slot:Slot={id:'fictional-slot',weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp,span_id:null,ids:['fictional-slot'],broken:false};
 const profile=(t:Teacher=teacher,availability:Slot[]=[]):Profile=>({teacher:t,availability});
 const transport=(data:unknown)=>{const f=vi.fn(async (_url:string,_init?:RequestInit):Promise<Response>=>new Response(JSON.stringify(data),{status:200}));vi.stubGlobal('fetch',f);return f;};
 const bodyOf=(f:ReturnType<typeof transport>)=>JSON.parse(String(f.mock.calls[0]?.[1]?.body)) as Record<string,unknown>;
@@ -84,7 +84,7 @@ it('denies_foreign_teacher_update_with_simulated_write_grant_before_fetch',async
 });
 it('rejects_duplicate_availability_slot_ids_as_malformed_profile',async()=>{
   const later={...slot,start_local:'12:00',end_local:'13:00'},actor=me('owner');
-  const good=profile(teacher,[slot,{...later,id:'fictional-slot-2'}]),f=transport(good);
+  const good=profile(teacher,[slot,{...later,id:'fictional-slot-2',ids:['fictional-slot-2']}]),f=transport(good);
   expect(await getTeacherProfile(actor,teacher.id,signal)).toEqual(good);
   f.mockResolvedValueOnce(new Response(JSON.stringify(profile(teacher,[slot,later])),{status:200}));
   await expect(getTeacherProfile(actor,teacher.id,signal)).rejects.toMatchObject({status:500,code:'internal'});

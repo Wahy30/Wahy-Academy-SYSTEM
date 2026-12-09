@@ -106,6 +106,26 @@ it('ضغطتين والطلب لسه شغال = طلب واحد (مفيش اشت
   expect(save).toHaveBeenCalledTimes(1);
 });
 
+// D7 (٩ ديسمبر ٢٠٢٦): تنبيه فرق التوقيت الصيفي كان بيطلع مرتين جوه نفس الصندوق — نص القاموس العام فوق
+// ونص السيرفر الحر بالمدينتين تحته. المطلوب: سبب واحد، بأسماء التوقيتين، مرة واحدة.
+it('D7: تنبيه فرق التوقيت الصيفي بيطلع مرة واحدة وباسمَي التوقيتين', async () => {
+  loaders();
+  const serverText = 'الميعاد ده جوه إتاحة المدرس في جزء من السنة، وبرّاها في الأسابيع اللي فيها فرق توقيت صيفي بين توقيت الأسرة (شيكاغو) وتوقيت المدرس (القاهرة). اختار ميعاد يبعد عن حدود النافذة شوية، أو خلّي الإدارة توسّع إتاحة المدرس.';
+  const write = vi.spyOn(client, 'writeSubscription').mockRejectedValue(
+    new HttpError(409, 'conflict', undefined, undefined, serverText, undefined, 'teacher_availability_dst_gap', { family: 'شيكاغو', teacher: 'القاهرة' }),
+  );
+  vi.spyOn(client, 'bookingSnapshot').mockResolvedValue({ rows: [], limitReached: false });
+  await render(<SubscriptionForm me={actor as Me} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()} />);
+  await fill();
+  await click('تأكيد إنشاء الاشتراك');
+  expect(write).toHaveBeenCalledTimes(1);
+  // المدينتين ظاهرين (الجملة الأدق، مش النص العام)
+  expect(host.textContent).toContain('شيكاغو');
+  expect(host.textContent).toContain('القاهرة');
+  // ومرة واحدة بس
+  expect(host.textContent!.split('فرق توقيت صيفي').length - 1).toBe(1);
+});
+
 it('رفض السيرفر بسبب مش في خريطة الشاشة: الفورم بيفضل شغال والضغطة اللي بعدها بتبعت تاني', async () => {
   // ده اللي QA شافه على الستيدج: السيرفر رفض الاشتراك بسبب منظم الشاشة مش عارف نصه،
   // فالكود القديم كان بيحط الطور `rejected` والقفل القديم (`phase !== 'idle'`) بيعطّل **كل** خانات الفورم

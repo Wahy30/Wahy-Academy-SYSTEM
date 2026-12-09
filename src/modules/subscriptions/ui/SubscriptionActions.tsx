@@ -3,6 +3,7 @@ import { phaseRules } from '../../../shared/phase-rules';
 import { registeredText, type UiErrorCode } from '../../../shared/error-text';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
+import type { ErrorDetails } from '../../../shared/error-text';
 import type { Teacher } from '../../teachers/ui/client';
 import { PauseForm } from './PauseForm';
 import { ResumeForm } from './ResumeForm';
@@ -12,8 +13,10 @@ import { canBackdateEntry, bookingPlan, lifecycleRequest } from './validation';
 import type { LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, SubscriptionLabels, BookingDraft, BookingFamily, BookingPlan, BookingResult, Package, Subscription } from './types';
 type Phase='idle'|'pending'|'uncertain'|'rejected'|'reviewing'|'complete';
 type ReviewBlock={plan:BookingPlan;before:string[];phase:'uncertain'|'rejected'};
-type HookMessage={code?:UiErrorCode;text?:string;detail?:string};
-const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;return {code:reason,text:errorText(e)};};
+type HookMessage={code?:UiErrorCode;text?:string;detail?:string;details?:ErrorDetails};
+// D7 (٩ ديسمبر ٢٠٢٦): `details` المنظمة بتمر مع الخطأ — بيها الواجهة بتبني جملة السبب الأدق
+// (أسماء التوقيتين) وتعرضها مرة واحدة بدل النص العام + نص السيرفر تحته.
+const errorState=(e:unknown):HookMessage=>{const reason=(e as {reason?:UiErrorCode}).reason;const details=(e as {details?:ErrorDetails}).details;return {code:reason,text:errorText(e),...(details===undefined?{}:{details})};};
 const textOf=(m:HookMessage|null):string|null=>m?(m.text??(m.code?registeredText(m.code)??'':'')):null;
 export function useBookingMutation(me:Me){
   const [phase,setPhase]=useState<Phase>('idle'),[message,setMessage]=useState<HookMessage|null>(null);

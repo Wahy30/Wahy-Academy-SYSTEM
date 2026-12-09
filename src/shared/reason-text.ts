@@ -278,11 +278,18 @@ export function countsText(counts?: ApiErrorCounts): string {
     .join(' و');
 }
 
-/** النص النهائي: النسخة بالمعاملات لو موجودة والقيم متاحة، وإلا النص العام — وبعدها الأعداد المتأثرة من `counts`. */
-export function reasonText(reason: ApiErrorReason, params?: ReasonParams, counts?: ApiErrorCounts): string {
+/** النسخة بالمعاملات لو السبب ليه قالب وكل معاملاته موجودة، وundefined لو لأ.
+ *  ديبـug D7 (٩ ديسمبر ٢٠٢٦): الواجهة كانت بتعرض النص العام فوق ونص السيرفر التفصيلي تحته = نفس السبب مرتين.
+ *  بالفورم دي الواجهة بتبني الجملة الأدق مرة واحدة من `details` المنظمة بدل النص الحر. */
+export function reasonTextWithParams(reason: ApiErrorReason, params?: ReasonParams): string | undefined {
   const fn = REASON_TEXT_PARAM[reason];
   const need = REQUIRED_PARAMS[reason] ?? [];
-  const base = fn !== undefined && params !== undefined && need.every((k) => params[k] !== undefined) ? fn(params) : REASON_TEXT[reason];
+  return fn !== undefined && params !== undefined && need.every((k) => params[k] !== undefined) ? fn(params) : undefined;
+}
+
+/** النص النهائي: النسخة بالمعاملات لو موجودة والقيم متاحة، وإلا النص العام — وبعدها الأعداد المتأثرة من `counts`. */
+export function reasonText(reason: ApiErrorReason, params?: ReasonParams, counts?: ApiErrorCounts): string {
+  const base = reasonTextWithParams(reason, params) ?? REASON_TEXT[reason];
   const extra = countsText(counts);
   return extra ? `${base} المتأثر بالمنع: ${extra}.` : base;
 }

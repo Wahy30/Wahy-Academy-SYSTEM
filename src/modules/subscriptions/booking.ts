@@ -118,8 +118,8 @@ export interface Plan {
 export async function checkPlan(ctx: Ctx, p: Plan) {
   const { db, tx, now } = ctx;
   const family = await getFamily(db, p.familyId);
-  if (!family || family.merged_into_id) throw new BookingError('conflict', 'family was merged; reload', 'family_or_child_invalid');
-  if (family.anonymized_at) throw new BookingError('conflict', 'family was anonymized', 'family_or_child_invalid');
+  if (!family || family.merged_into_id) throw new BookingError('conflict', 'family was merged; reload', 'family_or_child_invalid', 'family_merged');
+  if (family.anonymized_at) throw new BookingError('conflict', 'family was anonymized', 'family_or_child_invalid', 'family_anonymized');
   if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new BookingError('conflict', 'family is disqualified', 'family_or_child_invalid', 'family_disqualified');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId], 'family_not_canonical');
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId], 'child_not_in_family');
@@ -157,7 +157,7 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   const dstNote = ' (in at least one DST period of the year)';
 
   if (selfConflicts(items, regimes).length || items.some((it, i) => exactConflicts([it], items.slice(i + 1), windows).length)) {
-    throw new BookingError('validation', 'schedule entries overlap each other', 'schedule_conflict');
+    throw new BookingError('validation', 'schedule entries overlap each other', 'schedule_conflict', 'schedule_slots_overlap');
   }
   if (outsideAvailability(items, slots, regimes).length || exactAvailabilityMisses(items, slotRows, windows).length) {
     // نفس السبب كان بيغطي حالتين: ميعاد برّه الإتاحة فعلًا، وميعاد جوه الإتاحة بس بتوقيت تاني (فرق توقيت بين الأسرة والمدرس).
@@ -182,7 +182,7 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_outside_availability');
   }
   if (recurringConflicts(items, teacherRec.items, regimes).length || exactConflicts(items, teacherRec.items, windows).length) {
-    throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`, 'schedule_conflict');
+    throw new BookingError('conflict', `schedule overlaps another subscription of this teacher${dstNote}`, 'schedule_conflict', 'teacher_schedule_clash');
   }
   if (recurringConflicts(items, childRec.items, regimes).length || exactConflicts(items, childRec.items, windows).length) {
     throw new BookingError('conflict', 'schedule overlaps another subscription of this child', 'schedule_conflict', 'child_booking_conflict');
@@ -208,7 +208,7 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     const os = Date.parse(o.starts_at);
     const oe = os + o.duration_min * 60_000;
     for (const it of items) {
-      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson', 'schedule_conflict');
+      if (occurrencesIn(it, os - 26 * 3_600_000, oe).some((x) => x.start < oe && os < x.end)) throw new BookingError('conflict', 'schedule overlaps an upcoming trial or lesson', 'schedule_conflict', 'teacher_trial_or_lesson_clash');
     }
   }
 }

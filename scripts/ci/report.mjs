@@ -14,6 +14,9 @@ try {
 }
 
 const shards = new Map(); // key -> {files:[], meta}
+// ٩ ديسمبر ٢٠٢٦: تقرير JSON تالف = فشل صريح. قبل كده كان بيتسجل في الشارد وبيعدّي،
+// فبيلد كامل كان ممكن يبقى أخضر ونتايج شارد مش مقروءة أصلًا.
+const badReports = [];
 for (const name of entries) {
   if (!name.endsWith('.json') || name.endsWith('.meta.json')) continue;
   const key = name.replace(/\.json$/, '');
@@ -21,6 +24,7 @@ for (const name of entries) {
   try {
     data = JSON.parse(readFileSync(join(dir, name), 'utf8'));
   } catch (e) {
+    badReports.push(`${name}: ${e.message}`);
     shards.set(key, { error: `تقرير غير صالح: ${e.message}`, files: [] });
     continue;
   }
@@ -93,8 +97,14 @@ if (failedFiles.length) {
 } else {
   lines.push('لا يوجد فاشل.');
 }
+if (badReports.length) {
+  lines.push('');
+  lines.push('### تقارير غير قابلة للقراءة (فشل صريح)');
+  lines.push('');
+  for (const b of badReports) lines.push(`- ${b}`);
+}
 
 const text = lines.join('\n');
 console.log(text);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text + '\n');
-if (failedFiles.length || missing.length) process.exit(1);
+if (failedFiles.length || missing.length || badReports.length) process.exit(1);

@@ -75,7 +75,7 @@ const LAYER1_PATHS = new Set([
   'directory.ts', 'search.tsx',
   'hash-route.ts', 'design-tokens.ts', 'error-text.ts',
   'page-title.tsx', 'unsaved-prompt.tsx', 'nav-guard.tsx',
-  'local-drafts.ts', 'use-panel-history.ts',
+  'local-drafts.ts', 'use-panel-history.ts', 'use-optional-read.ts',
 ]);
 
 /** تصنيف هدف الاستيراد جوه `src/web/`: 'layer1' ولا 'app'. */

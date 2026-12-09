@@ -10,6 +10,7 @@ import { accessKey,canOpenPage } from '../../../../web/access';
 import type { Me } from '../../../../web/api';
 import type { ApiErrorCode } from '../../../../contracts/api';
 import { useResource } from '../../../../web/useResource';
+import { useOptionalRead } from '../../../../web/use-optional-read';
 import { formatInstant } from '../../../../web/format';
 import { arabicDateText } from '../../../../shared/arabic';
 import { api } from '../../../../web/api';
@@ -147,8 +148,11 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
   useEffect(()=>{const ac=new AbortController();loadAcademy(ac.signal).then(a=>{if(!ac.signal.aborted)setTerms(a.invoice_notes.trim());}).catch(()=>{if(!ac.signal.aborted)setTerms(null);});return()=>ac.abort();},[]);
   // بند 4: بانر الفترة المقفولة — لو شهر تاريخ الفاتورة مقفول في الحسابات، القيد بيتسجل في أول فترة مفتوحة
   // وتاريخ الفاتورة ما بيتغيّرش (نفس سلوك الخادم). بنسأل حالة الفترة، والفشل بيسكت (مفيش ادعاء إنها مفتوحة).
-  const [periodLocked,setPeriodLocked]=useState(false);
-  useEffect(()=>{const month=invoiceDate.slice(0,7);if(!/^\d{4}-\d{2}$/.test(month)){setPeriodLocked(false);return;}const ac=new AbortController();api<{locked?:unknown}>('GET','/billing/ledger/periods/'+month,undefined,ac.signal).then(r=>{if(!ac.signal.aborted)setPeriodLocked(r?.locked===true);}).catch(()=>{if(!ac.signal.aborted)setPeriodLocked(false);});return()=>ac.abort();},[invoiceDate]);
+  // ٩ ديسمبر ٢٠٢٦: الفشل كان بيقع على `setPeriodLocked(false)` = «الشهر مفتوح»، فيظن المحاسب إن القيد
+  // هيتسجل في شهر الفاتورة وهو بيروح أول فترة مفتوحة. دلوقتي الفشل معناه «مش عارفين» وبيقول كده.
+  const periodMonth=invoiceDate.slice(0,7);
+  const periodRead=useOptionalRead<boolean>(/^\d{4}-\d{2}$/.test(periodMonth)?'period:'+periodMonth:null,async(signal)=>{const r=await api<{locked?:unknown}>('GET','/billing/ledger/periods/'+periodMonth,undefined,signal);return r?.locked===true;});
+  const periodLocked=periodRead.data===true,periodUnknown=periodRead.failed;
   const alertRef=useRef<HTMLDivElement>(null);
   // الرسالة فوق والزر تحت؛ على الموبايل كانت بتتكتب برا الشاشة والزر يبان ميت. بنوصّل المستخدم لها.
   useEffect(()=>{if(message)alertRef.current?.scrollIntoView?.({block:'center'});},[message]);
@@ -208,6 +212,7 @@ function Editor({me,data,policy:p,back,fromDraft,onIssued}:{me:Me;data:FamilyDat
       {saved&&saved.facts.invoice_date&&saved.facts.invoice_date===saved.facts.period_end&&invoiceDate===saved.facts.invoice_date&&<div className="invoice-warn" role="status">تاريخ الفاتورة ده تاريخ نهاية الفترة (مسودة قديمة) — راجعه وحدّده بتاريخ الإصدار.</div>}
       {dueBeforeIssue(due,invoiceDate)&&<div className="invoice-warn" role="status">{dueBeforeIssue(due,invoiceDate)}</div>}
       {periodLocked&&<div className="invoice-warn" role="status">شهر تاريخ الفاتورة ({arabicDateText(invoiceDate)}) مقفول في الحسابات. القيد هيتسجل في أول فترة مفتوحة، وتاريخ الفاتورة نفسه ما بيتغيّرش.</div>}
+      {periodUnknown&&<div className="invoice-warn" role="status">حالة الشهر مش متاحة دلوقتي، فمش قادرين نتأكد إن كان مقفول. حدّث الصفحة قبل الإصدار.</div>}
       {(remote?.recomputed_mismatch||fromDraft?.recomputed_mismatch)&&<div className="invoice-warn" role="alert">قيم المسودة المحفوظة مختلفة عن إعادة الحساب الحالية — مثل مبلغ بند اتغيّر بعد الحفظ، أو تاريخ استحقاق قبل بداية الفترة. المعروض هو قيم المسودة زي ما اتحفظت في النظام؛ راجعها قبل التأكيد.</div>}
       {drifted.length>0&&<div className="invoice-warn" role="alert">سعر {drifted.length===1?'بند':'بنود ('+drifted.length+')'} اتغير من وقت ما اتخزنت المسودة — القيمة المعروضة هي القديمة، راجعها قبل الإصدار.</div>}
       {message&&<div className="invoice-state" role="alert" tabIndex={-1} ref={alertRef}>{message}</div>}{unavailable&&<Unavailable/>}{mutation.uncertain&&!saved&&attempt.current&&!createConflict&&!unavailable&&<div className="invoice-state"><p>هيتبعت نفس الطلب بنفس المفتاح بس. متعدّلش البيانات ومتسيبش الشاشة قبل ما النتيجة ترجع.</p><ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label="إعادة نفس محاولة الحفظ" action={{ visible: true, allowed: !(mutation.pending) }} onClick={()=>void persist(true)} /></div>}{mutation.uncertain&&saved&&<div className="invoice-state"><ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" label={<>مراجعة حالة المسودة من النظام</>} onClick={read.reload} /><p className="invoice-note">مفيش حاجة هتتكتب تاني تلقائيًا.</p></div>}

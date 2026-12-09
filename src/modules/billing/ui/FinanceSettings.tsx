@@ -1,8 +1,9 @@
-import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, LabelSelect } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, LabelSelect, ErrorState } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
+import { useOptionalRead } from '../../../web/use-optional-read';
 import { Result } from './parts';
 import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
@@ -19,14 +20,17 @@ export function FinanceSettings({ me }: { me: Me }) {
 }
 /** Staging only (host staging.*; the API also refuses outside APP_ENV=staging): the owner opens the parent portal as a fake family, no email, portal switch untouched. */
 export function PortalPreview({ me }: { me: Me }) {
-  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [list, setList] = useState<{ id: string; name: string | null; invoices: number }[]>([]), [pick, setPick] = useState('');
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [pick, setPick] = useState('');
   const show = me.user.role === 'owner' && window.location.hostname.startsWith('staging.');
-  useEffect(() => { if (!show) return; const c = new AbortController(); api<{ families: { id: string; name: string | null; invoices: number }[] }>('GET', '/portal/preview-families', undefined, c.signal).then(r => { if (!c.signal.aborted) setList(r.families); }).catch(() => {}); return () => c.abort(); }, [show]);
+  // ٩ ديسمبر ٢٠٢٦: قراءة أسر المعاينة كانت بتقع على `{}` فالقايمة تفضل فاضية من غير أي رسالة.
+  const familiesRead = useOptionalRead<{ id: string; name: string | null; invoices: number }[]>(show ? 'portal-preview-families' : null, (signal) => api<{ families: { id: string; name: string | null; invoices: number }[] }>('GET', '/portal/preview-families', undefined, signal).then((r) => r.families));
+  const list = familiesRead.data ?? [];
   if (!show) return null;
   const open = async () => { setBusy(true); setErr(null); try { await api('POST', '/portal/preview', pick ? { family_id: pick } : {}); window.location.assign('/portal'); } catch (e) { setErr(errorText(e)); setBusy(false); } };
   return <Panel variant="billing" aria-label="معاينة بوابة ولي الأمر">
     <h3>معاينة بوابة ولي الأمر (staging بس)</h3>
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
+    {familiesRead.failed && <ErrorState code="network" />}
     {err && <FormNotices items={[{ key: 'err', tone: 'neutral', role: 'alert', content: err }]} />}
     <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
     <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="افتح معاينة البوابة" action={{ visible: true, allowed: !(busy) }} onClick={() => void open()} />

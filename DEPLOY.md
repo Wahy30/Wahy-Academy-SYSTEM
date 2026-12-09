@@ -28,6 +28,7 @@
 - **دفعة متوافقة (dual-compat):** الكود الجديد شغال مع قاعدة البيانات القديمة والجديدة. الترتيب: واجهة ← Worker ← migration، وكلهم من نفس الـ SHA.
 - **كود معتمد على عمود/جدول جديد (مش متوافق مع الشكل القديم):** **migration الأول** ← Worker ← الواجهة اللي بتستخدمه. مثال حقيقي: 0140 (أعمدة `invoices.reference/journal` و`credit_notes.reference`) — الـ Worker نشر ١١:٣٤ م قبل ما الـ migration تتطبق ١١:٣٥:٢٣ م؛ مفيش كتابة حصلت في الفترة دي (اتأكدنا من `audit_log` و`credit_note_history`)، لكن أي كتابة كانت هتفشل.
 - **القاعدة:** ممنوع Worker جديد يقرأ/يكتب عمود مش موجود في البيئة اللي هو رايح لها. لو مش متأكد إن الكود متوافق مع الشكل القديم، الـ migration تسبقه.
+- **قبل 0210 (`lesson_conflicts.conflict_no`) على production:** عدّ صفوف `lesson_conflicts` الأول. الـbackfill فيها `UPDATE` واحدة بسب-كويري مترابط (O(n²) جوه السنة)؛ على الستيدج الجدول فيه صف واحد، لكن لو الجدول على production أكتر من بضعة آلاف، قسّم الـbackfill على دفعات.
 - أوامر الـ CLI: `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages. محتاج `CLOUDFLARE_API_TOKEN`.
 - **بوابة النشر على production (٩ ديسمبر ٢٠٢٦):** `deploy:api:production` و`deploy:pages:production` (مشروع `wahy-ui`) بيشغّلوا `npm run deploy:gate` الأول زي staging بالظبط؛ لو البوابة فشلت مفيش نشر. ممنوع نشر production من غير موافقة أحمد.
 

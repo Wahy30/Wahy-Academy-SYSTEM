@@ -43,7 +43,7 @@ const layeringCode = layering.status === null ? 1 : layering.status;
 console.log(`layering-report exit=${layeringCode}`);
 const totals = `${layering.stdout ?? ''}${layering.stderr ?? ''}`
   .split('\n')
-  .filter((line) => /المجاميع|\(أ\)/.test(line));
+  .filter((line) => /المجاميع|\(أ\)|\(ب\)/.test(line));
 if (totals.length) console.log(totals.join('\n'));
 if (layeringCode !== 0) failed++;
 

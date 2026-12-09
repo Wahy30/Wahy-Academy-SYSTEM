@@ -163,6 +163,8 @@ export function parseTarget(entityType: unknown, entityId: unknown): { entityTyp
 const SYSTEM_CODES = {
   // طلب أحمد ٧ ديسمبر ٢٠٢٦: أول سطر في الفاتورة يقول مين أنشأها، مش «اتصدرت» ولا «تم إنشاء فاتورة» بلا صاحب.
   'invoice.created': { source: 'billing', body: 'أنشأ الفاتورة' },
+  // قرار ٩ ديسمبر ٢٠٢٦: إلغاء المرتجع بيعكس قيد منشور — السطر في الشاتر بيقول مين ألغى وليه.
+  'refund.cancelled': { source: 'billing', body: 'ألغى المرتجع' },
   // قرار ٧ ديسمبر ٢٠٢٦: دمج الأسر أخطر إجراء على بيانات أسرة، فلازم يبقى في الشاتر سطر مفهوم على الكارتين.
   'family.merged': { source: 'families', body: 'اتدمجت أسرة في الأسرة دي' },
   'family.merged_into': { source: 'families', body: 'الأسرة دي اتدمجت في أسرة تانية، والكارت ده اتقفل' },

@@ -77,12 +77,16 @@ const issueRows=(id:string)=>stmt("SELECT * FROM ledger_legacy_refund_issues WHE
 const reversalOf=(refundId:string)=>stmt("SELECT j.id FROM journal_entries j JOIN journal_entries o ON o.id=j.reversal_of WHERE j.source_type='journal_reversal' AND j.status='posted' AND o.source_type='refund' AND o.source_id=?1",refundId).first<{id:string}>();
 const receiptOf=(refundId:string)=>stmt('SELECT journal_id,completed_by FROM refund_cancellation_receipts WHERE refund_id=?1',refundId).first<{journal_id:string;completed_by:string}>();
 
-it('cash refund cancel: owner only, reversal journal posted, receipt links it, refund leaves the facts/issues views, cover sums freed, replay idempotent',async()=>{
+it('cash refund cancel: needs billing.returnToDraft (owner/admin), reversal journal posted, receipt links it, refund leaves the facts/issues views, cover sums freed, replay idempotent',async()=>{
   await setup();
   const {paymentId,allocations}=await legacyPayment();
   const refundId=await cashRefund(paymentId,allocations,300);
   expect((await factsRow(refundId))?.valid).toBe(1);
-  await expect(cancelRefund(ctx(admin),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'forbidden'});
+  // قرار ٩ ديسمبر ٢٠٢٦ (طلب الأب): إلغاء المرتجع على صلاحية `billing.returnToDraft` — المالك والإدارة،
+  // مش المالك بس. اللي مش عنده الصلاحية (المبيعات) بيت refused قبل أي كتابة.
+  const sales:Principal={kind:'user',userId:'u_sales',role:'sales'};
+  await expect(cancelRefund(ctx(sales),{refund_id:refundId,reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'forbidden'});
+  expect((await factsRow(refundId))?.valid).toBe(1);
   await expect(cancelRefund(ctx(owner),{refund_id:refundId,reason:'no'})).rejects.toMatchObject({code:'validation'});
   await expect(cancelRefund(ctx(owner),{refund_id:ulid(),reason:'اتسجل بالغلط'})).rejects.toMatchObject({code:'conflict'});
   await cancelRefund(ctx(owner),{refund_id:refundId,reason:'اتسجل بالغلط'});

@@ -53,6 +53,17 @@ const reasonPart = (e: AuditEvent): string => {
   const label = c ? VOID_REASONS.find((r) => r[0] === c)?.[1] ?? null : null;
   return label ? ` السبب: ${label}.` : '';
 };
+// نسخة قبل التعديل (قرار المنسق ٩ ديسمبر ٢٠٢٦): الرجوع لمسودة بيفكّ قيد الإصدار، فالسطر لازم يقول القيم اللي كانت
+// على المستند قبله — الإجمالي والخصم والفترة — عشان الأثر ما يضيعش من الشاشة. القيم من لقطة الحدث بس.
+const preEditPart = (e: AuditEvent): string => {
+  const b = e.before ?? {};
+  const currency = typeof b.currency === 'string' ? b.currency : null;
+  const total = typeof b.total === 'number' ? `الإجمالي قبل التعديل: ${moneyText(b.total, currency)}` : null;
+  const discount = typeof b.discount_total === 'number' && b.discount_total > 0 ? `الخصم: ${moneyText(b.discount_total, currency)}` : null;
+  const period = typeof b.period_start === 'string' && typeof b.period_end === 'string' ? `الفترة: ${b.period_start} إلى ${b.period_end}` : null;
+  const parts = [total, discount, period].filter((x): x is string => !!x);
+  return parts.length ? ` ${parts.join(' · ')}.` : '';
+};
 // نص حدث القبول المشترك للفاتورة والدفعة: البند بلابل عربي (مش كود النظام) والشهر والسبب المكتوب.
 const acceptancePart = (e: AuditEvent): string => {
   const issue = typeof e.after?.issue === 'string' ? ISSUE_LABELS[e.after.issue] ?? null : null;
@@ -66,9 +77,9 @@ export function describeEvent(e: AuditEvent): string {
     // update/merge بتتخفى من السيرفر (محاسبة داخلية). credit_application لسه مفيهوش صفوف لكن ليه وصف حقيقي لما يظهر.
     const head = invoiceHead(e, 'فاتورة');
     if (e.action === 'void') return `${head}: اتلغت.${reasonPart(e)}`;
-    if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة.${reasonPart(e)}`;
-    // قرار محاسبي 4 Dec 2026: البديلة بقت تاخد رقم جديد، والأصل بيفضل برقمه كمرجع للنسخة الملغاة.
-    if (e.action === 'reissue') return `${head}: اتعملت مسودة بديلة برقم جديد، والأصل محفوظ برقمه كمرجع للنسخة الملغاة.${reasonPart(e)}`;
+    if (e.action === 'return_to_draft') return `${head}: رجعت لمسودة (قيد الإصدار اتفكّ).${reasonPart(e)}${preEditPart(e)}`;
+    // قرار ٩ ديسمبر ٢٠٢٦: الرجوع لمسودة بيرجّع نفس المستند بنفس الرقم (زي أودو) — مش مسودة بديلة برقم جديد.
+    if (e.action === 'reissue') return `${head}: اتفتحت مسودة تعديل بنفس رقم الفاتورة، والأصل محفوظ بقيمه قبل التعديل.${reasonPart(e)}`;
     if (e.action === 'create') return `${head}: اتصدرت.`;
     if (e.action === 'payment_reversal') return `${head}: اتعكست دفعة.${statusTransition(e)}`;
     if (e.action === 'credit_note') return `${head}: اتعمل إشعار دائن.${statusTransition(e)}`;

@@ -48,6 +48,10 @@ export const GATES = {
   PR: { route: ['payroll.read'], grants: [...PAYROLL_ACCESS.read.grants], roles: [...PAYROLL_ACCESS.read.roles], ownerOnly: false, anyRole: true },
   /** V: void / return-to-draft of an issued invoice (Ahmed option A, 1:06 ص) — explicit permission, owner + admin. */
   V: { route: ['billing.voidInvoice'], grants: ['billing.read', 'billing.recordPayment', 'billing.voidInvoice'], roles: ['owner', 'admin'], ownerOnly: false },
+  /** RD: الرجوع لمسودة (قرار ٩ ديسمبر ٢٠٢٦) — إعلانه `billing.returnToDraft` مش `billing.voidInvoice`،
+   *  لأن دي صلاحية مستقلة: الإلغاء المباشر للصادرة مقفول أصلًا، والرجوع لمسودة هو الطريق الوحيد.
+   *  البوابة بتطالب كمان بقراءة الفواتير وتسجيل المدفوعات لأن اللي بيرجّع لازم يشوف المستند ويفهم دفعاته. */
+  RD: { route: ['billing.returnToDraft'], grants: ['billing.read', 'billing.recordPayment', 'billing.returnToDraft'], roles: ['owner', 'admin'], ownerOnly: false },
   /** AC: قراءة دليل الحسابات — قرار 5 ديسمبر 2026 (تصويت 4-0): المالك والمحاسب. الكتابة والإعدادات Gate L للمالك. */
   AC: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
   /** AF: قراءة أسعار الصرف — المالك والمحاسب (قرار 5 ديسمبر: الإدارة من باقي الأدوار، مخفية وممنوعة 403)؛ تعديل السعر وإعادة الترقيم Gate L للمالك. */

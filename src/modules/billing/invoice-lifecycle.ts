@@ -1,14 +1,15 @@
 // Phase C: confirm and unpaid-only correction. Unconfirmed, owner to confirm; reviewed by ChatGPT only.
 import { cairoToday } from '../../shared/time';
+import { ApiError } from '../../contracts/api';
 import type { Ctx } from './service';
 import type { Currency } from '../../contracts/types';
 import { conflict,invalid } from './validation';
-import { fields,sourceId,ledgerAuth,guardActor,ledgerConflict } from './ledger-common';
+import { fields,sourceId,ledgerAuth,returnToDraftAuth,guardActor,ledgerConflict } from './ledger-common';
 import { LIVE_FAMILY_SQL } from './queries';
 import { stageDraftInvoiceIssuance,guardReconciledInvoice,invoiceReceipt } from './invoice-issuance';
 import { stageNewInvoiceLedger } from './ledger-legacy';
 import { stageJournal,isPeriodLocked } from './ledger-posting';
-import { draftRow,draftLines,draftInput,discountPolicy,discountDecision,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft } from './invoice-drafts';
+import { draftRow,draftLines,draftInput,discountPolicy,discountDecision,normalizeDraft,guardDraft,history,stageDraft,reason,commitDraft,type DraftRow } from './invoice-drafts';
 
 export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx),v=fields(input,['draft_id']),id=sourceId(v.draft_id),d=await draftRow(ctx.db,id);
@@ -32,6 +33,24 @@ export async function confirmInvoiceDraft(ctx:Ctx,input:unknown){
   return {invoice_id:r.invoice_id,posting_date:ledger.posting_date,shifted_from:ledger.shifted_from};
 }
 interface PostedLine{id:string;account_id:string;category_version_id:string|null;currency:Currency;debit:number;credit:number}
+/** قيم المسودة البديلة لازم تكون في حدود سقف اللي بيرجّع — الرسالة تشرح السبب والخطوة بدل رسالة الخصم العامة. */
+function returnDraftFacts(ctx:Ctx,d:DraftRow,lines:Parameters<typeof draftInput>[1],cap:number){
+  try{return normalizeDraft(draftInput(d,lines),cap,cairoToday(ctx.now));}
+  catch(e){
+    if(e instanceof ApiError&&e.reasonCode==='discount_over_cap')return conflict('الرجوع لمسودة بيفتح مسودة تعديل بنفس قيم الفاتورة، ومش هينفع تتسجّل بسقفك. '+e.message,'not_permitted');
+    throw e;
+  }
+}
+/** سياسة الخصم للمسودة البديلة = سياسة اللي بيعمل الإرجاع نفسها، مش نسخة من سياسة اللي أنشأ الأصل.
+ *  السبب مش تفضيل: قاعدة البيانات بتربط صف تاريخ المسودة (نسخة ١) بالمستخدم اللي كتبه —
+ *  تريجر billing_draft_discount_role بيمرّ بس لو users.role = actor_role والسقف = سقف الدور الحالي
+ *  (billing_draft_discount_applied_cap)، فمسودة منسوبة لسقف حد تاني بتترفض في الـcommit.
+ *  النتيجة العملية: لو خصم الفاتورة أكبر من سقف اللي بيرجّعها، الإرجاع بيترفض برسالة بتسمّي السقف والسبب
+ *  (returnDraftPolicy تحت)، مش بيفتح مسودة بقيم مش قانونية. */
+async function returnDraftPolicy(ctx:Ctx,actor:string[]){try{return await discountPolicy(ctx,actor);}catch(e){
+  // المحاسب مش مسموح له يفتح مسودة أصلًا (التريجر بيشترط مالك/إدارة) — الرسالة تقول السبب والخطوة.
+  return conflict('مش صلاحيتك تفتح مسودة تعديل: مسودات الفواتير بتتفتح من مالك النظام أو الإدارة بس. اطلب من المالك أو الإدارة يرجعوا الفاتورة لمسودة، وبعدها كمّل التعديل.','not_permitted');
+}}
 const UNPAID="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status='open' AND i.deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_allocations a WHERE a.invoice_id=i.id AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=a.payment_id))";
 const OPEN_STATES="SELECT 1 FROM invoices i WHERE i.id=?1 AND i.family_id=?2 AND i.status IN ('open','partial','paid') AND i.deleted_at IS NULL";
 // Gemini 34: فاتورة اتغطى جزء منها من رصيد الأسرة أو اتخصمت بإشعار دائن ممنوع تتلغي من هنا — الإلغاء بيسيب الرصيد/الإشعار
@@ -45,7 +64,9 @@ function unpaidGuard(inv:string,fam:string,after?:string[]):{sql:string;args:str
 }
 async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?:{sql:string;args:unknown[]}[]){
   const keys=['draft_id','reason_code'];if(input&&typeof input==='object'&&!Array.isArray(input)&&Object.prototype.hasOwnProperty.call(input,'reason_text'))keys.push('reason_text');
-  const actor=await ledgerAuth(ctx,false,!!after),v=fields(input,keys),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
+  // قرار ٩ ديسمبر ٢٠٢٦: الرجوع لمسودة صلاحية مستقلة (billing.returnToDraft) — مالك/إدارة/محاسب افتراضيًا؛
+  // الإلغاء المباشر فضل على بوابة ledgerAuth (مالك/إدارة) لأنه مفيش إلغاء مباشر للصادرة أصلًا (الخيار أ).
+  const actor=copy?await returnToDraftAuth(ctx,!!after):await ledgerAuth(ctx,false,!!after),v=fields(input,keys),id=sourceId(v.draft_id),why=reason(v.reason_code),d=await draftRow(ctx.db,id);
   const reasonText=v.reason_text===null||v.reason_text===undefined?null:v.reason_text;
   if(reasonText!==null&&(typeof reasonText!=='string'||reasonText.trim()!==reasonText||reasonText.length<3||reasonText.length>300||/[\x00-\x1f\x7f]/.test(reasonText)))return invalid('invalid reason text');
   if(!d||d.status!=='confirmed'||!d.invoice_id)return conflict('confirmed draft unavailable','invalid_state');
@@ -55,25 +76,33 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   // ففاتورة متسدد جزئيًا كانت بتتسجل في السجل كأنها كانت مفتوحة. الحارس تحت بيثبّت نفس اللقطة.
   const prior=await ctx.db.prepare('SELECT status FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(d.invoice_id).first<{status:string}>();
   if(!prior)return conflict('invoice has a linked payment or is unavailable','invalid_state');
+  // مرجع الفاتورة الأصلية — بيتقرا هنا لأن سطر الرجوع لمسودة (تحت) بيسجّله في نسخة «قبل التعديل»،
+  // والمسودة البديلة بتورّثه (نفس المستند بنفس الرقم — قرار ٩ ديسمبر ٢٠٢٦).
+  const origRef=(await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??null;
   await guardReconciledInvoice(ctx,d.invoice_id,true);
   const original=await ctx.db.prepare("SELECT id,currency,posting_date FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'").bind(d.invoice_id).first<{id:string;currency:Currency;posting_date:string}>();
   if(!original||await isPeriodLocked(ctx.db,original.posting_date))return conflict('original accounting period locked or missing','period_locked');
   const day=cairoToday(ctx.now);if(await isPeriodLocked(ctx.db,day))return conflict('correction accounting period locked','period_locked');
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
-  const policy=copy?await discountPolicy(ctx,actor):null;
-  const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps,cairoToday(ctx.now)):null;
+  const policy=copy?await returnDraftPolicy(ctx,actor):null;
+  const next=policy?returnDraftFacts(ctx,d,await draftLines(ctx.db,id),policy.cap_bps):null;
   guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);ctx.tx.assert('SELECT 1 FROM invoices WHERE id=?1 AND status=?2 AND deleted_at IS NULL',[d.invoice_id,prior.status]);
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
   if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
-  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:prior.status},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
-  // قرار محاسبي 4 Dec 2026 (كودكس + ChatGPT + دوت، إجماع 3/3): عند الإرجاع لمسودة وإعادة الإصدار، البديلة بتاخد **رقم جديد**
-  // من المسلسل، والأصلية بتتحفظ كمسودة ملغاة برقمها القديم كمرجع للنسخة الملغاة. السبب: كل مستند صادر له رقم فريد للتتبع
-  // والتدقيق، ومفيش رقمين مستندين مختلفين بنفس الرقم في أي حالة. (بدل سلوك «نفس الرقم للمشرف» القديم.)
-  const origRef=next?((await ctx.db.prepare('SELECT reference FROM invoices WHERE id=?1').bind(d.invoice_id).first<{reference:string|null}>())?.reference??null):null; // مرجع الأصل للسجل فقط — مبيتورّثش للبديلة
-  // بلا مرجع موروث: stageInvoiceRows بتدّي البديلة الرقم التالي من المسلسل وقت تأكيدها.
-  const replacement=next&&policy?await stageDraft(ctx,next,policy,d):null;
+  ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',
+    // نسخة قبل التعديل (قرار المنسق ٩ ديسمبر ٢٠٢٦): الرجوع لمسودة بيمسح أثر المستند الصادر من الدفتر، فلازم
+    // القيم القديمة تفضل في سطر السجل نفسه — الحالة والرقم والإجمالي والخصم والفترة. المقارنة بالجديد تبقى
+    // من سطر الإصدار اللي بعده (create/update) في نفس الخط الزمني.
+    before:{status:prior.status,reference:origRef,total:d.total,subtotal:d.subtotal,discount_total:d.discount_total,currency:d.currency,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date},
+    after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
+  // قرار ٩ ديسمبر ٢٠٢٦ (أحمد: «شوف أودو بيعمل ايه واعمل زيه» + قرار المنسق): الرجوع لمسودة بيرجّع **نفس المستند
+  // بنفس الرقم**. المسودة البديلة بتورّث مرجع الفاتورة، وstageInvoiceRows بيقرا مرجع المسودة قبل ما ياخد رقم
+  // جديد من المسلسل، فالتأكيد بيعيد استخدام نفس الرقم — زي أودو بالحرف (posted_before بيمنع مسح الاسم هناك).
+  // **ده بيلغي قرار ٤ ديسمبر ٢٠٢٦** (البديلة تاخد رقم جديد): سببه كان منع رقمين لمستندين صادرين، والفهرس الفريد
+  // uq_invoices_journal_reference بيستثني الملغاة (status<>'void')، فمستند صادر واحد بس بيشيل الرقم في أي لحظة.
+  const replacement=next&&policy?await stageDraft(ctx,next,policy,d,origRef??undefined):null;
   // سجل التغييرات (رِلي المنسق 7:13 م): reissue على الفاتورة الأصلية بيربطها بالمسودة البديلة — من غيره الشاشة كانت هتعرض الإلغاء والرجوع صف متماثل وإعادة الإصدار لاشيء.
   if(replacement)ctx.tx.audit({entity:'invoices',entityId:d.invoice_id,action:'reissue',before:{status:prior.status,reference:origRef},after:{status:prior.status,draft_id:replacement.draft_id,reference:origRef,reason_code:why,...(reasonText===null?{}:{reason_text:reasonText})}});
   await commitDraft(ctx);

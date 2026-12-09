@@ -1,5 +1,6 @@
 // Service-only refund recording. Policy unconfirmed, owner to confirm. Money logic reviewed by ChatGPT only.
 import { REFUND_CREDIT_BLOCK } from './credit-block';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { ApiError } from '../../contracts/api';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -217,7 +218,12 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
 /** QA-I18 (رِلي المنسق 3:51:27 م، خطة متقبولة 4:14:31 م): إلغاء مرتجع مسجل — للمالك فقط زي إبطال الفاتورة. قيد عكسي مش مسح، والمرتجع الرصيدي بيرجّع الرصيد المستهلك. إعادة النداء بترجع نفس النتيجة. */
 export async function cancelRefund(ctx:Ctx,input:unknown):Promise<{refund_id:string;cancelled:true}>{
   const role=await authorizeRefund(ctx);
-  if(role!=='owner')throw new ApiError('forbidden','refund cancellation is owner only','not_permitted');
+  // قرار ٩ ديسمبر ٢٠٢٦ (طلب الأب): إلغاء المرتجع = الرجوع بالمستند، فبيتبع صلاحية `billing.returnToDraft`
+  // (مالك + إدارة) مش المالك بس — زي أودو ما بيدّي إلغاء المستند للي عنده وصول الفواتير. الحارس الحقيقي
+  // هو القيد العكسي والإيصال تحت، والدور لسه مطلوب يبقى بشري.
+  const p=ctx.auth.principal;
+  if(role!=='owner'&&!(p.kind==='user'&&effectiveScope(p,'billing.returnToDraft')==='all'))
+    throw new ApiError('forbidden','refund cancellation needs the return-to-draft permission','not_permitted');
   const v=obj(input,['refund_id','reason']),refundId=id(v.refund_id);
   const reason=v.reason;if(typeof reason!=='string'||reason.trim().length<3||reason.trim().length>200)return invalid('cancellation reason required (3 to 200 characters)','field_required','reason');
   const r=await ctx.db.prepare('SELECT * FROM refunds WHERE id=?1').bind(refundId).first<RefundRow>();
@@ -230,6 +236,8 @@ export async function cancelRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   const j=await ctx.db.prepare("SELECT id,currency FROM journal_entries WHERE source_type='refund' AND source_id=?1 AND status='posted' AND reversal_of IS NULL").bind(refundId).first<{id:string;currency:Currency}>();
   if(!j)return conflict('refund journal unavailable','invalid_state');
   const at=ctx.now.toISOString();
+  // سطر الشاتر (قرار ٩ ديسمبر ٢٠٢٦): الإلغاء بيعكس قيد منشور، فلازم يبان على الفاتورة/الدفعة بمين وليه — مش في سجل التدقيق بس.
+  if(r.payment_id)ctx.tx.append('chatter.systemMessage',{source:'billing',code:'refund.cancelled',entityType:'payment',entityId:r.payment_id,at,actor:ctx.tx.actor,meta:[{field:'reason',label:'السبب',from:null,to:reason.trim()}]});
   // النية الأول: حارس 0038:221 (بعد استثناء 0133) بيسمح بعكس قيد المرتجع الرصيدي بس أثناء إلغاء معلّق وبنفس فاعل الإلغاء.
   ctx.tx.run('INSERT INTO refund_cancellations(refund_id,reason,cancelled_by,cancelled_at,created_at) VALUES(?1,?2,?3,?4,?4)',
     [refundId,reason.trim(),ctx.tx.actor,at],

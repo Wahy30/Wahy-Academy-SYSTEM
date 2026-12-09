@@ -103,7 +103,7 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     expect(second).toMatchObject({ draft_id: first.draft_id, replay: true });
     expect((await auditRows(invoice_id)).filter(a => a.action === 'return_to_draft')).toHaveLength(1);
   });
-  it('a re-issued replacement gets its own new number while the original keeps its own', async () => {
+  it('a re-issued replacement keeps the same number as the original (same document, like Odoo)', async () => {
     const { invoice_id } = await confirmedInvoice();
     const r = await ok<{ draft_id: string }>(ret(invoice_id, 'owner', { reason: REASON }));
     const reissued = await ok<{ invoice_id: string }>(http('POST', '/billing/invoice-drafts/' + r.draft_id + '/confirm', { role: 'owner', body: {} }));
@@ -111,9 +111,11 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const doc = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + reissued.invoice_id + '/document', { role: 'owner' }));
     expect(doc.reference).toMatch(/^INV\/\d{4}\/\d{5}$/); // تسلسلي مخزن بصيغة 0140، مش مشتق من المعرف (رِلي المنسق 8:03 م)
     const original = await ok<{ reference?: string }>(http('GET', '/billing/invoices/' + invoice_id + '/document', { role: 'owner' }));
-    // قرار محاسبي 4 Dec 2026: البديلة رقم جديد، والأصل بيفضل برقمه كمرجع للنسخة الملغاة.
+    // قرار ٩ ديسمبر ٢٠٢٦ (أحمد: «شوف أودو بيعمل ايه واعمل زيه») — **بيلغي قرار ٤ ديسمبر**: نفس المستند بنفس الرقم،
+    // زي Odoo بالحرف (posted_before بيمنع مسح الاسم هناك). الفهرس الفريد بيستثني الملغاة، فمستند صادر واحد بس
+    // بيشيل الرقم في أي لحظة. المقارنة الحقيقية: صف الإصدار اتغيّر، الرقم فضل.
     expect(original.reference).toMatch(/^INV\/\d{4}\/\d{5}$/);
-    expect(original.reference).not.toBe(doc.reference);
+    expect(doc.reference).toBe(original.reference);
   });
   it('a recorded payment allocation blocks the return with the Arabic guard', async () => {
     const { f, invoice_id } = await confirmedInvoice();
@@ -121,7 +123,9 @@ describe('POST /billing/invoices/:id/return-to-draft', () => {
     const res = await ret(invoice_id, 'owner', { reason: REASON });
     expect(res.status).toBe(409);
     const body = await res.json() as { error: { message: string } };
-    expect(body.error.message).toBe('الفاتورة عليها دفعات. مسار الإلغاء المعتمد: إشعار دائن. ارجع لصفحة الفاتورة واعمل إشعار دائن.');
+    // قرار ٩ ديسمبر ٢٠٢٦: الرسالة بتعرض المسارين (اعكس التخصيص = مسار أودو، أو إشعار دائن) وبتقول خطوة الإصلاح لكل واحد.
+    expect(body.error.message).toContain('اعكس تخصيص الدفعة');
+    expect(body.error.message).toContain('إشعار دائن');
     expect((await env.DB.prepare('SELECT status FROM invoices WHERE id=?1').bind(invoice_id).first<{ status: string }>())!.status).not.toBe('void');
   });
   it('a locked issue month blocks the return with the Arabic guard', async () => {

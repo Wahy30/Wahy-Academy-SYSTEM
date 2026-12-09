@@ -174,7 +174,7 @@ export async function invoiceDrafts(me:Me,signal:AbortSignal):Promise<DraftRow[]
 export const VOID_REASONS=[['correction','تصحيح'],['duplicate','فاتورة مكررة'],['service_cancelled','إلغاء الخدمة'],['other','سبب تاني']] as const;
 export const canVoid=(me:Me)=>me?.user?.role==='owner'&&writeBilling(me);
 // الإرجاع لمسودة: مالك أو أمين حسابات — لازم يطابق السيرفر بالظبط (finance-invoice.ts returnToDraft)، وإلا الشاشة بتكذب على المستخدم (قرار المالك، رِلي المنسق 6:42 م).
-export const canReturn=(me:Me)=>(me?.user?.role==='owner'||me?.user?.role==='admin')&&writeBilling(me);
+export const canReturn=(me:Me)=>permissionScope(me,'billing.returnToDraft')==='all'&&readBilling(me);
 /** إلغاء فاتورة صادرة (للمالك فقط). لو عليها دفعات السيرفر بيعكسها الأول لرصيد للأسرة (to_credit) ويحتاج سبب مكتوب. */
 export async function voidInvoice(me:Me,id:string,reason:string,reversalReason?:string):Promise<void>{
   if(!canVoid(me)||!validId(id)||!VOID_REASONS.some(r=>r[0]===reason))throw denied();

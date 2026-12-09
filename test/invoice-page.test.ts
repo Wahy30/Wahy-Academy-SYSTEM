@@ -131,7 +131,8 @@ it('الإرجاع لمسودة بيفحص الفترة المقفولة وال�
   expect(before.actions.return_to_draft).toMatchObject({ visible: true, allowed: true });
   await run("INSERT INTO period_locks(id,period,created_at,created_by) VALUES(?1,'2026-01',?2,'user:u_owner')", ulid(), at);
   const locked = await (await page(invoice_id, 'owner')).json<Record<string, any>>();
-  expect(locked.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: 'مش هينفع ترجع الفاتورة لمسودة لأن شهر إصدارها اتقفل محاسبيًا. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.' });
+  // قرار ٩ ديسمبر ٢٠٢٦: نص الحارس من المصدر الواحد (RETURN_GUARD_MESSAGES) — بيسمّي السبب وخطوة الإصلاح.
+  expect(locked.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: RETURN_GUARD_MESSAGES.lockedPeriod });
 });
 
 it('الساتر: الأحداث والملاحظات في تيار واحد بالأحدث، والملاحظة بتظهر بنصها', async () => {
@@ -288,6 +289,8 @@ it('فاتورة مسددة: الإجراءات اللي مالهاش معنى �
   const j = await (await page(b.invoice_id)).json<Record<string, any>>();
   expect(j.actions.record_payment).toEqual({ visible: false, allowed: false });
   expect(j.actions.apply_credit).toEqual({ visible: false, allowed: false });
-  expect(j.actions.return_to_draft).toEqual({ visible: false, allowed: false });
+  // قرار ٩ ديسمبر ٢٠٢٦ (قرار المنسق ٣): الزر مش بيختفي لما المشكلة في حالة المستند — بيظهر معطّل وبسبب وخطوة إصلاح.
+  // الاختفاء محجوز لنقص الصلاحية بس. فاتورة عليها دفعة: الزر ظاهر ومعطّل، والرسالة بتعرض المسارين.
+  expect(j.actions.return_to_draft).toMatchObject({ visible: true, allowed: false, reason: REASONS.returnSettled });
   expect(j.actions.credit_note).toMatchObject({ visible: true, allowed: true });
 });

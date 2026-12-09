@@ -23,8 +23,12 @@ export interface AuditEvent { id: string; at: string; actor: string; actor_name:
 // كل سطر يبدأ بالكيان والكود بعد الاسم معزول LTR؛ الانتقالات «من … إلى …»؛ الاسم وقت الحدث من لقطة الحدث فقط —
 // لو مش متسجل، الكود مرة واحدة مع «الاسم وقت الحدث غير مسجّل»، مش اسم القاموس الحالي.
 const LRI = '\u2066', PDI = '\u2069';
-const on = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مقفول' : 'مش محدد'); // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
-const onAcc = (v: unknown) => (v === 1 || v === true ? 'نشط' : v === 0 || v === false ? 'مش نشط' : 'مش محدد'); // الحسابات: نشط/مش نشط
+// القيمة نفسها هي المنطق، والنص مجرد عرض (٩ ديسمبر ٢٠٢٦): المقارنة على `null` مش على اللي مكتوب على الشاشة.
+const UNKNOWN_STATE = 'مش محدد';
+const sourceState = (v: unknown): 'on' | 'off' | null => (v === 1 || v === true ? 'on' : v === 0 || v === false ? 'off' : null);
+const accountState = (v: unknown): 'on' | 'off' | null => (v === 1 || v === true ? 'on' : v === 0 || v === false ? 'off' : null);
+const on = (v: unknown) => { const s = sourceState(v); return s === null ? UNKNOWN_STATE : s === 'on' ? 'نشط' : 'مقفول'; }; // مصادر الدفتر: نشط/مقفول — قيمة ناقصة ≠ مقفول (رِلي المنسق 2:41:30 م)
+const onAcc = (v: unknown) => { const s = accountState(v); return s === null ? UNKNOWN_STATE : s === 'on' ? 'نشط' : 'مش نشط'; }; // الحسابات: نشط/مش نشط
 const eventLabel = (e: AuditEvent): string | null => (typeof e.after?.label === 'string' ? e.after.label : typeof e.before?.label === 'string' ? e.before.label : null);
 // اسم الكيان: الاسم العربي بس (قرار المنسق 7:25 م — الكود متاح في audit_log لمن يتبع مشكلة، مش على شاشة المالك).
 // لقطة الحدث أولًا؛ لو ناقصة، اسم القاموس العربي للنوع + «الاسم وقت الحدث غير مسجّل»؛ كود خام ممنوع يوصل للمستخدم.
@@ -160,9 +164,9 @@ export function describeEvent(e: AuditEvent): string {
   if (e.entity === 'financial_source_types') {
     const head = `مصدر ${entityName(e, e.source_code, SOURCE_LABELS)}`;
     if (e.action === 'create') return `${head}: اتسجّل كمصدر ${on(e.after?.active)}.`;
-    const b = on(e.before?.active), a = on(e.after?.active);
-    if (b !== 'مش محدد' && a !== 'مش محدد') return `${head}: الحالة اتغيّرت من ${b} إلى ${a}.`;
-    if (a !== 'مش محدد') return `${head}: الحالة بعد التغيير: ${a}. الحالة السابقة مش متاحة.`;
+    const bs = sourceState(e.before?.active), as = sourceState(e.after?.active);
+    if (bs !== null && as !== null) return `${head}: الحالة اتغيّرت من ${on(e.before?.active)} إلى ${on(e.after?.active)}.`;
+    if (as !== null) return `${head}: الحالة بعد التغيير: ${on(e.after?.active)}. الحالة السابقة مش متاحة.`;
     return `${head}: الحالة اتغيّرت. تفاصيل الحالة مش متاحة.`;
   }
   if (e.entity === 'period_lock_actions') {
@@ -188,8 +192,8 @@ export function describeEvent(e: AuditEvent): string {
     const beforeLabel = typeof e.before?.label === 'string' ? e.before.label : null;
     const afterLabel = typeof e.after?.label === 'string' ? e.after.label : null;
     const head = `حساب ${beforeLabel !== null ? beforeLabel : entityName(e, e.account_code)}`;
-    const b = onAcc(e.before?.active), a = onAcc(e.after?.active);
-    const statePart = b !== 'مش محدد' && a !== 'مش محدد' && b !== a ? ` الحالة اتغيّرت من ${b} إلى ${a}.` : '';
+    const bs = accountState(e.before?.active), as = accountState(e.after?.active);
+    const statePart = bs !== null && as !== null && bs !== as ? ` الحالة اتغيّرت من ${onAcc(e.before?.active)} إلى ${onAcc(e.after?.active)}.` : '';
     if (beforeLabel !== null && afterLabel !== null && beforeLabel !== afterLabel) return `${head}: الاسم اتغيّر من «${beforeLabel}» إلى «${afterLabel}».${statePart}`;
     if (statePart) return `${head}:${statePart}`;
     return `${head}: اتطبق عليه تعديل الإعدادات.`;

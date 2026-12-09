@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
 import { SubscriptionForm } from '../SubscriptionForm';
 import { bookingBlockReason, bookingDraft, bookingMissing } from '../validation';
+import { bookingFields } from '../booking-fields';
 import type { BookingDraft } from '../types';
 import { me, subLabels } from './fixtures';
 import { fieldByLabel } from '../../../../web/__tests__/helpers/field';
@@ -25,8 +26,12 @@ const OTHER_FAMILY = 'other-family-1', OTHER_CHILD = 'other-child-1', OTHER_TEAC
 
 describe('سبب تعطيل الزرار بيسمّي الحالة والخطوة', () => {
   const ctx = (over: Record<string, unknown> = {}) => ({ family, teacher, pkg, today: TODAY, canBackdate: true, ...over });
-  it('البداية في الماضي والسبب فاضي', () => {
-    expect(bookingBlockReason({ ...draft, start_date: PAST, backdate_reason: '' }, ctx())).toBe(BACKDATE);
+  // 9 ديسمبر 2026 (قرار المالك): سبب الأثر الرجعي بقى خانة في العقد، مش سطر تعطيل مكتوب في الشاشة.
+  it('البداية في الماضي: السبب خانة إجبارية في العقد، ومش سبب تعطيل مكرر', () => {
+    expect(bookingBlockReason({ ...draft, start_date: PAST, backdate_reason: '' }, ctx()) ?? '').not.toContain('سبب الإدخال بأثر رجعي');
+    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: true, capacityOverride: false });
+    expect(specs.find(spec => spec.name === 'backdate_reason')).toMatchObject({ required: true, id: 'booking-backdate' });
+    expect(bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false }).some(spec => spec.name === 'backdate_reason')).toBe(false);
   });
   it('السبب مكتوب: رسالة الأثر الرجعي بتختفي', () => {
     const d = { ...draft, start_date: PAST, backdate_reason: 'تسجيل متأخر' };
@@ -51,10 +56,14 @@ describe('سبب تعطيل الزرار بيسمّي الحالة والخطو�
   it('الطفل مش من أطفال الأسرة', () => {
     expect(bookingBlockReason({ ...draft, child_id: OTHER_CHILD }, ctx())).toBe('الطفل المختار مش من أطفال الأسرة دي. اختار الطفل من القايمة.');
   });
-  it('الحقول الناقصة العادية رسايلها بتسمّي الحقل', () => {
-    expect(bookingBlockReason({ ...draft, currency: '' }, ctx())).toBe('اختار عملة الاشتراك.');
-    expect(bookingBlockReason({ ...draft, tz: '' }, ctx())).toBe('اكتب منطقة زمنية صحيحة، مثال: Africa/Cairo.');
-    expect(bookingBlockReason({ ...draft, schedules: [{ weekday: 1.5, start_local: '12:00' } as never, slots[1]!] }, ctx())).toBe('اختار اليوم ووقت البداية لكل موعد.');
+  it('الحقول الناقصة بقت خانات إجبارية في العقد، مش سطر تعطيل', () => {
+    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false });
+    expect(specs.filter(spec => spec.required).map(spec => spec.name)).toEqual(['family_id', 'child_id', 'teacher_id', 'package_id', 'start_date', 'currency', 'tz']);
+    // المنطقة الزمنية خانة بقاعدتها: الاسم اللي النطام مش عارفه بيترفض.
+    const tz = specs.find(spec => spec.name === 'tz')!;
+    expect(tz.rule?.('Africa/Cairo', draft)).toBeNull();
+    expect(tz.rule?.('Cairo/Egypt', draft)).toBe('timezoneInvalid');
+    expect(specs.find(spec => spec.name === 'schedules')).toMatchObject({ kind: 'group', id: 'booking-slot-0' });
   });
   it('مفيش حالة بترجع النص اللي بيسمّي أربع حقول', () => {
     const cases: BookingDraft[] = [
@@ -102,16 +111,19 @@ describe('الفورم: البداية في الماضي والسبب فاضي',
       await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(time, slots[i]!.start_local); time.dispatchEvent(new Event('input', { bubbles: true })); });
     }
   }
-  it('الرسالة بتسمّي سبب الأثر الرجعي، والزرار معطّل، والضغط مابيبعتش أي طلب', async () => {
+  it('الزرار شغّال، والضغطة بتطلّع ملخص بسبب الأثر الرجعي ومابتبعتش أي طلب', async () => {
     loaders();
     const write = vi.spyOn(client, 'writeSubscription');
     await render(<SubscriptionForm me={actor} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()} />);
     await fillForm(PAST);
-    expect(host.textContent).toContain(BACKDATE);
-    expect(host.textContent).not.toContain(GENERIC);
+    // 9 ديسمبر 2026 (قرار المالك، B8-01 اتلغى): الزرار مابقىش مقفول على خانة ناقصة؛
+    // الضغطة بتطلّع ملخص بكل الناقص وبتودّي الفوكس على أول خانة، ومابتبعتش طلب.
     const confirm = button('تأكيد إنشاء الاشتراك')!;
-    expect(confirm.disabled).toBe(true);
+    expect(confirm.disabled).toBe(false);
     await act(async () => { confirm.click(); });
+    const summary = host.querySelector('[data-wahy-form-error-summary]');
+    expect(summary?.textContent).toContain(BACKDATE);
+    expect(host.textContent).not.toContain(GENERIC);
     expect(write).not.toHaveBeenCalled();
   });
   it('أول ما يكتب السبب الزرار بيفتح ويبعت طلب واحد', async () => {

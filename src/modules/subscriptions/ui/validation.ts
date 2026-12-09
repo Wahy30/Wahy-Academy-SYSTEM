@@ -144,22 +144,23 @@ export function bookingMissing(d:BookingDraft,old?:Subscription,opts?:{today:str
  *  فالموظف كان بيغيّر اختياراته ويضغط تاني ويقف مكانه. الشبكة الأخيرة بتقول إننا مش قادرين نجهّز
  *  الاشتراك بالبيانات دي، ومش بتكذب. */
 export interface BookingBlockCtx{family:BookingFamily|null;teacher:Teacher|undefined;pkg:Package|undefined;today:string;canBackdate:boolean}
+/**
+ * مانع الحفظ اللي **مش خانة ناقصة**: بيتنده بعد ما عقد الحقول يقول إن الخانات كلها سليمة.
+ * قرار المالك (٩ ديسمبر ٢٠٢٦): الخانة الناقصة ليها مصدر واحد وبس — العقد والملخص. الدالة دي مابتقولش
+ * «اختار الأسرة» ولا «اختار المدرس» تاني: دي بقت مهمة العقد، والنصين مع بعض كانوا بيظهروا
+ * بشكل متناقض (سطر تعطيل قديم + ملخص جديد). اللي فضل هنا الحالات اللي مالهاش خانة.
+ */
 export function bookingBlockReason(d:BookingDraft,c:BookingBlockCtx,old?:Subscription):string|null{
+  // القوائم المحمّلة والمختار مش متطابقين (صفحة قديمة أو سجل اتغيّر تحت الإيد) — دي مش خانة ناقصة، دي بيانات الشاشة بايظة.
   if(!old){
-    if(!c.family)return 'لسه بنحمّل بيانات الأسرة. استنى لحظة.';
-    if(!nonempty(d.family_id))return 'اختار الأسرة.';
+    if(!c.family)return 'لسه بنحمّل بيانات الأسرة. استنى لحطة.';
     if(c.family.id!==d.family_id)return 'الأسرة اللي اتحمّلت مش هي المختارة. حمّل الصفحة تاني واختار الأسرة من الأول.';
-    if(!nonempty(d.child_id))return 'اختار الطفل.';
     if(!c.family.children.some(x=>x.id===d.child_id))return 'الطفل المختار مش من أطفال الأسرة دي. اختار الطفل من القايمة.';
   }
-  if(!nonempty(d.teacher_id))return 'اختار المدرس.';
   if(!c.teacher||c.teacher.id!==d.teacher_id)return 'المدرس المختار مش في القايمة المحمّلة. حمّل الصفحة تاني واختار المدرس.';
   if(!validBookingTeacher(c.teacher))return 'المدرس المختار مش قابل للحجز (موقوف أو من غير حساب). اختار مدرس تاني.';
-  if(!nonempty(d.package_id))return 'اختار الباقة.';
   if(!c.pkg||c.pkg.id!==d.package_id)return 'الباقة المختارة مش في القايمة المحمّلة. حمّل الصفحة تاني واختار الباقة.';
   if(!c.pkg.active&&c.pkg.id!==old?.package?.id)return 'الباقة دي مش نشطة. اختار باقة نشطة.';
-  const missing=bookingMissing(d,old,{today:c.today,canBackdate:c.canBackdate});
-  if(missing)return missing;
   return old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'مش قادرين نجهّز الاشتراك بالبيانات دي. حمّل الصفحة تاني وجرب.';
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{

@@ -83,7 +83,10 @@ describe('lifecycle client state, version and validation',()=>{
   it.each([{active:false},{user_id:null}])('released rejects invalid teacher %j',patch=>expect(req(released,rereserve,{...otherTeacher,...patch})).toBeNull());
   it('released requires old package',()=>expect(req({...released,package:null},rereserve)).toBeNull());
   it('released override accepts approved keys only for privileged actor',async()=>{
-    for(const key of CAPACITY_OVERRIDE_KEYS)expect(req(released,{...rereserve,override_reason:key},otherTeacher,true)?.body.capacity_override_reason_key).toBe(key);
+    for(const key of CAPACITY_OVERRIDE_KEYS)expect(req(released,{...rereserve,override_reason:key,override_note:'تغطية مؤقتة'},otherTeacher,true)?.body.capacity_override_reason_key).toBe(key);
+    // ٩ ديسمبر ٢٠٢٦ (QA): المفتاح من غير ملاحظة مرفوض — الملاحظة هي السبب الحقيقي.
+    expect(req(released,{...rereserve,override_reason:'owner_approved'},otherTeacher,true)).toBeNull();
+    expect(req(released,{...rereserve,override_reason:'owner_approved',override_note:'تغطية مؤقتة'},otherTeacher,true)?.body.capacity_override_note).toBe('تغطية مؤقتة');
     expect(req(released,{...rereserve,override_reason:'invalid'},otherTeacher,true)).toBeNull();
     const f=transport({});await expect(client.writeLifecycle(me('coordinator'),released,{...rereserve,override_reason:'owner_approved'},sig,otherTeacher,now)).rejects.toMatchObject({status:400});expect(f).not.toHaveBeenCalled();
   });

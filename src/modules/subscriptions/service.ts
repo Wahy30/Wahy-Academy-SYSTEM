@@ -79,6 +79,10 @@ export async function commit(tx: Tx, ctx?: Pick<Ctx, 'deferCommit'>): Promise<vo
 
 // ---------- العرض ----------
 
+/** قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): «سعر الباقة السارية» مش فلوس — أي حد بيقدر ينشئ اشتراك لازم يشوفه
+ *  عشان يختار. الفلوس الفعلية (agreed_amount، الفواتير، المدفوعات، كشف حساب الأسرة) تفضل على billing.read. */
+const canSeePrices = (auth: Authorization) => canSeeMoney(auth) || effectiveScope(auth.principal, 'subscriptions.price') === 'all';
+
 /** الحقول المالية بتتشال من الرد لو الدور مش مسموحله (CLAUDE.md §١١) — agreed_amount للي معاه billing.read بس. */
 const canSeeMoney = (auth: Authorization) =>
   effectiveScope(auth.principal,'billing.read')==='all';
@@ -93,9 +97,33 @@ function localSide(startIso: string, endIso: string, tz: string) {
 const canSeeNotes = (auth: Authorization) =>
   effectiveScope(auth.principal,'subscriptions.write')==='all';
 
+/** ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء على حد الساعات بيتسجل في سجل المراجعة بس، والشاشة كانت مش بتوصله.
+ *  القرار: نقرا من السجل وقت العرض بدل عمود جديد — مصدر حقيقة واحد، ومفيش backfill للصفوف القديمة.
+ *  الفهرس idx_audit_entity (entity, entity_id) بيخدم الاستعلام ده. */
+type CapacityOverrideView = { reason_key: string; note: string | null; by: string | null; at: string };
+async function capacityOverrides(db: D1Database, ids: readonly string[]): Promise<Map<string, CapacityOverrideView>> {
+  const out = new Map<string, CapacityOverrideView>();
+  if (!ids.length) return out;
+  const { results } = await db.prepare(
+    `SELECT a.entity_id AS id,
+            json_extract(a.after_json,'$.capacity_override_reason_key') AS reason_key,
+            json_extract(a.after_json,'$.capacity_override_note') AS note,
+            COALESCE(u.name, a.actor) AS by_name,
+            a.at AS at
+       FROM audit_log a LEFT JOIN users u ON u.id = a.user_id
+      WHERE a.entity = 'subscriptions' AND a.action = 'create'
+        AND a.entity_id IN (SELECT value FROM json_each(?1))
+        AND json_extract(a.after_json,'$.capacity_override_reason_key') IS NOT NULL
+      ORDER BY a.at, a.id`,
+  ).bind(JSON.stringify(ids)).all<{ id: string; reason_key: string; note: string | null; by_name: string | null; at: string }>();
+  for (const r of results) out.set(r.id, { reason_key: r.reason_key, note: r.note ?? null, by: r.by_name ?? null, at: r.at });
+  return out;
+}
+
 /** L-03: الباقات والجداول لكل القائمة بقراية واحدة (batch) بدل اتنين لكل اشتراك. */
-async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date) {
+async function subscriptionViews(db: D1Database, auth: Authorization, rows: readonly SubscriptionRow[], now: Date, withOverride = false) {
   if (!rows.length) return [];
+  const overrides = withOverride ? await capacityOverrides(db, rows.map(r => r.id)) : new Map<string, CapacityOverrideView>();
   const [[pk, sc], visible] = await Promise.all([db.batch([
     db.prepare('SELECT id, key, lesson_minutes, lessons_per_week, active FROM packages WHERE id IN (SELECT value FROM json_each(?1))').bind(JSON.stringify([...new Set(rows.map((r) => r.package_id))])),
     db.prepare(`SELECT id, subscription_id, weekday, start_local, tz FROM schedules WHERE subscription_id IN (SELECT value FROM json_each(?1)) AND deleted_at IS NULL
@@ -104,10 +132,10 @@ async function subscriptionViews(db: D1Database, auth: Authorization, rows: read
   const pkgs = new Map((pk!.results as PackageRow[]).map((p) => [p.id, p]));
   const scheds = new Map<string, ScheduleRow[]>();
   for (const r of sc!.results as ScheduleRow[]) scheds.set(r.subscription_id, [...(scheds.get(r.subscription_id) ?? []), r]);
-  return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now, visible.has(r.family_id)));
+  return rows.map((r) => subscriptionView(auth, r, pkgs.get(r.package_id) ?? null, scheds.get(r.id) ?? [], now, visible.has(r.family_id), overrides.get(r.id) ?? null));
 }
 
-function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date, showNotes: boolean) {
+function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageRow | null, schedules: readonly ScheduleRow[], now: Date, showNotes: boolean, override: CapacityOverrideView | null = null) {
   // قرار ٧ ديسمبر ٢٠٢٦ (عيب «أقرب موعد»): الموعد الجاي بيتحسب من النهارده بتوقيت القاهرة للعرض ومن start_date،
   // مش من تاريخ بتوقيت جدول الاشتراك (اشتراك نيويورك كان بيطلع مواعيد فاتت) ومش قبل بداية الاشتراك.
   const cairoToday = localDate(now, CAIRO_TZ);
@@ -133,6 +161,8 @@ function subscriptionView(auth: Authorization, s: SubscriptionRow, pkg: PackageR
     pause_released_on: s.pause_released_on,
     stop_reason_key: s.stop_reason_key,
     ...(canSeeNotes(auth) ? { stop_note: showNotes ? s.stop_note : null, pause_note: showNotes ? s.pause_note : null } : {}),
+    // الاستثناء على حد الساعات: بييجي من سجل المراجعة، وبيظهر بس لو موجود فعلًا.
+    ...(override ? { capacity_override: override } : {}),
     replaces_subscription_id: s.replaces_subscription_id,
     schedule_tz: s.schedule_tz,
     lessons_generated_until: s.lessons_generated_until,
@@ -217,7 +247,7 @@ export async function enqueueLessonGeneration(ctx: Ctx): Promise<{ queued: boole
 
 export async function packages(ctx: Ctx) {
   const pk = await listPackages(ctx.db);
-  const prices = canSeeMoney(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;
+  const prices = canSeePrices(ctx.auth) ? await currentPrices(ctx.db, cairoToday(ctx.now)) : null;
   return {
     packages: pk.map((p) => ({
       id: p.id, key: p.key, lesson_minutes: p.lesson_minutes, lessons_per_week: p.lessons_per_week, active: p.active === 1,
@@ -228,7 +258,7 @@ export async function packages(ctx: Ctx) {
 
 export async function getOne(ctx: Ctx, subId: string) {
   const s = await getSubscriptionScoped(ctx.db, ctx.auth, subId);
-  const subscription = (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now))[0]!;
+  const subscription = (await subscriptionViews(ctx.db, ctx.auth, [s], ctx.now, true))[0]!;
   // Q51: فاتورة قائمة بمبلغ مختلف عن اتفاق الاشتراك — تنبيه قراءة بس، ومفيش أي حركة فلوس أو تعديل مستند.
   return canSeeMoney(ctx.auth) ? { subscription, invoice_mismatch: await invoiceMismatches(ctx.db, { subscriptionId: s.id }) } : { subscription };
 }
@@ -374,7 +404,7 @@ function endDateOf(input: Input, startDate: string, fallback: string | null): st
  *  ومفيش تعديل من الفورم: السعر بيتغير من قائمة الأسعار بس (CLAUDE.md §٣).
  *  مين مش شايف فلوس بياخد null — مفيش تسريب مبلغ. */
 export async function bookingPrice(ctx: Ctx, q: Record<string, string | undefined>) {
-  if (!canSeeMoney(ctx.auth)) return { price: null };
+  if (!canSeePrices(ctx.auth)) return { price: null };
   const packageId = id(q.package_id, 'package_id');
   const currency = oneOf(q.currency, CURRENCIES, 'currency');
   const onDate = q.start_date !== undefined && isIsoDate(q.start_date) ? q.start_date : cairoToday(ctx.now);

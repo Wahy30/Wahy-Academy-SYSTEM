@@ -130,8 +130,31 @@ describe('الاشتراك بسعر متنسخ', () => {
     expect(list.json.subscriptions).toHaveLength(1);expect(detail.json.subscription.id).toBe(s.id);
     for(const row of [...list.json.subscriptions,detail.json.subscription])for(const key of ['agreed_amount','price_list_id','currency'])expect(row).not.toHaveProperty(key);
     expect(packages.json.packages.length).toBeGreaterThan(0);
-    for(const pkg of packages.json.packages)expect(pkg).not.toHaveProperty('prices');
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المبيعات بقى ليها سعر الباقة السارية (subscriptions.price) لأنها اللي
+    // بتقول للأسرة بكام. اللي فضل ممنوع عليها هو المبلغ الحقيقي في سطر الاشتراك — وده اللي التست بيقيسه فوق.
+    expect(packages.json.packages[0]).toHaveProperty('prices');
     expect((await req('GET','/subscriptions/packages','admin')).json.packages[0]).toHaveProperty('prices');
+  });
+  // قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): «سعر الباقة السارية» مفتاح ضيق لأي حد بيقدر ينشئ اشتراك،
+  // والفلوس الحقيقية (agreed_amount/العملة/قائمة السعر) تفضل على billing.read. التست ده بيقيس الحدين مع بعض.
+  it('P1-T09-15: coordinator reads the active package price and no real money',async()=>{
+    const t=await teacher(),f=await family('+12125550906'),s=await subscribed(f.childId,t,30,[['18:00']]);
+    const packages=await req('GET','/subscriptions/packages','coordinator'),detail=await req('GET',`/subscriptions/${s.id}`,'coordinator');
+    expect(packages.status).toBe(200);
+    expect(packages.json.packages.some((p:{prices?:unknown[]})=>Array.isArray(p.prices)&&p.prices.length>0)).toBe(true);
+    expect(detail.status).toBe(200);
+    for(const key of ['agreed_amount','price_list_id','currency'])expect(detail.json.subscription).not.toHaveProperty(key);
+  });
+  // قرار المالك ٩ ديسمبر ٢٠٢٦: المبيعات بتشوف سعر الباقة السارية، ومش بتشوف المبلغ الحقيقي.
+  it('P1-T09-16: sales reads the active package price and no agreed amount',async()=>{
+    const t=await teacher(),f=await family('+12125550907'),s=await subscribed(f.childId,t,30,[['18:00']]);
+    const packages=await req('GET','/subscriptions/packages','sales'),detail=await req('GET',`/subscriptions/${s.id}`,'sales');
+    expect(packages.status).toBe(200);
+    expect(packages.json.packages.some((p:{prices?:unknown[]})=>Array.isArray(p.prices)&&p.prices.length>0)).toBe(true);
+    expect(detail.status).toBe(200);
+    for(const key of ['agreed_amount','price_list_id','currency'])expect(detail.json.subscription).not.toHaveProperty(key);
+    // والمدرس (من غير subscriptions.write ولا subscriptions.price) لسه من غير أسعار.
+    expect((await req('GET','/subscriptions/packages','teacher')).json.packages[0]).not.toHaveProperty('prices');
   });
 });
 
@@ -419,15 +442,37 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect((await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'marketing')).status).toBe(403);
     // ١٢٠٪: التنسيق ممنوع؛ الإدارة من غير سبب ممنوعة؛ بسبب ← مسموح ومتسجل في audit.
     expect((await subscribe(c.childId, t, 30, [['19:00']])).status).toBe(409);
-    expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(409);
+    // ٩ ديسمبر ٢٠٢٦: الحساب اللي يقدر يستثني بياخد 400 مربوط بالخانة (السبب مطلوب)، مش 409 عام.
+    expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(400);
     // L-02: نص حر مرفوض — مفتاح ثابت بس.
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
-    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء مش اختياري — سبب فاضي أو مفقود فوق الحد بيترفض في السيرفر، مش في الشاشة بس.
+    expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: '' }, 'admin')).status).toBe(400);
+    // ٩ ديسمبر ٢٠٢٦ (QA SUB/2026/00185): المفتاح لوحده مش سبب — الملاحظة إجبارية والرفض مربوط بخانتها.
+    const noNote = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
+    expect(noNote.status).toBe(400);
+    expect(noNote.json.error).toMatchObject({ code: 'validation', reason: 'field_required', field: 'capacity_override_note' });
+    const blankNote = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage', capacity_override_note: '   ' }, 'admin');
+    expect(blankNote.status).toBe(400);
+    expect(blankNote.json.error).toMatchObject({ field: 'capacity_override_note' });
+    const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage', capacity_override_note: 'تغطية مؤقتة — مدرس في إجازة' }, 'admin');
     expect(ok.status).toBe(201);
     const overloaded=await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'owner');
     expect(overloaded.status).toBe(200);
     expect(overloaded.json).toEqual({teacher_id:t,used_minutes:240,max_minutes:200,percent:120,warn_percent:90,near_limit:true,at_limit:true});
     expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_reason_key') = 'temporary_coverage'")).toBe(1);
+    // الملاحظة نفسها بتتسجل جنب المفتاح في سجل المراجعة، مش المفتاح بس.
+    expect(await n("SELECT COUNT(*) AS n FROM audit_log WHERE entity = 'subscriptions' AND json_extract(after_json, '$.capacity_override_note') = 'تغطية مؤقتة — مدرس في إجازة'")).toBe(1);
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء بيتقرا من سجل المراجعة وقت العرض — مفيش عمود ومفيش backfill.
+    const withOverride = await req('GET', `/subscriptions/${ok.json.subscription.id}`, 'owner');
+    expect(withOverride.status).toBe(200);
+    expect(withOverride.json.subscription.capacity_override).toMatchObject({ reason_key: 'temporary_coverage', note: 'تغطية مؤقتة — مدرس في إجازة' });
+    expect(withOverride.json.subscription.capacity_override.by).toBeTruthy();
+    expect(typeof withOverride.json.subscription.capacity_override.at).toBe('string');
+    // اشتراك من غير استثناء: الصف مش بيرجع خالص.
+    const withoutOverride = await req('GET', `/subscriptions/${s1.json.subscription.id}`, 'owner');
+    expect(withoutOverride.status).toBe(200);
+    expect(withoutOverride.json.subscription.capacity_override).toBeUndefined();
     await flush();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'teacher_near_capacity'")).toBe(1);
   });

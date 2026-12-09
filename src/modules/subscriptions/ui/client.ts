@@ -23,6 +23,8 @@ export const readSubscriptions=(me:Me)=>{const s=permissionScope(me,'subscriptio
 export const readPackages=(me:Me)=>permissionScope(me,'subscriptions.read')==='all';
 export const readLessons=(me:Me)=>{const s=permissionScope(me,'subscriptions.read');return s==='all'||s==='own';};
 export const seeMoney=(me:Me)=>permissionScope(me,'billing.read')==='all';
+/** قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): سعر الباقة السارية يتاح لأي حد بيقدر ينشئ اشتراك، مش فلوس. */
+export const seePrices=(me:Me)=>seeMoney(me)||permissionScope(me,'subscriptions.price')==='all';
 export const seeNotes=(me:Me)=>permissionScope(me,'subscriptions.write')==='all';
 export const readFamilyNames=(me:Me)=>readSubscriptions(me)&&!!permissionScope(me,'families.read');
 export const inFamilyNamesScope=(me:Me,f:FamilyNames)=>permissionScope(me,'families.read')==='all'||(permissionScope(me,'families.read')==='own'&&f.assignee_id===me.user.id);
@@ -46,6 +48,8 @@ function parseSubscription(v:unknown,me:Me):Subscription{
   if(!record(v)||!nonempty(v.id)||!nonempty(v.child_id)||!nonempty(v.family_id)||!nonempty(v.teacher_id)||!oneOf(v.status,SUBSCRIPTION_STATUS_KEYS)||!oneOf(v.source,['manual','import'] as const)||!isIsoDate(v.start_date)||!nullableDate(v.end_date)||!nullableInstant(v.paused_at)||!nullableDate(v.pause_return_date)||!(v.pause_reservation_state===null||oneOf(v.pause_reservation_state,['held','released'] as const))||!nullableDate(v.pause_hold_until)||!nullableDate(v.pause_warning_on)||!nullableDate(v.pause_released_on)||!(v.stop_reason_key===null||oneOf(v.stop_reason_key,STOP_REASON_KEYS))||!nullableId(v.replaces_subscription_id)||!isIanaZone(v.schedule_tz)||!nullableDate(v.lessons_generated_until)||!(v.reference===undefined||v.reference===null||(typeof v.reference==='string'&&/^SUB\/\d{4}\/\d{5}$/.test(v.reference)))||!Array.isArray(v.schedules)||!instant(v.created_at)||!instant(v.updated_at))throw malformed();
   const schedules=v.schedules.map(parseSchedule);if(!unique(schedules))throw malformed();
   const out:Subscription={reference:(v.reference??null) as string|null,id:v.id,child_id:v.child_id,family_id:v.family_id,teacher_id:v.teacher_id,package:v.package===null?null:parsePackageRef(v.package),status:v.status,source:v.source,start_date:v.start_date,end_date:v.end_date,paused_at:v.paused_at,pause_return_date:v.pause_return_date,pause_reservation_state:v.pause_reservation_state,pause_hold_until:v.pause_hold_until,pause_warning_on:v.pause_warning_on,pause_released_on:v.pause_released_on,stop_reason_key:v.stop_reason_key,replaces_subscription_id:v.replaces_subscription_id,schedule_tz:v.schedule_tz,lessons_generated_until:v.lessons_generated_until,schedules:orderedSchedules(schedules),created_at:v.created_at,updated_at:v.updated_at};
+  // الاستثناء على حد الساعات (٩ ديسمبر ٢٠٢٦): بيرجع من السجل وقت القراءة. شكل غير متوقع = الصف بيتشال، مش الشاشة.
+  if(record(v.capacity_override)&&typeof v.capacity_override.reason_key==='string'&&(v.capacity_override.by===null||typeof v.capacity_override.by==='string')&&typeof v.capacity_override.at==='string')out.capacity_override={reason_key:v.capacity_override.reason_key,note:typeof v.capacity_override.note==='string'?v.capacity_override.note:null,by:(v.capacity_override.by??null) as string|null,at:v.capacity_override.at};
   if(seeMoney(me)){
     if(v.agreed_amount!==undefined&&v.agreed_amount!==null){if(!validMoney(v.agreed_amount))throw malformed();out.agreed_amount=v.agreed_amount;}
     if(v.currency!==undefined&&v.currency!==null){if(!validCurrency(v.currency))throw malformed();out.currency=v.currency;}
@@ -57,7 +61,7 @@ function parseSubscription(v:unknown,me:Me):Subscription{
 function parsePackage(v:unknown,me:Me):Package{
   if(!record(v)||typeof v.active!=='boolean')throw malformed();
   const out:Package={...parsePackageRef(v),active:v.active};
-  if(seeMoney(me)&&v.prices!==undefined){if(!Array.isArray(v.prices))throw malformed();const prices=v.prices.map(parsePrice);if(!unique(prices))throw malformed();out.prices=prices;}
+  if(seePrices(me)&&v.prices!==undefined){if(!Array.isArray(v.prices))throw malformed();const prices=v.prices.map(parsePrice);if(!unique(prices))throw malformed();out.prices=prices;}
   return out;
 }
 function array(data:unknown,key:string):unknown[]{if(!record(data)||!Array.isArray(data[key]))throw malformed();return data[key] as unknown[];}
@@ -270,7 +274,7 @@ export async function bookingClash(me:Me,p:{teacher_id:string;child_id:string;pa
   });
 }
 export async function bookingPrice(me:Me,packageId:string,currency:string,startDate:string,signal:AbortSignal):Promise<Price|null>{
-  if(!canBookSubscription(me)||!seeMoney(me))throw denied();
+  if(!canBookSubscription(me)||!seePrices(me))throw denied();
   if(!nonempty(packageId)||!validCurrency(currency))throw invalid();
   const q=new URLSearchParams({package_id:packageId,currency,...(isIsoDate(startDate)?{start_date:startDate}:{})});
   const v=await api<unknown>('GET','/subscriptions/booking/price?'+q.toString(),undefined,signal);

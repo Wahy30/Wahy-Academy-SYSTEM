@@ -29,9 +29,9 @@ describe('سبب تعطيل الزرار بيسمّي الحالة والخطو�
   // 9 ديسمبر 2026 (قرار المالك): سبب الأثر الرجعي بقى خانة في العقد، مش سطر تعطيل مكتوب في الشاشة.
   it('البداية في الماضي: السبب خانة إجبارية في العقد، ومش سبب تعطيل مكرر', () => {
     expect(bookingBlockReason({ ...draft, start_date: PAST, backdate_reason: '' }, ctx()) ?? '').not.toContain('سبب الإدخال بأثر رجعي');
-    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: true, capacityOverride: false });
+    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: true, capacityOverride: false, overrideAtLimit: false });
     expect(specs.find(spec => spec.name === 'backdate_reason')).toMatchObject({ required: true, id: 'booking-backdate' });
-    expect(bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false }).some(spec => spec.name === 'backdate_reason')).toBe(false);
+    expect(bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false, overrideAtLimit: false }).some(spec => spec.name === 'backdate_reason')).toBe(false);
   });
   it('السبب مكتوب: رسالة الأثر الرجعي بتختفي', () => {
     const d = { ...draft, start_date: PAST, backdate_reason: 'تسجيل متأخر' };
@@ -57,7 +57,7 @@ describe('سبب تعطيل الزرار بيسمّي الحالة والخطو�
     expect(bookingBlockReason({ ...draft, child_id: OTHER_CHILD }, ctx())).toBe('الطفل المختار مش من أطفال الأسرة دي. اختار الطفل من القايمة.');
   });
   it('الحقول الناقصة بقت خانات إجبارية في العقد، مش سطر تعطيل', () => {
-    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false });
+    const specs = bookingFields({ fixedFamily: false, slotsNeeded: 2, needsBackdate: false, capacityOverride: false, overrideAtLimit: false });
     expect(specs.filter(spec => spec.required).map(spec => spec.name)).toEqual(['family_id', 'child_id', 'teacher_id', 'package_id', 'start_date', 'currency', 'tz']);
     // المنطقة الزمنية خانة بقاعدتها: الاسم اللي النطام مش عارفه بيترفض.
     const tz = specs.find(spec => spec.name === 'tz')!;
@@ -131,6 +131,11 @@ describe('الفورم: البداية في الماضي والسبب فاضي',
     const write = vi.spyOn(client, 'writeSubscription').mockResolvedValue({ subscription: { ...draft } as never, capacity });
     await render(<SubscriptionForm me={actor} labels={subLabels} onCancel={vi.fn()} onSaved={vi.fn()} />);
     await fillForm(PAST);
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): المدرس هنا واصل الحد، فخانة استثناء السعة بقت إجبارية في العقد.
+    // التست ده عن **سبب الأثر الرجعي**، فبنملأ الاستثناء الأول عشان نقيس اللي جايين نقيسه.
+    await set('سبب تجاوز سعة المدرس', 'temporary_coverage');
+    // والملاحظة الحرة كمان — عند الحد الخانتين إجباريين في العقد، والتست ده بيقيس سبب الأثر الرجعي.
+    await set('اكتب سبب تجاوز حد الساعات', 'تغطية مؤقتة');
     const reason = fieldByLabel<HTMLTextAreaElement>(host, 'سبب الإدخال بأثر رجعي', 'textarea')!;
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(reason, 'تسجيل متأخر'); reason.dispatchEvent(new Event('input', { bubbles: true })); });
     expect(host.textContent).not.toContain(BACKDATE);

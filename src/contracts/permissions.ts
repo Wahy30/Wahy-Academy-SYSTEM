@@ -27,6 +27,9 @@ export const PERMISSIONS = [
   'subscriptions.write',
   'subscriptions.attendance',
   'subscriptions.aggregate',
+  // قرار ٩ ديسمبر ٢٠٢٦ (قرار المالك): «سعر الباقة السارية» صلاحية ضيقة مستقلة عن billing.read.
+  // أي حد بيقدر ينشئ اشتراك لازم يشوف السعر عشان يختار؛ الفلوس الفعلية تفضل على billing.read.
+  'subscriptions.price',
   // قرار ٩ ديسمبر ٢٠٢٦ (اختيار الأب): كشف المدرس الشهري (حصص/ساعات/تقارير/تقييم لكل مدرس) صلاحية مستقلة.
   // مش `subscriptions.aggregate` — التسويق شايلها، وكان بيوصل الكشف ويرجّع `teacher_id` لكل صف.
   // ومش `teachers.hours.read` — دي المدرس شايلها بنطاق own، وكانت هتجاوب «المدرس يشوف كشفه؟» من غير قرار.
@@ -225,6 +228,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     // قرار المالك 5 ديسمبر 2026 (Q55، معيار أودو): الشاتر بيظهر لأي حد عنده قراءة على السجل،
     // والمبيعات بتفتح أسرها فلازم تشوف سجلها. قراءة بس — مفيش chatter.post.
     'chatter.read': 'own',
+    // قرار المالك ٩ ديسمبر ٢٠٢٦: اللي بيبيع لازم يشوف سعر الباقة السارية — بالصلاحية الضيقة بس،
+    // مش billing.read. المبيعات لسه مش شايفة agreed_amount ولا فواتير ولا مدفوعات ولا كشف حساب.
+    'subscriptions.price': 'all',
     'adSpend.read': 'all',
     'reports.read': 'team',
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -244,6 +250,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'subscriptions.write': 'all',
     'subscriptions.attendance': 'all',
     'subscriptions.aggregate': 'all',
+    'subscriptions.price': 'all',
     'teacherReports.read': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',
@@ -289,6 +296,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'subscriptions.write': 'تعديل الاشتراكات',
   'subscriptions.attendance': 'تسجيل الحضور',
   'subscriptions.aggregate': 'أرقام الاشتراكات المجمعة',
+  'subscriptions.price': 'سعر الباقة السارية',
   'teacherReports.read': 'قراءة كشف المدرس الشهري',
   'progressReports.read': 'قراءة تقارير التقدم',
   'progressReports.write': 'كتابة تقارير التقدم',
@@ -353,6 +361,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'subscriptions.write': 'الاشتراكات والحضور',
   'subscriptions.attendance': 'الاشتراكات والحضور',
   'subscriptions.aggregate': 'الاشتراكات والحضور',
+  'subscriptions.price': 'الاشتراكات والحضور',
   'teacherReports.read': 'المدرسين',
   'progressReports.read': 'تقارير التقدم',
   'progressReports.write': 'تقارير التقدم',

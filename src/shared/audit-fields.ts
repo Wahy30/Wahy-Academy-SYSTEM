@@ -43,7 +43,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   out_of_market: 'خارج السوق', timezone: 'المنطقة الزمنية', timezone_source: 'مصدر المنطقة الزمنية',
   contact_opt_out: 'موقوف من الرسائل', ads_opt_out: 'موقوف من الإعلانات', stage_key: 'المرحلة',
   // اشتراك/تجربة
-  capacity_override_reason_key: 'سبب تجاوز السعة', pause_note: 'ملاحظة التعليق',
+  capacity_override_reason_key: 'سبب تجاوز السعة', capacity_override_note: 'ملاحظة تجاوز السعة', pause_note: 'ملاحظة التعليق',
   pause_warning_on: 'تحذير التعليق', stop_note: 'ملاحظة الإيقاف', stop_reason_key: 'سبب الإيقاف',
   report_level: 'مستوى التقرير', report_plan: 'خطة التقرير',
   report_lessons_per_week: 'حصص التقرير أسبوعيًا', default_join_url: 'لينك الحصة الافتراضي',

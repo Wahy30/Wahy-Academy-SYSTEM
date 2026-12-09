@@ -52,6 +52,8 @@ async function fill() {
     await act(async () => { day.value = String(slots[i]!.weekday); day.dispatchEvent(new Event('change', { bubbles: true })); });
     await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(time, slots[i]!.start_local); time.dispatchEvent(new Event('input', { bubbles: true })); });
   }
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك، خيار أ): المدرس واصل الحد، فسبب الاستثناء والملاحظة إجباريين قبل الإرسال.
+  await set('سبب تجاوز سعة المدرس', 'temporary_coverage'); await set('اكتب سبب تجاوز حد الساعات', 'تغطية مؤقتة');
 }
 
 function Harness({ opened }: { opened: (id: string) => void }) {

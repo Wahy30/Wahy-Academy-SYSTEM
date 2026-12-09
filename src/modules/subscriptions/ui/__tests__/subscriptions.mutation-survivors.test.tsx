@@ -137,12 +137,18 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     for(const label of pauseFields)expect(terms).toContain(label);
   });
 
-  it('packages_money_hint_hidden_without_billing_read_not_just_price_cells',async()=>{
-    backend();await render(<Packages me={without(me(),'billing.read')} labels={subLabels.packages}/>);
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الهينت بقى مربوط بصلاحية السعر الضيقة مش بـbilling.read،
+  // فالغياب المقاس بقى غياب الاتنين. الخلية نفسها والهينت بيتحركوا مع بعض — ده اللي التست بيحميه.
+  it('packages_money_hint_hidden_without_any_price_permission_not_just_price_cells',async()=>{
+    backend();await render(<Packages me={without(without(me(),'billing.read'),'subscriptions.price')} labels={subLabels.packages}/>);
     expect(host.textContent).toContain('باقة تجريبية مخصصة');
     expect(host.textContent).not.toContain('الأسعار الحالية للقراءة فقط');
     expect(host.textContent).not.toContain('مش عرض سعر لاشتراك مستقبلي');
     expect(host.textContent).not.toContain('افتراض غير مؤكد');
+  });
+  it('packages_money_hint_present_with_narrow_price_permission',async()=>{
+    backend();await render(<Packages me={without(me(),'billing.read')} labels={subLabels.packages}/>);
+    expect(host.querySelector('p.hint')?.textContent).toContain('الأسعار الحالية للقراءة فقط');
   });
   it('packages_money_hint_present_with_billing_read_positive_control',async()=>{
     backend();await render(<Packages me={me()} labels={subLabels.packages}/>);

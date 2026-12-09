@@ -16,6 +16,8 @@ export type BookingFieldsOptions = {
   needsBackdate: boolean;
   /** الحساب مسموح له يتجاوز السعة ← خانة السبب بتظهر (اختيارية: السيرفر هو اللي بيقرر التجاوز). */
   capacityOverride: boolean;
+  /** المدرس واصل الحد ← السبب إجباري (قرار المالك ٩ ديسمبر ٢٠٢٦)، والملاحظة الحرة كمان. */
+  overrideAtLimit: boolean;
 };
 
 /** المنطقة الزمنية معروفة للنطام؟ نفس الفحص اللي السيرفر بيعمله وقت الحساب.
@@ -46,7 +48,9 @@ export function bookingFields(options: BookingFieldsOptions): readonly FieldSpec
   fields.push({ name: 'tz', id: 'booking-tz', label: 'المنطقة الزمنية', required: true, rule: value => (value.trim() !== '' && !validZone(value.trim()) ? 'timezoneInvalid' : null) });
   // المواعيد مجموعة: العدد المطلوب جاي من الباقة، والصفوف لكل واحد معرّف خاص عشان الملخص يودّي على الصف الغلط.
   if (options.slotsNeeded > 0) fields.push({ name: 'schedules', id: 'booking-slot-0', label: 'مواعيد الحصص', kind: 'group' });
-  if (options.capacityOverride) fields.push({ name: 'override_reason', id: 'booking-override', label: 'سبب استثناء حد الساعات' });
+  if (options.capacityOverride) fields.push({ name: 'override_reason', id: 'booking-override', label: 'سبب استثناء حد الساعات', required: options.overrideAtLimit });
+  // ٩ ديسمبر ٢٠٢٦ (QA SUB/2026/00185): المفتاح تصنيف مش سبب — عند الحد السبب الحقيقي ملاحظة حرة إجبارية.
+  if (options.capacityOverride && options.overrideAtLimit) fields.push({ name: 'override_note', id: 'booking-override-note', label: 'اكتب سبب تجاوز حد الساعات', required: true });
   return fields;
 }
 

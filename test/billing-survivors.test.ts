@@ -331,7 +331,7 @@ describe('billing family merge ownership, audit and replay',()=>{
     const a=await family(1),b=await family(2),c=await family(3);
     expect((await post(pay(a,[allocation(await invoice(a))]))).status).toBe(200);
     await markMerged(a,b);const tx=await plan(a,b);await markMerged(b,c);const before=await snapshot();
-    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:STALE});
+    await expect(tx.commitByRuntime()).rejects.toMatchObject({code:'conflict',message:REASON_TEXT.family_merged});
     expect(await snapshot()).toEqual(before);
     await (await plan(a,b)).commitByRuntime();
     for(const table of ['invoices','payments'])expect((await rows(table))[0]!.family_id).toBe(c);

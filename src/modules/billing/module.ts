@@ -80,6 +80,8 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/exchange-rates', handler:'createExchangeRateRoute', permission:'billing.recordPayment' },
     // M25: audit view (owner only).
     { method:'GET', path:'/billing/ledger/audit', handler:'ledgerAuditRoute', permission:'billing.recordPayment' },
+    // ٩ ديسمبر ٢٠٢٦: قايمة منفّذي السجل لفلتر «المستخدم» — نفس بوابة السجل بالحرف.
+    { method:'GET', path:'/billing/ledger/audit/actors', handler:'ledgerAuditActorsRoute', permission:'billing.recordPayment' },
     // M6: account catalog (owner only).
     { method:'GET', path:'/billing/ledger/cash-accounts', handler:'cashAccountsRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/ledger/opening-balances', handler:'openingBalancesRoute', permission:'billing.recordPayment' },

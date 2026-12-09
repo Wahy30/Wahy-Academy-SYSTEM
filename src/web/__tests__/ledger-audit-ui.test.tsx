@@ -46,7 +46,10 @@ describe('ledger audit screen', () => {
     for (const r of ['admin', 'sales', 'teacher'] as const) expect(canOpenPage(me(r), 'ledgerAudit')).toBe(false);
   });
   it('shows nothing and calls nothing for an admin; the owner sees who did it', async () => {
-    const fetch = vi.fn(async () => json({ events: [ev({})], next_cursor: null })); vi.stubGlobal('fetch', fetch);
+    // ٩ ديسمبر ٢٠٢٦ (R-49): الشاشة بقت تطلب قاموس المنفّذين كمان — الموك لازم يرد على المسارين.
+    const fetch = vi.fn(async (url: string) => url.includes('/ledger/audit/actors')
+      ? json({ actors: [{ value: 'u_owner', name: 'مالك تجريبي', count: 1 }] })
+      : json({ events: [ev({})], next_cursor: null, total: 1 })); vi.stubGlobal('fetch', fetch);
     await act(async () => root.render(<LedgerAudit me={me('admin')} />));
     expect(fetch).not.toHaveBeenCalled(); expect(host.querySelector('table')).toBeNull();
     act(() => root.unmount()); root = createRoot(host);

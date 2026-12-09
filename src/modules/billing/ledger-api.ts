@@ -8,6 +8,7 @@ import { readInvoiceLedger } from './invoice-page';
 import { readPeriodState, changePeriodLock } from './ledger-periods';
 import { readPeriodCloseChecklist } from './ledger-close-checklist';
 import { readPostingDeferrals,acceptReconciliationIssue,recomputeReconciliation } from './ledger-reconciliation';
+import { readLedgerAuditActors } from './ledger-audit';
 import { readAgingReport } from './aging';
 import { invalid, readJson } from './validation';
 import { readJson as readGeneralJson } from '../../shared/body';
@@ -111,10 +112,13 @@ export const invoiceActivityRoute: RouteHandler = async (c) => {
 };
 export const ledgerAuditRoute: RouteHandler = async (c) => {
   // قراءة: المالك والمحاسب (قرار 5 ديسمبر) — الكتابة جوّه الشاشة للمالك بس.
-  const ctx = await financeReadCtx(c, 'AC'), q = noQuery(c, ['limit', 'after', 'entity', 'entity_id']);
+  const ctx = await financeReadCtx(c, 'AC'), q = noQuery(c, ['limit', 'after', 'entity', 'entity_id', 'actor', 'from', 'to', 'q']);
   // فلتر الكيان (قرار أحمد 1:40 ص): نفس المسار، مفيش مسار جديد.
-  return c.json(await readLedgerAudit(ctx, { limit: page(q, 50), after: one(q, 'after'), entity: one(q, 'entity'), entity_id: one(q, 'entity_id') }));
+  // ٩ ديسمبر ٢٠٢٦ (عيب QA R-49): المستخدم والفترة والبحث كمان على نفس المسار — فلترة على السيرفر، مفيش فلترة في الواجهة.
+  return c.json(await readLedgerAudit(ctx, { limit: page(q, 50), after: one(q, 'after'), entity: one(q, 'entity'), entity_id: one(q, 'entity_id'), actor: one(q, 'actor'), from: one(q, 'from'), to: one(q, 'to'), q: one(q, 'q') }));
 };
+/** GET /billing/ledger/audit/actors — قايمة المنفّذين اللي لهم صفوف في السجل، لفلتر «المستخدم» (٩ ديسمبر ٢٠٢٦). */
+export const ledgerAuditActorsRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'AC'); noQuery(c); return c.json(await readLedgerAuditActors(ctx)); };
 
 // ── M8/M9/M10: owner-entered gateway fee, opening balances and internal transfers. ──
 import { postInvoiceOpeningBalance } from './invoice-opening';

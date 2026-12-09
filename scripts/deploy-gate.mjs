@@ -97,6 +97,25 @@ for (const guard of GUARDS) {
   }
 }
 
+// ٩ ديسمبر ٢٠٢٦: الـCI بقى يمنع الدمج على `typecheck` (ruleset)، والبوابة المحلية مكانتش
+// بتشغّله خالص — يعني خطأ نوع بيمنع الدمج وبينشر. البوابة لازم تكون أوسع من الـCI مش أضيق.
+// نفس التلاتة اللي في `.github/workflows/full-tests.yml` بالحرف.
+const TSCONFIGS = ['tsconfig.worker.json', 'tsconfig.web.json', 'tsconfig.test.json'];
+for (const cfg of TSCONFIGS) {
+  const tsc = spawnSync(process.execPath, [join(root, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', cfg], { cwd: root, encoding: 'utf8' });
+  const tscCode = tsc.status === null ? 1 : tsc.status;
+  if (tscCode === 0) {
+    console.log(`✔ typecheck ${cfg}`);
+    continue;
+  }
+  failed++;
+  const out = `${tsc.stdout ?? ''}${tsc.stderr ?? ''}`;
+  const errors = out.split('\n').filter((l) => /error TS\d+/.test(l));
+  console.log(`✘ typecheck ${cfg} — ${errors.length || '?'} خطأ`);
+  for (const line of errors.slice(0, 3)) console.log(`  ${line.trim()}`);
+  if (errors.length > 3) console.log(`  … و${errors.length - 3} كمان`);
+}
+
 // تقرير الطبقات مش بوابة على الزيادة (قرار أحمد ٩:١١: الزيادة من تحويل على كومبوننت مشترك مقبولة)،
 // بس بيفضل بوابة على فشل تشغيله، وطباعة المجاميع جزء من كل تقرير نشر.
 // ٩ ديسمبر ٢٠٢٦: كان بيتشغّل من غير --check، والـCI بيشغّله بـ--check (layering.yml).

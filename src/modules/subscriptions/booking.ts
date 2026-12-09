@@ -76,7 +76,12 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   ctx.tx.assert(TEACHER_MAX_UNCHANGED_SQL, [teacherId, t.max_weekly_minutes], 'teacher_capacity_limit_changed');
   let override: string | null = null;
   if (exceedsBlockPercent(total, t.max_weekly_minutes, block) && total > before) {
-    if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): السبب مش اختياري. الحساب اللي يقدر يستثني بياخد 400 مربوط بالخانة
+    // (عشان الرسالة تظهر تحتها)، واللي مش من حقه يستثني بيفضل ياخد 409 teacher_at_capacity.
+    if (isAdmin(ctx.auth) && (input.capacity_override_reason_key === undefined || input.capacity_override_reason_key === '')) {
+      throw new ApiError('validation', 'capacity_override_reason_key required when the teacher is at the weekly limit', 'field_required', 'capacity_override_reason_key');
+    }
+    if (!isAdmin(ctx.auth)) {
       throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity', 'teacher_at_capacity');
     }
     override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');

@@ -10,8 +10,8 @@ export function CapacityWarning({capacity}:{capacity:BookingCapacity}){
 /** ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء مش «اختياري». الخانة بتظهر بس لما المدرس واصل الحد
  *  (يعني الحجز الجديد لازم يتجاوزه)، وساعتها السبب إجباري — لأنه هو اللي بيظهر في التفاصيل وفي سجل المراجعة.
  *  لو مش واصل الحد، الخانة مش موجودة خالص بدل ما تقعد فاضية اختيارية. */
-export function CapacityOverride({me,capacity,value,disabled,onChange}:{me:Me;capacity:BookingCapacity|null|undefined;value:string;disabled:boolean;onChange:(v:string)=>void}){
+export function CapacityOverride({me,capacity,value,disabled,message,onChange}:{me:Me;capacity:BookingCapacity|null|undefined;value:string;disabled:boolean;message?:string;onChange:(v:string)=>void}){
   if(!canOverrideCapacity(me)||!capacity?.at_limit)return null;
   const labels=CAPACITY_OVERRIDE_KEYS.map(key=>({key,label:CAPACITY_OVERRIDE_LABELS[key],default_label:CAPACITY_OVERRIDE_LABELS[key],customized:false}));
-  return <><LabelSelect label="سبب تجاوز حد الساعات" required emptyLabel="اختار السبب" value={value} disabled={disabled} onChange={onChange} options={CAPACITY_OVERRIDE_KEYS.map(k=>({key:k,label:labelFor(labels,k)}))}/><p className="hint">سبب تجاوز حد الساعات مطلوب — ده اللي هيظهر في التفاصيل وفي سجل المراجعة.</p></>;
+  return <><LabelSelect label="سبب تجاوز حد الساعات" required emptyLabel="اختار السبب" value={value} disabled={disabled} invalid={!!message} message={message} onChange={onChange} options={CAPACITY_OVERRIDE_KEYS.map(k=>({key:k,label:labelFor(labels,k)}))}/><p className="hint">سبب تجاوز حد الساعات مطلوب — ده اللي هيظهر في التفاصيل وفي سجل المراجعة.</p></>;
 }

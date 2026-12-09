@@ -244,6 +244,27 @@ describe('booking DOM, loader gates and submit',()=>{
     expect(host.textContent).not.toContain('البيانات اتغيّرت');
     expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
   });
+  it('رفض السبب الناقص من السيرفر بيظهر تحت خانة السبب مش كخطأ عام',async()=>{
+    loaders();
+    vi.spyOn(client,'writeSubscription').mockRejectedValue(new HttpError(400,'validation',undefined,undefined,'سبب تجاوز حد الساعات مطلوب — ده اللي هيظهر في التفاصيل وفي سجل المراجعة.'));
+    vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
+    await render(form(me('owner')));
+    await set('الأسرة',family.id);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);await set('الباقة',pkg.id);
+    await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);await set('عملة الاشتراك','EGP');
+    for(let i=0;i<slots.length;i++){
+      await click('إضافة موعد');
+      const row=host.querySelectorAll('.booking-slot')[i]!;
+      const day=row.querySelector<HTMLSelectElement>('select')!,time=row.querySelector<HTMLInputElement>('input[type=time]')!;
+      await act(async()=>{day.value=String(slots[i]!.weekday);day.dispatchEvent(new Event('change',{bubbles:true}));});
+      await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(time,slots[i]!.start_local);time.dispatchEvent(new Event('input',{bubbles:true}));});
+    }
+    await click('تأكيد إنشاء الاشتراك');
+    // الرسالة جوه الخانة: فيه عنصر رسالة مرتبط بالـselect، والزرار فضل شغال (مفيش قفل).
+    // الرسالة بتظهر مرتين: التلميح الثابت تحت الخانة + رسالة الرفض نفسها في مكانها.
+    const count=(host.textContent??'').split('سبب تجاوز حد الساعات مطلوب').length-1;
+    expect(count).toBe(2);
+    expect(host.querySelector('select')).toBeTruthy();
+  });
   it('create requires explicitly chosen currency even when all other fields valid and server at limit',async()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:created,capacity}),snapshot=vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
     await render(form(me('coordinator'),undefined,save));expect(input('عملة الاشتراك')?.value).toBe('');expect(host.textContent).toContain('محتاجة تأكيد المالك');expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();

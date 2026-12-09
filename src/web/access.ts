@@ -31,6 +31,7 @@ export function canOpenPage(me: Me, page: Page): boolean {
     case 'conversations': return can(me, 'families.read') && me.user.role !== 'accountant';
     case 'broadcasts': return can(me, 'broadcasts.draft');
     case 'progressReports': return can(me, 'progressReports.read');
+    case 'progressMonthly': return can(me, 'progressReports.read'); // نفس مفتاح القايمة — مفيش كود صلاحية جديد
     case 'progressReport': return can(me, 'progressReports.read');
     case 'teachers': return can(me, 'teachers.read');
     case 'trials': return can(me, 'trials.read');

@@ -72,6 +72,8 @@ export const ROUTE_TABLE = {
     { key: 'lessons.record', label: 'حصة', section: 'education', args: { record: '*' }, parent: 'lessons' },
   ],
   progressReports: [{ key: 'progressReports', label: 'تقارير التقدم', section: 'education' }],
+  // ملخص الشهر (٩ ديسمبر ٢٠٢٦): قراءة بس — تابع لقايمة التقارير، والرجوع من الشريط.
+  progressMonthly: [{ key: 'progressMonthly', label: 'تقرير التقدم الشهري', section: 'education', parent: 'progressReports' }],
   // صفحة الكتابة الكاملة: سجل بيتبع قايمة التقارير — والرجوع للقايمة من الشريط نفسه.
   progressReport: [{ key: 'progressReport', label: 'تقرير تقدم', section: 'education', parent: 'progressReports' }],
   // المهام: القايمة والإنشاء والتفاصيل مسارات، والسجل المفتوح هويته في الرابط (#/tasks/<id>).

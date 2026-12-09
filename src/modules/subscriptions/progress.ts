@@ -155,21 +155,23 @@ export async function monthlyProgress(ctx: Omit<Ctx, 'tx'>, q: Record<string, st
   const average = total === 0 ? null : Math.round((distribution.reduce((sum, d) => sum + d.rating * d.count, 0) / total) * 10) / 10;
 
   const missingRows = await ctx.db.prepare(
-    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name,
-            p.content_state AS content_state
+    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, f.parent_name AS family_name,
+            s.teacher_id, t.name AS teacher_name, p.content_state AS content_state
      FROM subscriptions s
      JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL
      JOIN teachers t ON t.id = s.teacher_id
+     LEFT JOIN families f ON f.id = s.family_id AND f.deleted_at IS NULL
      LEFT JOIN progress_reports p ON p.subscription_id = s.id AND ${live}
      WHERE ${inMonth} AND (p.id IS NULL OR p.content_state = 'draft')
      ORDER BY (p.id IS NOT NULL), t.name, c.name LIMIT 300`,
-  ).bind(...params).all<{ subscription_id: string; child_id: string; child_name: string | null; teacher_id: string; teacher_name: string | null; content_state: string | null }>();
+  ).bind(...params).all<{ subscription_id: string; child_id: string; child_name: string | null; family_name: string | null; teacher_id: string; teacher_name: string | null; content_state: string | null }>();
   const lag = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`);
   const daysLate = Number.isFinite(lag) ? Math.max(0, Math.round(lag / 86400000)) : 0;
   const items = (missingRows.results ?? []).map((r) => ({
     subscription_id: r.subscription_id,
     child_id: r.child_id,
     child_name: r.child_name,
+    family_name: r.family_name,
     teacher_id: r.teacher_id,
     teacher_name: r.teacher_name,
     state: r.content_state === 'draft' ? ('draft' as const) : ('missing' as const),

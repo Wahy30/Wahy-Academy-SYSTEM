@@ -25,7 +25,7 @@ function monthOptions(now: Date): FilterOption[] {
   return out;
 }
 
-export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: string, month?: string) => void }) {
+export function ProgressReports({ me, onOpen, onOpenMonthly }: { me: Me; onOpen: (reportId: string, month?: string) => void; onOpenMonthly?: () => void }) {
   const pending = useResource<Pending>('progress-pending', s => api('GET', '/progress-reports/pending', undefined, s));
   const pendingMonth = pending.resource.status === 'ready' ? pending.resource.data.month : undefined;
   const [nameInput, setNameInput] = useState(''), [statusFilter, setStatusFilter] = useState(''), [monthFilter, setMonthFilter] = useState(''), [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
@@ -61,7 +61,7 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
   const searchCfg = { label: 'بحث باسم الطالب أو الأسرة أو المدرس', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الطالب أو الأسرة أو المدرس' };
   const registered = useToolbar({ search: searchCfg, filters, facets, actions, cursorPager }, JSON.stringify([nameInput, statusFilter, monthFilter, cursors, list.resource.status, cursorPager?.next ?? null]));
   return <section dir="rtl">
-    <PageHeader><p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
+    <PageHeader>{onOpenMonthly && <LinkButton type="button" onClick={onOpenMonthly}>ملخص الشهر</LinkButton>}<p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
     {writer && <section><h3>محتاجين تقرير الشهر ده {pending.resource.status === 'ready' && `(${pending.resource.data.month})`}</h3>
       {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState code={pending.resource.code} read network={pending.resource.network} retry={pending.reload} />}
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :

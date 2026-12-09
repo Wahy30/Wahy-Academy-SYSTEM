@@ -18,7 +18,9 @@ const extensions = ['.ts', '.tsx', '.js', '.jsx', '.mts', '.cts', '.mjs', '.cjs'
 // ولا في المستورد، الناقص هو السطر هنا. آخر مرة اتكررت: actions/AddButton.tsx اتسجل في ecd923e9
 // بعد ما طلع مخالفتين (unclassified + upward من actions/index.ts)، والملف نفسه مكانش فيه عيب.
 const foundation = new Set(['access.ts','api.ts','design-tokens.ts','directory.ts','error-text.ts','format.ts','hash-route.ts','labels.ts','local-drafts.ts','logout-pending.ts','resource-cache.ts','routes.ts','shell/sections.ts','useMutation.ts','useResource.ts','use-panel-history.ts','use-optional-read.ts']);
-const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPages.tsx','main.tsx','ownerDashboard.css']);
+// ٩ ديسمبر ٢٠٢٦: ProgressMonthly.tsx شاشة ملخص الشهر — قراءة بس من الـAPI، بتتركّب من App.tsx،
+// فمكانها طبقة التركيب زي OwnerDashboard.tsx (ونقلها هنا من الموديول هو اللي منع زيادة دين (أ)).
+const composition = new Set(['App.tsx','Home.tsx','OwnerDashboard.tsx','PublicPages.tsx','main.tsx','ownerDashboard.css','ProgressMonthly.tsx']);
 // عناصر واجهة مشتركة (طبقة ١): بتستورد الأساس بس، وأي طبقة أعلى بتستوردها.
 const globals = new Set(['ControlPanel.tsx','Navigation.tsx','search.tsx','unsaved-prompt.tsx','AppLauncher.tsx','AppLauncher.css','control-panel.css','styles.css',
   'page-title.tsx','page-description.ts','reason-lines.ts','nav-guard.tsx','Breadcrumbs.tsx',

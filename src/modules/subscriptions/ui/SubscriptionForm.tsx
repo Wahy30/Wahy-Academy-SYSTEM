@@ -125,6 +125,9 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // الزرار بقى شغال والضغطة بتطلّع كل الخانات الناقصة مرة واحدة (بدل ما كان مقفول وبيقول سبب واحد في المرة).
   // السطر ده بقى للموانع اللي مش خانات: قفل الطور، فحص السعة، والبيانات المحمّلة اللي مش متطابقة.
   const fieldsOk=validateFields(specs,draft,problems).valid;
+  // ٩ ديسمبر ٢٠٢٦: رفض السيرفر المربوط بخانة السبب بيظهر تحتها، مش كخطأ عام فوق الفورم.
+  const overrideServerMessage=mutation.error&&mutation.error.text&&!draft.override_reason?mutation.error.text:undefined;
+  const overrideBinding=overrideServerMessage?{...form.field('override_reason'),message:overrideServerMessage}:form.field('override_reason');
   const blockReason=lock.message?lock.message
     :teacher&&capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
     :teacher&&capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
@@ -144,8 +147,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} slotErrors={draft.schedules.map((_,i)=>errorForId(form.result,`booking-slot-weekday-${i}`)?.message??errorForId(form.result,`booking-slot-start-${i}`)?.message)} groupMessage={errorForId(form.result,'booking-slot-0')?.message} tzBinding={form.field('tz')} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
-    <CapacityOverride me={me} binding={form.field('override_reason')} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
-    <MutationError state={mutation.error}/>
+    <CapacityOverride me={me} binding={overrideBinding} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
+    {!overrideServerMessage&&<MutationError state={mutation.error}/>}
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason)e.preventDefault();}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
 
     {lock.review&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;

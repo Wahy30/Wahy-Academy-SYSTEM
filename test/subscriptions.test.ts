@@ -419,7 +419,8 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect((await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'marketing')).status).toBe(403);
     // ١٢٠٪: التنسيق ممنوع؛ الإدارة من غير سبب ممنوعة؛ بسبب ← مسموح ومتسجل في audit.
     expect((await subscribe(c.childId, t, 30, [['19:00']])).status).toBe(409);
-    expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(409);
+    // ٩ ديسمبر ٢٠٢٦: الحساب اللي يقدر يستثني بياخد 400 مربوط بالخانة (السبب مطلوب)، مش 409 عام.
+    expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(400);
     // L-02: نص حر مرفوض — مفتاح ثابت بس.
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
     // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء مش اختياري — سبب فاضي أو مفقود فوق الحد بيترفض في السيرفر، مش في الشاشة بس.

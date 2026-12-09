@@ -138,6 +138,8 @@ export const ROUTE_TABLE = {
     { key: 'payrollOwn', label: 'مرتباتي', section: 'accounts' },
     { key: 'payrollOwn.record', label: 'استحقاق مرتب', section: 'accounts', args: { record: '*' }, parent: 'payrollOwn' },
   ],
+  // م14 (٩ ديسمبر ٢٠٢٦): صفحة أسعار المدرسين — تحت «المرتبات» ومش جوه «استحقاقات المدرسين».
+  teacherRates: [{ key: 'teacherRates', label: 'أسعار المدرسين', section: 'accounts' }],
   staff: [{ key: 'staff', label: 'العاملين', section: 'accounts' }],
   staffPayroll: [{ key: 'staffPayroll', label: 'مرتبات العاملين', section: 'accounts' }],
   users: [{ key: 'users', label: 'المستخدمين', section: 'settings' }],

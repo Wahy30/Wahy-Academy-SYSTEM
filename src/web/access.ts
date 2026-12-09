@@ -72,6 +72,9 @@ export function canOpenPage(me: Me, page: Page): boolean {
     // مش مفتاح payroll.read لوحده (المحاسب عنده payroll.read ومش من حقّه يشوف شاشات المرتبات الإدارية).
     // قرار المالك 6 ديسمبر: المحاسب بيقرأ المرتبات — بوابة PR نفسها بقت بتقبله، فالصفحة بتقبله بنفس السياسة (من غير أي زر إجراء).
     case 'payrollRead': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));
+    // م14: أسعار الساعة — نفس مفتاح القراءة اللي بيحرس الـAPI (GET /teachers/:id/rates = payroll.read).
+    // المحاسب بيقرأ (payroll.read: all)، والمدرس عنده own بس فالصفحة مقفولة عليه (الشاشة مالهاش معنى بـown).
+    case 'teacherRates': return permissionScope(me,'payroll.read')==='all';
     case 'payrollOwn': return me.user.role==='teacher'&&permissionScope(me,'payroll.read')==='own';
     // شاشة العاملين: قراءة الدليل لمن عنده payroll.read كامل، والتعديل بيتخفي جوّه الشاشة لغير المالك/الأدمن.
     case 'staff': return payrollAllowed('read',me.user.role,p=>permissionScope(me,p));

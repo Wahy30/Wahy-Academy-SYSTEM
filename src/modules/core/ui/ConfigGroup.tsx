@@ -80,10 +80,10 @@ function FlagRow({ flag }: { flag: ConfigFlag }) {
   const m = META[flag.key] ?? { label: 'إعداد مش معروف', kind: 'toggle' as Kind };
   const value = flag.type === 'bool' ? (flag.value === true ? 'مفعّل' : 'مقفول') : Array.isArray(flag.value) ? flag.value.join('، ') : String(flag.value);
   return <Panel variant="config" aria-label={m.label}>
-    <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
+    <FormSection legend={m.label}>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi>{value}</bdi>{flag.customized ? '' : ' (الافتراضي)'}</p>
       <p className="hint">الإعداد ده تشغيل/إيقاف مش رقم، فبيتعرض هنا للعلم وبيتغيّر من إعدادات النظام.</p>
-    </fieldset>
+    </FormSection>
   </Panel>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {

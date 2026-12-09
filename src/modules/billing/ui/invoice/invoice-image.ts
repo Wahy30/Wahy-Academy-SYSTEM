@@ -163,7 +163,7 @@ export function buildInvoiceImageModel(facts: Facts, data: FamilyData, id: strin
 
 /** نفس شكل الصورة بعد الإصدار، لكن من سجل الفاتورة المخزن (فواتير قديمة). خصم البند المخزن = خصم البند + نصيبه من خصم الفاتورة. */
 export interface StoredInvoice { void_reason?: string | null; returned_as_credit?: number | null; reference?: string | null; id: string; period_start: string; period_end: string; due_date: string; currency: 'USD' | 'EGP'; subtotal: number; discount_total: number; total: number;
-  family_name: string | null; family_name_state?: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null }[] }
+  family_name: string | null; family_name_state?: string | null; status?: string; paid_amount?: number | null; credit_applied?: number | null; credit_note_reduction?: number | null; remaining?: number | null; lines: { amount: number; discount_amount: number; child_name: string | null; package_key: string | null; subscription_reference?: string | null }[] }
 // م216: جملة تحويل الرصيد بتسمي المبلغ المتحول بالظبط. المبلغ بنفس moneyText بتاع باقي الصورة حرفيًا (أرقام لاتينية + نقطتين عشريتين + كود ISO) — قاعدة المالك إن كل رقم في المستند بشكل واحد. صفر أو null = الجملة مبتتقالش.
 // م219: المبلغ وحدة LTR معزولة (bidi isolate) عشان يطلع «40.00 USD» في العربي والإنجليزي، بنفس moneyText.
 const creditSentence = (n: number, cur: 'USD' | 'EGP', lang: InvoiceLang) => lang === 'ar' ? 'أُضيف ' + isolateLtr(moneyText(n, cur)) + ' إلى رصيد الأسرة عن هذه الفاتورة.' : isolateLtr(moneyText(n, cur)) + " was added to the family's credit balance for this invoice.";
@@ -204,7 +204,8 @@ export function buildStoredInvoiceModel(inv: StoredInvoice, packageLabels: Recor
   return {
     ...shell(lang, opt.academy ?? NO_ACADEMY, inv.id, inv.family_name, inv.period_start, inv.period_end, inv.due_date, inv.currency, inv.family_name_state, inv.reference ?? undefined),
     ...(balance ? { balance } : {}), ...(asOf ? { asOf } : {}),
-    lines: inv.lines.map(l => ({ label: nameOr(l.child_name, TEXT[lang]), sub: packageLabel(l.package_key, lang, packageLabels), price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
+    // ٠٢٠٧ (٩ ديسمبر ٢٠٢٦، قرار المالك): رقم الاشتراك جنب الباقة على البند المطبوع — البند = اشتراك واحد.
+    lines: inv.lines.map(l => ({ label: nameOr(l.child_name, TEXT[lang]), sub: [packageLabel(l.package_key, lang, packageLabels), l.subscription_reference ?? undefined].filter(Boolean).join(' · ') || undefined, price: m(l.amount), ...(l.discount_amount > 0 ? { discount: m(-l.discount_amount) } : {}), value: m(l.amount - l.discount_amount) })),
     totals: [...totalsRows(lang, inv.subtotal, inv.discount_total, inv.total, m), ...extra],
   };
 }

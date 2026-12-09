@@ -20,3 +20,4 @@ export * from './StatusNotice';
 export * from './ScreenTitle';
 export * from './ViewContainer';
 export { FormSection } from './FormSection';
+export { SectionTitle } from './SectionTitle';

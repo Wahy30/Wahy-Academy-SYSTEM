@@ -9,7 +9,7 @@
     "deep_ui_import": 0,
     "raw_form_control": 0,
     "raw_date_input": 0,
-    "raw_fieldset": 14,
+    "raw_fieldset": 12,
     "raw_table": 4
   },
   "files": {
@@ -21,7 +21,7 @@
     "deep_ui_import": 0,
     "raw_form_control": 0,
     "raw_date_input": 0,
-    "raw_fieldset": 13,
+    "raw_fieldset": 12,
     "raw_table": 3
   },
   "max_state_text_exceptions": 12,

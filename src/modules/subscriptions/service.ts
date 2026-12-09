@@ -348,6 +348,33 @@ function backdatedEntry(ctx: Ctx, startDate: string, today: string, input: Input
   void startDate; void today;
 }
 
+/** نهاية الاشتراك (D6، ٩ ديسمبر ٢٠٢٦): اختيارية، غير شاملة، ولازم بعد تاريخ البداية.
+ *  العمود موجود من أول migration والتوليد بيحترمه — اللي كان ناقص إن الإنشاء بيكتب null والفورم مفيهوش خانة.
+ *  `fallback` = القيمة اللي بتتورّث (مسار التغيير بياخد نهاية القديم لو لسه جاية). */
+function endDateOf(input: Input, startDate: string, fallback: string | null): string | null {
+  if (!has(input, 'end_date')) return fallback;
+  const v = input.end_date;
+  if (v === null || v === '') return null;
+  if (!isIsoDate(v)) throw new ApiError('validation', 'تاريخ النهاية مش تاريخ صحيح. اختاره من التقويم وبعدها احفظ.', 'field_invalid_format', 'end_date');
+  if ((v as string) <= startDate) throw new ApiError('validation', 'تاريخ النهاية لازم يكون بعد تاريخ البداية. عدّل التاريخ وبعدها احفظ.', 'field_invalid_format', 'end_date');
+  return v as string;
+}
+
+/** السعر الساري اللي الإنشاء هيستخدمه — للعرض للعلم بس في فورم الاشتراك (D1، ٩ ديسمبر ٢٠٢٦).
+ *  نفس دالة السيرفر (`currentPrice`) بنفس (الباقة، العملة، تاريخ البداية)، فمفيش قاعدة أسعار تانية في الواجهة،
+ *  ومفيش تعديل من الفورم: السعر بيتغير من قائمة الأسعار بس (CLAUDE.md §٣).
+ *  مين مش شايف فلوس بياخد null — مفيش تسريب مبلغ. */
+export async function bookingPrice(ctx: Ctx, q: Record<string, string | undefined>) {
+  if (!canSeeMoney(ctx.auth)) return { price: null };
+  const packageId = id(q.package_id, 'package_id');
+  const currency = oneOf(q.currency, CURRENCIES, 'currency');
+  const onDate = q.start_date !== undefined && isIsoDate(q.start_date) ? q.start_date : cairoToday(ctx.now);
+  const price = await currentPrice(ctx.db, packageId, currency, onDate);
+  return price === null
+    ? { price: null }
+    : { price: { id: price.id, amount: price.amount, currency: price.currency, effective_from: price.effective_from } };
+}
+
 export async function create(ctx: Ctx, input: Input) {
   const { db, tx, now } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
@@ -362,10 +389,11 @@ export async function create(ctx: Ctx, input: Input) {
   const startDate = input.start_date === undefined ? cairoToday(now) : (isIsoDate(input.start_date) ? (input.start_date as string) : fail('start_date must be YYYY-MM-DD'));
   const today = cairoToday(now);
   if (startDate < today) backdatedEntry(ctx, startDate, today, input);
+  const endDate = endDateOf(input, startDate, null);
   const tzIn = input.tz === undefined ? family.timezone ?? CAIRO_TZ : input.tz;
   if (!isIanaZone(tzIn)) fail('tz must be an IANA zone');
   const p: Plan = {
-    childId: child.id, familyId, teacherId: id(input.teacher_id, 'teacher_id'), pkg, tz: canonicalZone(tzIn as string), startDate,
+    childId: child.id, familyId, teacherId: id(input.teacher_id, 'teacher_id'), pkg, tz: canonicalZone(tzIn as string), startDate, endDate,
     schedules: schedulesInput(input.schedules, pkg.lessons_per_week),
   };
   const price = await currentPrice(db, pkg.id, currency, startDate);
@@ -474,7 +502,9 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   // رفض التاريخ الماضي هنا في السيرفس — أي مستدعي للـAPI بياخد نفس الحكم، مش الفورم بس.
   const requested = input.effective_date === undefined ? null : requireEffectiveDate(input.effective_date, today);
   const effective = requested ?? (old.start_date > today ? old.start_date : today);
-  const p: Plan = { childId: old.child_id, familyId, teacherId, pkg, tz, startDate: effective, schedules, replaces: old };
+  // نهاية الاشتراك بتتورّث من القديم لو لسه جاية (تغيير المدرس/الباقة مش بيمدّد المدة)، وممكن تتغيّر من الطلب.
+  const endDate = endDateOf(input, effective, old.end_date !== null && old.end_date > effective ? old.end_date : null);
+  const p: Plan = { childId: old.child_id, familyId, teacherId, pkg, tz, startDate: effective, endDate, schedules, replaces: old };
   let money: { priceId: string | null; amount: number; currency: string };
   if (pkg.id === old.package_id) money = { priceId: old.price_list_id, amount: old.agreed_amount, currency: old.currency };
   else {

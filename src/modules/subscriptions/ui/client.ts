@@ -10,7 +10,7 @@ import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } 
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
+import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Price, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 // QA ٧ ديسمبر: الحارس ده كان 'all' بس، فالمدرس (own) كان بياخد «الصفحة مش متاحة» رغم إن خريطة الوصول (web/access.ts)
 // بتسمح بـ all||own. الحارس المحلي بيتبع نفس القاعدة من مصدر واحد — مفيش شاشة أضيق من البوابة.
@@ -240,6 +240,17 @@ export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSign
   const v=await api<unknown>('GET','/subscriptions/capacity?'+new URLSearchParams({teacher_id:teacherId}),undefined,signal);
   if(!record(v)||v.teacher_id!==teacherId)throw malformed();
   return parseCapacity(v);
+}
+/** السعر الساري اللي الإنشاء هيستخدمه — عرض للعلم بس في فورم الاشتراك (D1، ٩ ديسمبر ٢٠٢٦).
+ *  السيرفر بيرجّعه بنفس دالة الإنشاء، والواجهة مبتعدلش سعر ولا بتحسبه لوحدها. */
+export async function bookingPrice(me:Me,packageId:string,currency:string,startDate:string,signal:AbortSignal):Promise<Price|null>{
+  if(!canBookSubscription(me)||!seeMoney(me))throw denied();
+  if(!nonempty(packageId)||!validCurrency(currency))throw invalid();
+  const q=new URLSearchParams({package_id:packageId,currency,...(isIsoDate(startDate)?{start_date:startDate}:{})});
+  const v=await api<unknown>('GET','/subscriptions/booking/price?'+q.toString(),undefined,signal);
+  if(!record(v))throw malformed();
+  if(v.price===null)return null;
+  return parsePrice(v.price);
 }
 export async function bookingSnapshot(me:Me,childId:string,signal:AbortSignal):Promise<Limited<Subscription,SubscriptionCursor>>{
   if(!canBookSubscription(me))throw denied();

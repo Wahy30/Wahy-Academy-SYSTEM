@@ -1,11 +1,12 @@
-import { ActionButton, DateField, ErrorState, LabelSelect, LoadingState, LOCAL_ACTION, MutationError, Panel } from '../../../web/ui';
+import { ActionButton, DateField, EmptyState, ErrorState, LabelSelect, LoadingState, LOCAL_ACTION, MutationError, Panel } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { CURRENCIES } from '../../../contracts/types';
 import { useResource } from '../../../web/useResource';
-import { todayInCairo } from '../../../web/format';
-import { bookingFamily, bookingPackages, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity } from './client';
+import { formatDate, todayInCairo } from '../../../web/format';
+import { moneyText } from '../../../shared/ui/money';
+import { bookingFamily, bookingPackages, bookingPrice, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
 import { bookingDraft, bookingPlan, bookingMissing, canBackdateEntry, eligibleFamily, lessonsText } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
@@ -26,6 +27,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   const packages=useResource(allowed?'booking-packages:'+(currentPackageId??''):null,s=>bookingPackages(me,s,currentPackageId));
   const family=families.resource.status==='ready'?families.resource.data:null,teacher=teachers.resource.status==='ready'?teachers.resource.data.find(t=>t.id===draft.teacher_id):undefined,pkg=packages.resource.status==='ready'?packages.resource.data.find(p=>p.id===draft.package_id):undefined;
   const capacity=useResource(allowed&&teacher?teacher.id:null,s=>getBookingCapacity(me,teacher!.id,s));
+  // D1: السعر للعلم بس، بيتحسب على السيرفر بنفس دالة الإنشاء (باقة + عملة + تاريخ البداية).
+  const price=useResource(allowed&&!old&&pkg&&draft.currency&&draft.start_date?'booking-price:'+pkg.id+'|'+draft.currency+'|'+draft.start_date:null,s=>bookingPrice(me,pkg!.id,draft.currency,draft.start_date,s));
   const mutation=useBookingMutation(me);
   // B8-01: الزرار شغال لو المانع بيانات يقدر المستخدم يصلحها، والضغط بيودّي لأول خانة ناقصة.
   const formRef=useRef<HTMLFormElement|null>(null);
@@ -74,7 +77,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
     {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<LabelSelect label="المدرس" emptyLabel="اختار المدرس" value={draft.teacher_id} disabled={locked} onChange={v=>setDraft(d=>({...d,teacher_id:v,override_reason:''}))} options={teachers.resource.data.map(t=>({key:t.id,label:t.name,dir:'auto' as const}))}/>}
     {packages.resource.status==='error'?<ErrorState code={packages.resource.code} read network={packages.resource.network} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
-    {!old&&<><DateField label="تاريخ البداية (القاهرة)" min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={v=>update('start_date',v)}/>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<TextArea label="سبب الإدخال بأثر رجعي (إلزامي)" value={draft.backdate_reason} disabled={locked} reason={locked ? 'الاشتراك متقفل — افتحه للتعديل.' : null} maxLength={300} onChange={v=>update('backdate_reason',v)} help="الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك."/>}<LabelSelect label="عملة الاشتراك (محتاجة تأكيد المالك)" emptyLabel="اختار العملة بنفسك" value={draft.currency} disabled={locked} onChange={v=>update('currency',v)} options={CURRENCIES.map(c=>({key:c,label:c}))}/></>}
+    {!old&&<><DateField label="تاريخ البداية (القاهرة)" min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={v=>update('start_date',v)}/><DateField label="تاريخ النهاية (اختياري)" min={draft.start_date||undefined} value={draft.end_date} disabled={locked} onChange={v=>update('end_date',v)}/><p className="hint">النهاية غير شاملة: مفيش حصة هتتولد يوم النهاية أو بعده. سيبه فاضي لو الاشتراك مفتوح.</p>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<TextArea label="سبب الإدخال بأثر رجعي (إلزامي)" value={draft.backdate_reason} disabled={locked} reason={locked ? 'الاشتراك متقفل — افتحه للتعديل.' : null} maxLength={300} onChange={v=>update('backdate_reason',v)} help="الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك."/>}<LabelSelect label="عملة الاشتراك (محتاجة تأكيد المالك)" emptyLabel="اختار العملة بنفسك" value={draft.currency} disabled={locked} onChange={v=>update('currency',v)} options={CURRENCIES.map(c=>({key:c,label:c}))}/>{seeMoney(me)&&price.resource.status==='ready'&&(price.resource.data?<p className="hint">السعر من قائمة الأسعار: <span className="money" dir="ltr">{moneyText(price.resource.data.amount,price.resource.data.currency)}</span> · ساري من {formatDate(price.resource.data.effective_from)}</p>:<EmptyState message="مفيش سعر ساري للباقة دي بالعملة دي من تاريخ البداية. الفاتورة هتوقف لحد ما السعر يتحدد في قائمة الأسعار."/>)}</>}
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}

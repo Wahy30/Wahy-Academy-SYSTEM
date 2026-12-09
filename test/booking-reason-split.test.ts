@@ -66,6 +66,9 @@ describe('سبب رفض الحجز بيقول الحالة الحقيقية', ()
     expect(r.json.error.message).toContain('الرياض');
     expect(r.json.error.message).toContain('القاهرة');
     expect(r.json.error.message).toContain('توقيت صيفي');
+    // D7 (٩ ديسمبر ٢٠٢٦): التوقيتين بيوصلوا للواجهة منظمين في `details` — الواجهة بتبني منهم الجملة مرة واحدة
+    // بدل ما تعرض النص العام فوق ونص السيرفر الحر تحته.
+    expect((r.json as { error: { details?: Record<string, string> } }).error.details).toEqual({ family: 'القاهرة', teacher: 'الرياض' });
   });
 
   it('ملف المدرس موقوف ← teacher_inactive', async () => {

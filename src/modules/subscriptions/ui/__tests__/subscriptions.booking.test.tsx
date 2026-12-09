@@ -40,10 +40,10 @@ describe('booking client guards and validation without POST',()=>{
     await expect(client.writeSubscription(actor,changedDraft,family,otherTeacher,pkg,sig,original,bookingNow)).rejects.toMatchObject({status:403});expect(f).not.toHaveBeenCalled();
   });
   it('initial create has no guessed currency, date, zone or selected IDs',()=>{
-    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
+    expect(bookingDraft()).toEqual({family_id:'',child_id:'',teacher_id:'',package_id:'',currency:'',start_date:'',end_date:'',tz:'',schedules:[],override_reason:'',backdate_reason:''}); // 9 ديسمبر (D6): النهاية خانة اختيارية وبتتبعت فاضية لو مش محددة // 7 ديسمبر: حقل سبب الأثر الرجعي (فاضي افتراضيًا)
   });
   it('change initializes only scheduling fields and never initializes currency or new start date',()=>{
-    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
+    expect(bookingDraft(old)).toEqual({family_id:old.family_id,child_id:old.child_id,teacher_id:old.teacher_id,package_id:old.package!.id,currency:'',start_date:'',end_date:'',tz:old.schedule_tz,schedules:slots,override_reason:'',backdate_reason:''});
   });
   const invalidDrafts:readonly [string,Partial<BookingDraft>][]=[
     ['wrong_family',{family_id:'fictional-other-family'}],['foreign_child',{child_id:'fictional-other-child'}],

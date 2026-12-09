@@ -41,19 +41,21 @@ export async function insertSubscription(ctx: Ctx, p: Plan, money: { priceId: st
   const at = now.toISOString();
   const horizon = await horizonDays(db);
   const sub: GenSub = {
-    id: subId, family_id: p.familyId, child_id: p.childId, teacher_id: p.teacherId, status: 'active', start_date: p.startDate, end_date: null,
+    id: subId, family_id: p.familyId, child_id: p.childId, teacher_id: p.teacherId, status: 'active', start_date: p.startDate, end_date: p.endDate,
     pause_return_date: null, lessons_generated_until: null, schedule_tz: p.tz,
   };
-  const until = addDays(localDate(now, p.tz), horizon - 1);
+  // نهاية الاشتراك غير شاملة: آخر يوم بيتولد فيه حصة هو اليوم اللي قبل النهاية، ومفيش توليد بعدها (D6).
+  const horizonEnd = addDays(localDate(now, p.tz), horizon - 1);
+  const until = p.endDate !== null && addDays(p.endDate, -1) < horizonEnd ? addDays(p.endDate, -1) : horizonEnd;
   const row = {
     child_id: p.childId, family_id: p.familyId, teacher_id: p.teacherId, package_id: p.pkg.id, price_list_id: money.priceId, agreed_amount: money.amount,
-    currency: money.currency, source, status: 'active', start_date: p.startDate, schedule_tz: p.tz, replaces_subscription_id: p.replaces?.id ?? null,
+    currency: money.currency, source, status: 'active', start_date: p.startDate, end_date: p.endDate, schedule_tz: p.tz, replaces_subscription_id: p.replaces?.id ?? null,
   };
   tx.run(
-    `INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, price_list_id, agreed_amount, currency, source, status, start_date,
+    `INSERT INTO subscriptions (id, child_id, family_id, teacher_id, package_id, price_list_id, agreed_amount, currency, source, status, start_date, end_date,
        replaces_subscription_id, schedule_tz, lessons_generated_until, created_at, created_by, updated_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?15, 'active', ?9, ?10, ?11, ?12, ?13, ?14, ?13)`,
-    [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor, source],
+     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?15, 'active', ?9, ?16, ?10, ?11, ?12, ?13, ?14, ?13)`,
+    [subId, p.childId, p.familyId, p.teacherId, p.pkg.id, money.priceId, money.amount, money.currency, p.startDate, row.replaces_subscription_id, p.tz, until, at, tx.actor, source, p.endDate],
     { entity: 'subscriptions', entityId: subId, action: 'create', after: { ...row, capacity_override_reason_key: cap.override, ...backdateAudit(p.startDate, now, input) } },
   );
   const inserted = insertSchedules(tx, subId, p, at);

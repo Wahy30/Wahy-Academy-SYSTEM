@@ -2,7 +2,7 @@
 // وصاحب القرار لو المستخدم مش قادر يحل المشكلة بنفسه. كود السبب بيتسجل في اللوج ومبيظهرش للموظف خالص.
 import { API_ERROR_REASONS, type ApiErrorCode, type ApiErrorReason } from '../contracts/api';
 export { REASON_TEXT } from '../shared/reason-text';
-import { reasonText as sharedReasonText } from '../shared/reason-text';
+import { reasonText as sharedReasonText, reasonTextWithParams } from '../shared/reason-text';
 
 
 
@@ -123,10 +123,13 @@ export type UiErrorCode = ApiErrorCode | ApiErrorReason | UiOnlyCode;
 /** الكود العام اللي بيتعرض لما مفيش كود — مش نص السيرفر الحر (الباب الخلفي). */
 export const GENERIC_ERROR_CODE: ApiErrorCode = 'internal';
 /** نص السجل لكود. undefined لو الكود مش مسجّل — والكومبوننت بيعرض العام، مش النص الحر. */
-export function registeredText(code: string): string | undefined {
+/** نص السجل لكود. undefined لو الكود مش مسجّل — والكومبوننت بيعرض العام، مش النص الحر.
+ *  `params`: معاملات السبب من `details` (أسماء التوقيتين مثلًا) — لو السبب ليه قالب وكل معاملاته
+ *  موجودة، الجملة الأدق هي اللي بتتعرض مرة واحدة بدل النص العام + تفصيل تحته. */
+export function registeredText(code: string, params?: Readonly<Record<string, string | number>>): string | undefined {
   if (Object.prototype.hasOwnProperty.call(UI_ONLY_TEXT, code)) return UI_ONLY_TEXT[code as UiOnlyCode];
   if (Object.prototype.hasOwnProperty.call(ERROR_CODE_TEXT, code)) return ERROR_CODE_TEXT[code as ApiErrorCode];
-  return reasonText(code);
+  return reasonTextWithParams(code as ApiErrorReason, params) ?? reasonText(code);
 }
 export type ServerMessageRow = { match: string | readonly string[]; text: string };
 export const SERVER_MESSAGE_TEXT: Record<string, ServerMessageRow> = {

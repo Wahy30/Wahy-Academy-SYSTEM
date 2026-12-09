@@ -87,7 +87,7 @@ export function lessonIntent(a:LessonAction):LessonIntent{
 export const eligibleFamily=(f:BookingFamily)=>!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at&&f.stage_key!=='disqualified';
 export const validBookingTeacher=(t:Teacher)=>t.active&&nonempty(t.user_id);
 export function bookingDraft(old?:Subscription):BookingDraft{
-  return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',backdate_reason:''};
+  return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',end_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',backdate_reason:''};
 }
 /** إدخال اشتراك بتاريخ بداية في الماضي (قرار 7 ديسمبر 2026): المالك والأدمن بس، وبسبب مكتوب إلزامي. */
 export const canBackdateEntry=(me:{user:{role:string}})=>me.user.role==='owner'||me.user.role==='admin';
@@ -101,13 +101,15 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
   if(!isIanaZone(d.tz)||!Array.isArray(d.schedules)||d.schedules.length!==p.lessons_per_week||!d.schedules.every(s=>record(s)&&validWeekday(s.weekday)&&isLocalTime(s.start_local))||new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return null;
   if(d.override_reason&&(!allowOverride||!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS)))return null;
   const today=localDate(now,CAIRO_TZ),tz=canonicalZone(d.tz),schedules=sortedSlots(d.schedules);
-  const common={family_id:f.id,child_id:d.child_id,teacher_id:t.id,package:{id:p.id,key:p.key,lesson_minutes:p.lesson_minutes,lessons_per_week:p.lessons_per_week},tz,schedules,...(d.override_reason?{override_reason:d.override_reason}:{}),...(canBackdate&&d.start_date<today?{backdate_reason:d.backdate_reason}:{})};
+  const common={family_id:f.id,child_id:d.child_id,teacher_id:t.id,package:{id:p.id,key:p.key,lesson_minutes:p.lesson_minutes,lessons_per_week:p.lessons_per_week},tz,schedules,...(!old&&d.end_date?{end_date:d.end_date}:{}),...(d.override_reason?{override_reason:d.override_reason}:{}),...(canBackdate&&d.start_date<today?{backdate_reason:d.backdate_reason}:{})};
   if(old){
     if(old.status!=='active'||!nonempty(old.id)||!instant(old.updated_at)||!isIsoDate(old.start_date)||old.family_id!==f.id||old.child_id!==d.child_id||!old.package||d.currency!==''||d.start_date!=='')return null;
     if(old.package.id===p.id&&old.teacher_id===t.id&&canonicalZone(old.schedule_tz)===tz&&sameSlots(old.schedules,schedules))return null;
     return {...common,start_date:old.start_date>today?old.start_date:today,replaces_subscription_id:old.id,expected_updated_at:old.updated_at,...(old.currency===undefined?{}:{currency:old.currency}),...(old.package.id===p.id?{keptMoney:{...(old.agreed_amount===undefined?{}:{agreed_amount:old.agreed_amount}),...(old.price_list_id===undefined?{}:{price_list_id:old.price_list_id})}}:{})};
   }
   if(!isIsoDate(d.start_date)||(!canBackdate&&d.start_date<today)||!validCurrency(d.currency))return null;
+  // D6: تاريخ النهاية اختياري وغير شامل ولازم بعد البداية (مسار التغيير بيورّث النهاية في السيرفر).
+  if(!old&&d.end_date&&(!isIsoDate(d.end_date)||d.end_date<=d.start_date))return null;
   // تاريخ في الماضي: لازم سبب مكتوب، والسيرفر بيرفضه لو الدور مش مالك/أدمن أو السبب ناقص.
   if(canBackdate&&d.start_date<today&&!validBackdateReason(d.backdate_reason))return null;
   return {...common,start_date:d.start_date,currency:d.currency,replaces_subscription_id:null};
@@ -117,6 +119,7 @@ export const lessonsText=(n:number):string=>n===1?'حصة واحدة':n===2?'ح�
 /** B8-01: الخانة الناقصة نفسها بعد ما الأسرة والمدرس والباقة والجدول يتظبطوا. */
 export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
   if(!old&&!isIsoDate(d.start_date))return 'حدد تاريخ البداية (القاهرة).';
+  if(!old&&d.end_date&&(!isIsoDate(d.end_date)||d.end_date<=d.start_date))return 'تاريخ النهاية لازم يكون بعد تاريخ البداية.';
   if(!old&&!validCurrency(d.currency))return 'اختار عملة الاشتراك.';
   if(!isIanaZone(d.tz))return 'اكتب منطقة زمنية صحيحة، مثال: Africa/Cairo.';
   if(!Array.isArray(d.schedules)||d.schedules.some(s=>!record(s)||!validWeekday(s.weekday)||!isLocalTime(s.start_local)))return 'اختار اليوم ووقت البداية لكل موعد.';
@@ -125,7 +128,7 @@ export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
   return null;
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{
-  const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};
+  const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,...(p.end_date?{end_date:p.end_date}:{}),schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};
   return p.replaces_subscription_id===null?{...common,child_id:p.child_id,currency:p.currency,start_date:p.start_date,...(p.backdate_reason?{backdate_reason:p.backdate_reason}:{})}:{...common,expected_updated_at:p.expected_updated_at};
 }
 export function parseCapacity(v:unknown):BookingCapacity{

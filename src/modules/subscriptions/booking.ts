@@ -18,8 +18,10 @@ import { CHILD_RESERVING_SNAPSHOT_SQL, CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, less
 export type BookingReason = 'teacher_at_capacity' | 'teacher_unavailable' | 'schedule_conflict' | 'teacher_not_bookable' | 'family_or_child_invalid';
 export class BookingError extends ApiError {
   /** `reason` = سبب الحجز اللي مسارات الاستيراد بتقراه ويترجم لمفتاح رفض الصف. `publicReason` = كود السبب اللي بيوصل
-   *  للواجهة في جسم الخطأ (E-1) — لما يفضل فاضي، الجسم بيرجع الرسالة الإنجليزية زي الأول. */
-  constructor(code: ApiError['code'], message: string, readonly reason: BookingReason, publicReason?: ApiErrorReason) { super(code,message,publicReason); }
+   *  للواجهة في جسم الخطأ (E-1) — لما يفضل فاضي، الجسم بيرجع الرسالة الإنجليزية زي الأول.
+   *  `details` = معاملات السبب منظمة (أسماء التوقيتين مثلًا) — الواجهة بتبني منها جملة السبب مرة واحدة
+   *  بدل ما تعرض النص العام فوق ونص السيرفر الحر تحته (D7، ٩ ديسمبر ٢٠٢٦). */
+  constructor(code: ApiError['code'], message: string, readonly reason: BookingReason, publicReason?: ApiErrorReason, details?: Record<string, string>) { super(code,message,publicReason,undefined,details); }
 }
 export type Input = Record<string, unknown>;
 export interface Ctx {
@@ -100,6 +102,9 @@ export interface Plan {
   pkg: PackageRow;
   tz: string;
   startDate: string;
+  /** نهاية الاشتراك (غير شاملة، زي عمود `subscriptions.end_date`): آخر يوم بيتولد فيه حصة هو اليوم اللي قبلها.
+   *  null = مفتوح. (D6، ٩ ديسمبر ٢٠٢٦: العمود كان موجود والتوليد بيحترمه، والإنشاء كان بيكتب null بالسالب.) */
+  endDate: string | null;
   schedules: SchedIn[];
   /** تغيير: الاشتراك القديم (مواعيده بتتشال من الفحص — بيتقفل في نفس الـ batch). */
   replaces?: SubscriptionRow;
@@ -159,7 +164,10 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     // لو الميعاد بيقع جوه إتاحة المدرس بالساعة بتوقيتها هي، يبقى الفرق توقيت — والرسالة تقول التوقيتين.
     const clock = (v: string) => { const [h, m] = v.split(':').map(Number) as [number, number]; return h * 60 + m; };
     const zoneMiss = items.map((it) => slots.find((sl) => sl.tz !== p.tz && sl.weekday === it.weekday && clock(it.start) >= clock(sl.start) && clock(it.start) + it.minutes <= clock(sl.start) + sl.minutes)).find((x) => x !== undefined);
-    if (zoneMiss !== undefined) throw new BookingError('conflict', reasonText('teacher_timezone_mismatch', { family: zoneLabel(p.tz), teacher: zoneLabel(zoneMiss.tz) }), 'teacher_unavailable', 'teacher_timezone_mismatch');
+    if (zoneMiss !== undefined) {
+      const tzParams = { family: zoneLabel(p.tz), teacher: zoneLabel(zoneMiss.tz) };
+      throw new BookingError('conflict', reasonText('teacher_timezone_mismatch', tzParams), 'teacher_unavailable', 'teacher_timezone_mismatch', tzParams);
+    }
     // السبب التالت (قرار 7 ديسمبر 2026): الميعاد جوه الإتاحة في نظام توقيت والميعاد نفسه برّاها في النظام التاني
     // (فرق التوقيت الصيفي بين توقيت الأسرة وتوقيت المدرس) — رسالة مستقلة تقول التوقيتين وخطوة الإصلاح.
     const dstGap = items.some((it) => {
@@ -168,7 +176,8 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     });
     if (dstGap) {
       const teacherTz = slots.find((sl) => sl.tz !== p.tz)?.tz ?? slots[0]?.tz ?? p.tz;
-      throw new BookingError('conflict', reasonText('teacher_availability_dst_gap', { family: zoneLabel(p.tz), teacher: zoneLabel(teacherTz) }), 'teacher_unavailable', 'teacher_availability_dst_gap');
+      const tzParams = { family: zoneLabel(p.tz), teacher: zoneLabel(teacherTz) };
+      throw new BookingError('conflict', reasonText('teacher_availability_dst_gap', tzParams), 'teacher_unavailable', 'teacher_availability_dst_gap', tzParams);
     }
     throw new BookingError('conflict', `schedule is outside the teacher's availability${dstNote}`, 'teacher_unavailable', 'teacher_outside_availability');
   }

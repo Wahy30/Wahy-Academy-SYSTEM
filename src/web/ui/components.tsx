@@ -13,6 +13,8 @@ import type { Resource } from '../useResource';
 import { SkeletonRows } from './pending';
 import { TableScroll } from '../list/TableScroll';
 import { detailsText, errorText, GENERIC_ERROR_CODE, READ_FAIL_TEXT, READ_OFFLINE_TEXT, RETRY_LABEL, registeredText, type ErrorDetails, type UiErrorCode } from '../error-text';
+import { reasonTextWithParams } from '../../shared/reason-text';
+import type { ApiErrorReason } from '../../contracts/api';
 import { formatDate } from '../format';
 import { usePageTitle } from '../page-title';
 
@@ -115,8 +117,12 @@ type ErrorStateMessage = { message: string; fixSteps?: [string, ...string[]]; ca
  *  ومن غير كود → الرسالة نفسها (زي نص قاعدة العمل اللي السيرفر رجّعه). المواضع بتستخدمه بدل ما تكرر الشرط. */
 export function MutationError({ state }: { state: { code?: UiErrorCode; text?: string; detail?: string; details?: ErrorDetails } | null }) {
   if (!state) return null;
-  const text = state.text ?? (state.code ? registeredText(state.code) : undefined);
-  return state.code ? <ErrorState code={state.code} detail={text} details={state.details} /> : <ErrorState message={text ?? ''} />;
+  if (!state.code) return <ErrorState message={(state.text ?? state.detail ?? '').trim()} />;
+  // D7 (٩ ديسمبر ٢٠٢٦): السبب بيتقال **مرة واحدة**. لو القاموس قدر يبني الجملة بمعاملات `details`
+  // (أسماء التوقيتين في فرق التوقيت الصيفي)، فهي الأدق ومفيش داعي لنص السيرفر الحر تحتها — كان بيطلع
+  // سطر تاني بنفس المعنى. ولما المعاملات ناقصة، السلوك زي ما هو: نص السجل وبعده التفصيل.
+  const built = reasonTextWithParams(state.code as ApiErrorReason, state.details);
+  return <ErrorState code={state.code} details={state.details} detail={built === undefined ? state.text : undefined} />;
 }
 export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateMessage) {
   const codeKey = 'code' in props ? props.code : undefined;
@@ -159,7 +165,7 @@ export function ErrorState(props: ErrorStateCode | ErrorStateCause | ErrorStateM
   // تفاصيل السيرفر (رقم المستند المانع) أسبق من نص الكود: الحقيقة اللي السيرفر عارفها أهم من الجملة العامة.
   const fromDetails = detailsText('details' in props ? props.details : undefined);
   const text = fromDetails ?? (codeKey
-    ? (read ? errorText({ code: codeKey, read: true, network }) : (registeredText(codeKey) ?? errorText({ code: codeKey, network })))
+    ? (read ? errorText({ code: codeKey, read: true, network }) : (registeredText(codeKey, 'details' in props ? props.details : undefined) ?? errorText({ code: codeKey, network })))
     : ((message ?? '').trim() || (offline ? READ_OFFLINE_TEXT : READ_FAIL_TEXT)));
   return <div className="screen-error" role="alert" tabIndex={-1} ref={ref}>
     {offline && <p className="screen-offline">مفيش اتصال بالإنترنت من الجهاز. اتأكد من الشبكة، وبعد ما ترجع اضغط «تحديث البيانات».</p>}

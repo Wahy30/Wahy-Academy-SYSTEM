@@ -37,7 +37,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   invoice: 'إصدار الفواتير', payment: 'تسجيل الدفعات', refund: 'المرتجعات', credit_note: 'الإشعارات الدائنة', credit_application: 'استخدام رصيد الأسرة',
   payment_reversal: 'عكس دفعة', expense: 'ترحيل المصروفات', expense_payment: 'سداد المصروفات', payroll_accrual: 'اعتماد استحقاق المدرسين',
   account_transfer: 'تحويل بين الحسابات', fx_conversion: 'تحويل عملة', gateway_fee: 'رسوم بوابة الدفع', opening_balance: 'رصيد افتتاحي', owner_contribution: 'إيداع من المالك', owner_drawing: 'مسحوبات المالك',
-  payroll_payment: 'صرف مرتبات المدرسين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
+  payroll_payment: 'صرف مرتبات المدرسين', staff_payroll_accrual: 'اعتماد استحقاق مرتب العاملين', staff_payroll_payment: 'صرف مرتبات العاملين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
 };
 /** Owner-only switches for writing to the ledger. Off = confirm/post for that kind is refused; every change is audited. */
 function LedgerSources({ me }: { me: Me }) {

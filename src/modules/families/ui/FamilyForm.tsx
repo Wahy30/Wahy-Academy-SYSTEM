@@ -99,7 +99,7 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   const [boundIssue,setBoundIssue]=useState<string|null>(null);
   function submit(e: FormEvent) { e.preventDefault(); if(busy)return; if(issues.length){setInvalid(true);const first=issues[0]!.field;document.getElementById(first==='contacts'?'family-phone-0':'family-'+first)?.focus();return;} const body=buildFamilyBody(me,draft,labels,people,original); if(!body){setInvalid(true);return;} onSave(body); }
   return <Panel as="form" className="sales-form" onSubmit={submit} autoComplete="off" noValidate>
-    <h3 className="form-title">{original?'تعديل بيانات الأسرة':'إضافة أسرة'}</h3>
+    <h3 className="form-title">{original?'تعديل بيانات الأسرة':'أسرة جديدة'}</h3>
     {invalid&&<ErrorState message={issues.length?'فيه خانات لازم تتملى قبل الحفظ: '+issues.map(i=>i.label).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
     <FieldGroup className="form-group" disabled={busy}><div className="sales-fields">
       <TextField id="family-parent_name" label="اسم ولي الأمر" required={!original||original.parent_name!==null||draft.parent_name!==''} maxLength={120} invalid={!!messageFor('parent_name')} error={messageFor('parent_name')} value={draft.parent_name} onChange={v=>change('parent_name',v)}/>
@@ -127,6 +127,6 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
       {draft.contacts.length>1&&<LinkButton type="button" onClick={()=>removePhone(i)}>حذف الرقم من النموذج</LinkButton>}</div>)}
       <RadioField label="الرقم الأساسي" name="primary-contact" value={String(draft.primary)} options={draft.contacts.map((_,i)=>({value:String(i),label:'رقم التواصل '+(i+1)}))} onChange={v=>change('primary',Number(v))}/>
       {draft.contacts.length<5&&<LinkButton type="button" onClick={()=>change('contacts',[...draft.contacts,blankPhone()])}>إضافة رقم آخر</LinkButton>}</section>}
-    </FieldGroup><ActionRow><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ الأسرة</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></ActionRow><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
+    </FieldGroup><ActionRow><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} className="primary-action" type="submit" label={<>حفظ</>} /><LinkButton type="button" disabled={busy} onClick={onCancel}>إلغاء</LinkButton></ActionRow><p className="hint">الخانات اللي عليها * لازم تتملى.</p>
   </Panel>;
 }

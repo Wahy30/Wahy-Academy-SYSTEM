@@ -19,13 +19,13 @@ describe('family form missing fields (B8-15)',()=>{
   async function set(id:string,value:string){const el=host.querySelector<HTMLInputElement|HTMLSelectElement>('#'+id)!;await act(async()=>{const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));});}
   it('keeps save enabled, lists only what is still missing, and focuses the first one',async()=>{
     await act(async()=>root.render(<FamilyForm me={me} labels={labels} busy={false} onSave={b=>saved.push(b)} onCancel={()=>{}}/>));
-    expect(button('حفظ الأسرة').disabled).toBe(false);
+    expect(button('حفظ').disabled).toBe(false);
     expect(host.textContent).toContain('الخانات اللي عليها * لازم تتملى.');
-    await click('حفظ الأسرة');
+    await click('حفظ');
     expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: اسم ولي الأمر، الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
     expect(host.textContent).toContain('اكتب اسم ولي الأمر، 120 حرف كحد أقصى.');
     expect(document.activeElement).toBe(host.querySelector('#family-parent_name'));
-    await set('family-parent_name','ولي أمر تجريبي');await click('حفظ الأسرة');
+    await set('family-parent_name','ولي أمر تجريبي');await click('حفظ');
     expect(host.textContent).toContain('فيه خانات لازم تتملى قبل الحفظ: الخطوة التالية، المصدر، موعد المتابعة، رقم الهاتف.');
     expect(host.textContent).not.toContain('اكتب اسم ولي الأمر، 120 حرف كحد أقصى.');
     expect(document.activeElement).toBe(host.querySelector('#family-next_step'));

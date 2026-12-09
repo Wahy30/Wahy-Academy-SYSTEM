@@ -1,0 +1,40 @@
+// ٩ ديسمبر ٢٠٢٦ (QA على البيلد الحي): «الاشتراك السابق» كان بيعرض النص الحرفي «اشتراك سابق» بدل رقم الاشتراك،
+// فالموظف مش عارف هو بديل إيه. المطلوب الرقم + لينك يفتحه، ولو مش موجود نقولها بالكلام من غير ULID.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SubscriptionDetail } from '../SubscriptionDetail';
+import { me, response, sub, subLabels } from './fixtures';
+
+let host: HTMLDivElement, root: Root;
+beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); root = createRoot(host); });
+afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+const PREV_ID = '01M8HZWNMASFSS3GA2BAZX8B92';
+const view = (previous: { state: 'ready'; reference: string | null } | { state: 'missing' } | { state: 'loading' }, onOpen?: (id: string) => void) =>
+  <SubscriptionDetail me={me()} subscription={{ ...sub, replaces_subscription_id: PREV_ID }} labels={subLabels} family={null} onOpen={onOpen} previous={previous} />;
+const teachers = () => response({ teachers: [] });
+
+describe('الاشتراك السابق', () => {
+  it('بيعرض رقم الاشتراك السابق ولينك يفتحه', async () => {
+    const opened: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async () => teachers()));
+    await act(async () => root.render(view({ state: 'ready', reference: 'SUB/2026/00179' }, id => opened.push(id))));
+    const text = host.textContent ?? '';
+    expect(text).toContain('SUB/2026/00179');
+    expect(text).not.toContain('اشتراك سابق');
+    expect(text).not.toContain(PREV_ID);
+    const link = [...host.querySelectorAll('button')].find(b => (b.textContent ?? '').includes('SUB/2026/00179'))!;
+    expect(link).toBeTruthy();
+    await act(async () => link.click());
+    expect(opened).toEqual([PREV_ID]);
+  });
+
+  it('لو الاشتراك السابق مش موجود بنقولها بالكلام', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => teachers()));
+    await act(async () => root.render(view({ state: 'missing' })));
+    const text = host.textContent ?? '';
+    expect(text).toContain('الاشتراك السابق مش موجود');
+    expect(text).not.toContain(PREV_ID);
+  });
+});

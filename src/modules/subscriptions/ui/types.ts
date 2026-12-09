@@ -12,7 +12,9 @@ export interface Subscription {
   id:string; child_id:string; family_id:string; teacher_id:string; package:PackageRef|null; source:'manual'|'import'; status:SubscriptionStatus;
   start_date:string; end_date:string|null; paused_at:string|null; pause_return_date:string|null; pause_reservation_state:'held'|'released'|null;
   pause_hold_until:string|null; pause_warning_on:string|null; pause_released_on:string|null; stop_reason_key:StopReason|null;
-  replaces_subscription_id:string|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
+  replaces_subscription_id:string|null;
+  /** ٩ ديسمبر ٢٠٢٦: استثناء حد الساعات من سجل المراجعة — بيظهر بس لو موجود. */
+  capacity_override?:{reason_key:string;by:string|null;at:string}|null; schedule_tz:string; lessons_generated_until:string|null; schedules:Schedule[]; created_at:string; updated_at:string;
   agreed_amount?:number; currency?:Currency; price_list_id?:string|null; stop_note?:string|null; pause_note?:string|null;
 }
 export interface Lesson { id:string; subscription_id:string; family_id:string; teacher_id:string; schedule_id:string|null; local_date:string|null; starts_at:string; ends_at:string; duration_min:number; cairo:LocalSide; client:LocalSide|null; status:LessonStatus; changed_by_party:ChangedByParty|null; rescheduled_to_id:string|null; makeup_of_id:string|null; updated_at:string; /** 0091 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ join_url?:string|null; /** 0092 — مصدر الرابط: الحصة نفسها ولا افتراضي المدرس. */ join_url_source?:'lesson'|'teacher'|null; /** اسم الطفل بس، من الحصة نفسها (المدرس مالوش families.read). */ child_name?:string|null }

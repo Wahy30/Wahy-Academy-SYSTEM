@@ -159,7 +159,7 @@ it('CSS: السكرول على الصفحة، والساتر عمود بكامل
   expect(css).not.toMatch(/\.content:has\(/);
   const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
   expect(stylesCss).toContain('.content[data-chrome="flush"] { padding-block-end: 0;');
-  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h, 46px\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
+  expect(desktop).toMatch(/\.wahy-form-view\[data-record\] \{ block-size: calc\(100dvh - var\(--shell-bar-h\) - var\(--cp-h, 0px\)\);[^}]*overflow-y: auto/);
   // مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): العمود مش حاوية تمرير (clip)، والورقة وحدها هي اللي بتتمرر،
   // والشاتر بيسكرول جوه نفسه. الشرط القديم كان بيدور على `overflow-y: auto` على العمود — ده اللي كان بيعمل سكرولين.
   expect(css).toMatch(/\.wahy-form-layout\[data-has-aside=true\] > \.wahy-form-main \{ min-block-size: 0; overflow: clip; \}/);

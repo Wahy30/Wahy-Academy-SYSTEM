@@ -491,10 +491,10 @@ describe('تقرير التقدم الشهري', () => {
     expect(early.json.error.reason).toBe('report_not_approved');
     await settle();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'progress_report_send' AND status = 'open'")).toBe(0);
-    // الاعتماد للمشرف الأكاديمي (مالك/أدمن) — مش للسيلز.
+    // الاعتماد صلاحية صريحة (progressReports.approve) للمالك/الأدمن بس (قرار ٩ ديسمبر) — السيلز بياخد رفض على البوابة.
     const notSupervisor = await req('POST', `/progress-reports/${r.id}/approve`, 'sales', { expected_updated_at: r.updated_at });
     expect(notSupervisor.status).toBe(403);
-    expect(notSupervisor.json.error.reason).toBe('report_approver_role');
+    expect(notSupervisor.json.error.reason).toBe('not_permitted');
     expect((await req('POST', `/progress-reports/${r.id}/approve`, 'admin', { expected_updated_at: r.updated_at })).status).toBe(200);
     await settle();
     expect(await n("SELECT COUNT(*) AS n FROM tasks WHERE type_key = 'progress_report_send' AND status = 'open'")).toBe(1);

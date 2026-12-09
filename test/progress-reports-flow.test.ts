@@ -67,10 +67,14 @@ describe('تقارير التقدم: الحالتين والاعتماد وال�
     const selfApprove = await req('POST', `/progress-reports/${own.id}/approve`, 'owner', { expected_updated_at: own.updated_at });
     expect(selfApprove.status).toBe(403);
     expect(selfApprove.json.error.reason).toBe('report_self_approval');
-    // دور مش مشرف أكاديمي (سيلز) ← مرفوض رغم إن عنده progressReports.review
-    const notSupervisor = await req('POST', `/progress-reports/${own.id}/approve`, 'sales', { expected_updated_at: own.updated_at });
-    expect(notSupervisor.status).toBe(403);
-    expect(notSupervisor.json.error.reason).toBe('report_approver_role');
+    // قرار ٩ ديسمبر ٢٠٢٦: الاعتماد صلاحية صريحة (progressReports.approve) للمالك والإدارة بس — السيلز والمنسق
+    // شايلين progressReports.review للإرسال بس، فالرفض بقى على البوابة (403 not_permitted) على الراوتين.
+    for (const role of ['sales', 'coordinator'] as const) {
+      const notSupervisor = await req('POST', `/progress-reports/${own.id}/approve`, role, { expected_updated_at: own.updated_at });
+      expect(notSupervisor.status, role).toBe(403);
+      expect(notSupervisor.json.error.reason, role).toBe('not_permitted');
+      expect((await req('POST', `/progress-reports/${own.id}/review`, role, { expected_updated_at: own.updated_at })).status, role).toBe(403);
+    }
     // أدمن (مش الكاتب) ← يعتمد
     expect((await req('POST', `/progress-reports/${own.id}/approve`, 'admin', { expected_updated_at: own.updated_at })).status).toBe(200);
     const approved = await reportRow(own.id);

@@ -43,7 +43,7 @@ describe('sales own-family scope on lessons, subscriptions and progress reports'
     expect((await req('GET', `/subscriptions/${a.subId}`, 'sales')).status).toBe(200);
   });
 
-  it('progress reports: list, pending and review are limited to own families', async () => {
+  it('progress reports: list, pending and send are limited to own families, والاعتماد مقفول على الراوت', async () => {
     const t = await teacher(), a = await familySub('+12125550913', t, '18:00', 'u_sales'), b = await familySub('+12125550914', t, '20:00', 'u_sales2');
     const ra = await report(a, t), rb = await report(b, t);
     const items = (await req('GET', '/progress-reports', 'sales')).json.items as any[];
@@ -54,13 +54,15 @@ describe('sales own-family scope on lessons, subscriptions and progress reports'
     expect(pend).not.toContain(b.subId);
     expect((await req('GET', '/progress-reports/pending', 'admin')).json.items.map((i: any) => i.subscription_id)).toEqual(expect.arrayContaining([a.subId, b.subId]));
     const upd = (id: string) => env.DB.prepare('SELECT updated_at FROM progress_reports WHERE id = ?1').bind(id).first<any>().then((r) => r.updated_at);
-    expect((await req('POST', `/progress-reports/${rb}/review`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
+    // قرار ٩ ديسمبر ٢٠٢٦: الاعتماد صلاحية صريحة (progressReports.approve) لمالك/أدمن بس، فالراوت بيقفل على السيلز
+    // من البوابة نفسها (403 not_permitted) قبل ما الخدمة تشوف نطاقه — مفيش تسريب بيانات من ده، لأن الطلب مبيوصلش.
+    // حصر النطاق لسه بيبان على /send (السيلز شايل progressReports.review): تقرير أسرة مش بتاعته 404 مش 403.
+    expect((await req('POST', `/progress-reports/${rb}/review`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(403);
     expect((await req('POST', `/progress-reports/${rb}/send`, 'sales', { expected_updated_at: await upd(rb) })).status).toBe(404);
-    // عقد 06/12/2026: الاعتماد للمشرف الأكاديمي (مالك/أدمن) بس — السيلز بيسلّم مسودة ومبيعتمدش،
-    // بس نطاقه لسه شغال: تقرير أسرة مش بتاعته بياخد 404 مش 403 (اختبرناه فوق).
+    // عقد 06/12/2026: الاعتماد للمشرف الأكاديمي (مالك/أدمن) بس — السيلز بيسلّم مسودة ومبيعتمدش.
     const salesReview = await req('POST', `/progress-reports/${ra}/review`, 'sales', { expected_updated_at: await upd(ra) });
     expect(salesReview.status).toBe(403);
-    expect(salesReview.json.error.reason).toBe('report_approver_role');
+    expect(salesReview.json.error.reason).toBe('not_permitted');
   });
 
   it('after reassignment the other rep sees the records and the first rep loses them (both sales accounts)', async () => {

@@ -115,6 +115,22 @@ describe('لينك دفع عالق في «بيتلغي»', () => {
     expect(await firstReturnGuard(env.DB, invoiceId)).toBeNull();
     expect((await req('POST', `/paylinks/${id}/force-close`, 'admin', { reason: 'تاني' })).status).toBe(409);
   });
+  it('المحاسب بيقدر ينهي لينك عالق (قرار ٩ ديسمبر)، وعلى لينك مش «بيتلغي» لسه مرفوض، والسيلز لسه مرفوض', async () => {
+    const a = await familyWithInvoice(), b = await familyWithInvoice(), c = await familyWithInvoice();
+    const open = await stuckLink(a.invoiceId, a.familyId, 1, 'open');
+    expect((await req('POST', `/paylinks/${open}/force-close`, 'accountant', { reason: 'سبب كافي' })).status).toBe(409);
+    const stuck = await stuckLink(b.invoiceId, b.familyId, 1);
+    const ok = await req('POST', `/paylinks/${stuck}/force-close`, 'accountant', { reason: 'اتأكدت من PayPal إنه مش شغال' });
+    expect(ok.status).toBe(200);
+    expect(await row(stuck)).toMatchObject({ status: 'external', error: 'closed_manually' });
+    expect(JSON.parse((await audit(stuck, 'force_close'))[0]!.after_json)).toMatchObject({ reason: 'اتأكدت من PayPal إنه مش شغال' });
+    // التوسيع للمحاسب بس — السيلز بياخد 403 من البوابة (الصلاحية مش عنده)، والخدمة بقت حزام تاني
+    const other = await stuckLink(c.invoiceId, c.familyId, 1);
+    const denied = await req('POST', `/paylinks/${other}/force-close`, 'sales', { reason: 'سبب كافي' });
+    expect(denied.status).toBe(403);
+    expect(denied.json.error.reason).toBe('not_permitted');
+    expect(await row(other)).toMatchObject({ status: 'cancelling' });
+  });
   it('نص حراسة الإرجاع بيشاور على كارت الأسرة وقسم «روابط الدفع» (مش شاشة الفاتورة)', () => {
     expect(RETURN_GUARD_MESSAGES.paymentLink).toContain('كارت الأسرة');
     expect(RETURN_GUARD_MESSAGES.paymentLink).toContain('روابط الدفع');

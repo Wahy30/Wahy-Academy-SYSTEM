@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { canOpenPage } from '../access';
 import type { Me, Role } from '../api';
+import { chooseSearchOption, openSearchOptions, searchOptions } from './helpers/search-select';
 import { Staff } from '../../modules/billing/ui/Staff';
 import { PanelHost } from '../shell/ControlPanel';
 import { pickDay } from './date-picker-helpers';
@@ -67,13 +68,14 @@ describe('شاشة العاملين', () => {
     await waitForToolbar();
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     await act(async () => button('إضافة عامل')!.click());
-    const select = host.querySelector('select')!;
-    const setSel = (el: HTMLSelectElement, v: string) => { Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(el, v); el.dispatchEvent(new Event('change', { bubbles: true })); };
-    await act(async () => { setSel(select, 'sales'); });
+    // ٩ ديسمبر ٢٠٢٦: فلتر القسم بقى حقل بحث (`SearchSelect`) — بنختار بالهيلبر المشترك، والقيمة المعروضة اسم القسم.
+    const select = host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(select, 'فلتر القسم').toBeTruthy();
+    await act(async () => chooseSearchOption(host, select, 'sales'));
     await act(async () => { await Promise.resolve(); });
     expect(host.querySelector('form')).not.toBeNull();
     expect(host.querySelector('form')!.textContent).toContain('عامل جديد');
-    expect(select.value).toBe('sales');
+    expect(select.value).toBe('المبيعات');
   });
   it('إضافة عامل مكتمل بيبعت البودي الصح للقسم المختار', async () => {
     const { calls } = mock();
@@ -95,4 +97,40 @@ describe('شاشة العاملين', () => {
     // حتى لو الصلاحية تمام. الفورم بيبعتهم null (عامل مش مربوط بحساب ولا مدرس).
     expect(post.body).toEqual({ user_id: null, teacher_id: null, department_code: 'administration', display_label: 'عامل جديد', job_title: 'مسؤول', phone: '+201111111111', hire_date: '2026-02-01', active: 1 });
   });
+  it('فلتر القسم بقى بحث: نكتب جزء من الاسم، نختاره، والجدول يعرض عمال القسم ده بس', async () => {
+    // ٩ ديسمبر ٢٠٢٦: الحقل بقى `SearchSelect`. التست بيقيس اللي الموظف بيشوفه: الصفوف اللي على الشاشة.
+    const dept = (code: string) => ({ members: [{ id: 'st_' + code, user_id: null, teacher_id: null, display_label: 'عامل ' + code, department_code: code, department_label: code === 'sales' ? 'المبيعات' : 'الإدارة', active: 1, phone: null, job_title: null, hire_date: null, version: 1, anonymized_at: null }] });
+    const urls: string[] = [];
+    const fetch = vi.fn(async (url: string) => {
+      const u = String(url); urls.push(u);
+      if (u.startsWith('/api/billing/departments')) return json(departments);
+      if (u.includes('department=sales')) return json(dept('sales'));
+      if (u.startsWith('/api/billing/staff-members')) return json(dept('administration'));
+      return json({});
+    });
+    vi.stubGlobal('fetch', fetch);
+    // مستخدم بمعرّف خاص: كاش الموارد في الشاشة بمفتاح المستخدم، فمعرّف جديد = تحميل نضيف.
+    const owner = me('owner');
+    const fresh: Me = { ...owner, user: { ...owner.user, id: 'fictional-owner-dept-filter' } };
+    await act(async () => root.render(<PanelHost page="staff" args={{}} onNavigate={() => {}}><Staff me={fresh} /></PanelHost>));
+    await waitForToolbar();
+    // الافتراضي: عمال الإدارة ظاهرين، وعامل المبيعات مش ظاهر.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('عامل administration'); });
+    expect(host.textContent).not.toContain('عامل sales');
+    // فلتر القسم هو حقل البحث المشترك اللي ليبله «القسم» (الشريط فيه خانة بحث تانية باسم تاني).
+    const shown = () => searchOptions(host).map((o) => o.textContent ?? '');
+    // الحقل بيتعمل من جديد مع كل تغيير في الاختيار، فبنقراه من الشاشة كل مرة (مش بنحتفظ بعقدة قديمة).
+    const boxAt = () => { const l = Array.from(host.querySelectorAll('label')).find((x) => (x.textContent ?? '').trim() === 'القسم'); const forId = l?.getAttribute('for'); return (l?.control ?? (forId ? host.querySelector<HTMLInputElement>('[id="' + forId + '"]') : null) ?? l?.querySelector<HTMLInputElement>('input')) as HTMLInputElement | undefined; };
+    const box = boxAt();
+    expect(box, 'فلتر القسم').toBeTruthy();
+    // الطريق اللي الموظف بيسلكه: بيفوكس الحقل، بيكتب جزء من الاسم، وبيدوس Enter على أول نتيجة.
+    await act(async () => { box!.focus(); });
+    await act(async () => { const b = boxAt()!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(b, 'المبي'); b.dispatchEvent(new Event('input', { bubbles: true })); });
+    await act(async () => { const b = boxAt()!; b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    // الجدول اتغيّر: عامل المبيعات ظهر وعامل الإدارة اختفى.
+    await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('عامل sales'); });
+    expect(host.textContent).not.toContain('عامل administration');
+    await vi.waitFor(() => { expect(boxAt()!.value).toBe('المبيعات'); });
+  });
+
 });

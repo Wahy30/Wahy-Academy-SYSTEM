@@ -1,5 +1,5 @@
 // المحادثات: «مستني رد» + المحادثة + الإرسال الفردي (بنفس حارس السيرفر) + مسودات المساعد واقتراح الأولوية.
-import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge, RefreshButton, LabelSelect, LinkButton } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LoadingState, NameText, PageHeader, StatusBadge, RefreshButton, LabelSelect, SearchSelect, LinkButton } from '../../../web/ui';
 import { TextArea } from '../../../web/form';
 import { useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
@@ -100,7 +100,7 @@ export function ThreadView({ me, familyId, onClose, onOpenFamily }: { me: Me; fa
     {writable && <>
       {!t.sending_enabled && <p className="hint">الإرسال مقفول لحد ما المالك يربط respond.io ويفعّل الإرسال من الإعدادات.</p>}
       <form noValidate className="convo-send" onSubmit={send}>
-        <LabelSelect label="قالب" emptyLabel="رسالة حرة" value={tpl} disabled={busy} onChange={setTpl} options={tplList.map(x => ({key:x.id,label:templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)+(!x.provider_name ? ' (مش مربوط)' : ''),disabled:!x.provider_name}))}/>
+        <SearchSelect label="قالب" emptyLabel="رسالة حرة" noResultsLabel="مفيش قالب قريب من الاسم ده." value={tpl} disabled={busy} onChange={setTpl} options={tplList.map(x => ({key:x.id,label:templateLabel(x, stageLabels.resource.status === 'ready' ? stageLabels.resource.data : null)+(!x.provider_name ? ' (مش مربوط)' : ''),disabled:!x.provider_name}))}/>
         {tpl ? <p className="hint"><bdi dir="auto">{chosen?.body}</bdi></p> : <TextArea label="الرسالة" value={text} maxLength={4000} rows={3} disabled={busy} reason={busy ? 'جاري الإرسال — استنى لحد ما يخلص.' : null} onChange={setText} />}
         {!tpl && t.text_block && <p className="hint" role="note">ممنوع رسالة حرة: {blockText(t.text_block)}</p>}
         {usBlocked && <p className="hint" role="note">{blockText('us_marketing_block')}</p>}

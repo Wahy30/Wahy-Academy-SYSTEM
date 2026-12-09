@@ -173,7 +173,7 @@ describe('lesson actions DOM and form gates',()=>{
     const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);await render(actions(me(),later));expect(spy).not.toHaveBeenCalled();await click('مدرس بديل');expect(spy).toHaveBeenCalledTimes(1);await act(async()=>{host.querySelector<HTMLInputElement>('input[role="combobox"]')!.focus();});expect(searchOptions(host).map(o=>o.textContent).join(' ')).toContain(other.name);
   });
   it('reschedule with revoked teachers.read does not invoke client loader',async()=>{
-    const spy=vi.spyOn(client,'listActionTeachers');await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');expect(spy).not.toHaveBeenCalled();expect(host.textContent).toContain('نفس المدرس الحالي');
+    const spy=vi.spyOn(client,'listActionTeachers');await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');expect(spy).not.toHaveBeenCalled();expect(host.querySelector<HTMLInputElement>('input[role="combobox"]')?.placeholder).toContain('نفس المدرس الحالي');
   });
   it('locked action form stays mounted with its fields instead of unmounting',async()=>{
     await render(actions(me(),started));await click('تسجيل الحضور');expect(host.querySelector('form')).not.toBeNull();
@@ -231,9 +231,11 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('reschedule rejects injected nonempty replacement teacher not in offered list',async()=>{
     const save=vi.fn();await render(form('reschedule',save));await fill('reschedule','fictional');
-    const selects=host.querySelectorAll('select'),select=selects[1]!;select.add(new Option('fictional injected','fictional-forged-teacher'));
-    await act(async()=>{select.value='fictional-forged-teacher';select.dispatchEvent(new Event('change',{bubbles:true}));});
-    await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();
+    // ٩ ديسمبر ٢٠٢٦: حقل المدرس بقى بحث — مفيش `<option>` يتزرع فيه. بنكتب الاسم المزوّر زي الموظف
+    // من غير ما نختار من القايمة، ونتأكد إن الإرسال مبعتش أي معرّف مش من القايمة.
+    const box=host.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    await act(async()=>{box.focus();Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(box,'fictional-forged-teacher');box.dispatchEvent(new Event('input',{bubbles:true}));});
+    await submit();expect(save).toHaveBeenCalled();expect(save.mock.calls[0]![0]).not.toHaveProperty('teacher_id');
   });
   it('real Lessons teacher profile is loaded via /teachers/me and foreign user cannot reach write UI',async()=>{
     const f=vi.fn(async(url:string)=>urlPath(url)==='/api/teachers/me'?response({teacher:{...own,user_id:other.user_id},availability:[]}):fakeBackend(url));vi.stubGlobal('fetch',f);
@@ -283,6 +285,29 @@ describe('lesson actions DOM and form gates',()=>{
     });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(started.id);await click('تأجيل الحصة');await fill('reschedule','fictional');await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+started.id+'/reschedule');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:started.updated_at,changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
     expect(f.mock.calls.some(c=>c[1]?.method==='GET'&&new URL(c[0],'https://fictional.test').searchParams.get('subscription_id')===started.subscription_id)).toBe(true);expect(host.querySelector('[data-id="'+replacement.id+'"],[title="'+replacement.id+'"]')).not.toBeNull();expect(buttons()).not.toContain('تأجيل الحصة');
+  });
+
+  it('مدرس الموعد الجديد بقى بحث: نكتب جزء من الاسم فيظهر ونختاره فيتحفظ',async()=>{
+    // ٩ ديسمبر ٢٠٢٦: الحقل بقى `SearchSelect` — التست بيثبت البحث والاختيار والحفظ، مش شكل الحقل بس.
+    const save=vi.fn(),second={...other,id:'fictional-second-teacher',user_id:'fictional-second-user',name:'مدرسة تانية تجريبية'};
+    await render(<LessonChangeForm kind="reschedule" lesson={started} labels={labels} teachers={[other,second]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
+    await set('form select','family');
+    await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,cairoDateTimeInput(later.starts_at));
+    await set('textarea','ملاحظة تجريبية');
+    const label=Array.from(host.querySelectorAll('label')).find(l=>(l.textContent??'').trim().startsWith('مدرس الموعد الجديد'));
+    const box=(label?.control??label?.querySelector<HTMLInputElement>('input')) as HTMLInputElement;
+    expect(box.getAttribute('role')).toBe('combobox');
+    const menu=()=>document.getElementById(box.getAttribute('aria-controls')!);
+    const shown=()=>[...(menu()?.querySelectorAll<HTMLElement>('[role="option"]')??[])].map(o=>o.textContent??'');
+    if(box.getAttribute('aria-expanded')!=='true')await act(async()=>{box.focus();});
+    expect(shown()).toContain(other.name);
+    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(box,'تانية');box.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(shown()).toEqual([second.name]);
+    const option=[...(menu()?.querySelectorAll<HTMLElement>('[role="option"]')??[])].find(o=>o.dataset.key===second.id)!;
+    await act(async()=>{option.dispatchEvent(new MouseEvent('mousedown',{bubbles:true}));});
+    await submit();
+    expect(save).toHaveBeenCalled();
+    expect((save.mock.calls[0]![0] as LessonAction & {teacher_id?:string}).teacher_id).toBe(second.id);
   });
 
 });

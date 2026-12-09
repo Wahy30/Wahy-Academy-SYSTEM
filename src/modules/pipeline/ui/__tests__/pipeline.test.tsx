@@ -43,7 +43,19 @@ describe('pipeline sales guards',()=>{
   const click=async(name:string)=>{const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());};
   const requests=(method:string,path:string)=>transport.mock.calls.filter(c=>c[1]?.method===method&&new URL(String(c[0]),'https://example.invalid').pathname===path);
   const posts=()=>requests('POST','/api/pipeline/families/'+id+'/move');
-  const choose=async(value:string,index=0)=>{const el=host.querySelectorAll('select')[index];expect(el).toBeDefined();await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});};
+  // ٩ ديسمبر ٢٠٢٦: المرحلة والسبب بقوا حقول بحث — بنختار من قايمة الحقل (نفس ترتيب الحقول).
+// ٩ ديسمبر ٢٠٢٦: حقول المرحلة/السبب/الشيت بقت بحث (`SearchSelect`) — بنختار من قايمة الحقل نفسه.
+async function pick(box: HTMLInputElement, key: string) {
+  await act(async () => { box.focus(); });
+  const id = box.getAttribute('aria-controls');
+  const menu = id ? document.getElementById(id) : null;
+  const find = () => [...(menu?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find((o) => (o.dataset.key ?? '') === key);
+  let opt = find();
+  for (let i = 0; i < 40 && !opt; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); opt = find(); }
+  expect(opt, 'option ' + key).toBeTruthy();
+  await act(async () => { opt!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+}
+  const choose=async(value:string,index=0)=>{const el=host.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[index];expect(el).toBeDefined();await pick(el!,value);};
   it('does_not_fetch_board_without_read_permission',async()=>{
     await render('teacher');expect(transport).not.toHaveBeenCalled();
     await expect(getBoard(me('teacher'),signal())).rejects.toMatchObject({code:'forbidden'});expect(transport).not.toHaveBeenCalled();
@@ -104,13 +116,16 @@ describe('pipeline sales guards',()=>{
   });
   it('uses_only_catalog_reasons_for_terminal_move',async()=>{
     await render('sales');await click('نقل بطاقة الأسرة');await choose('lost');
-    expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.textContent).toContain('سبب سعر مخصص');expect(host.textContent).not.toContain('خارج السوق مخصص');
+    expect(button('تأكيد النقل')?.disabled).toBe(true);
+    // ٩ ديسمبر ٢٠٢٦: خيارات السبب في قايمة الحقل نفسه (portal) — بنقراها من هناك.
+    const reasonLabels=async()=>{const box=host.querySelectorAll<HTMLInputElement>('input[role="combobox"]')[1]!;await act(async()=>{box.focus();});const menu=document.getElementById(box.getAttribute('aria-controls')!);return [...(menu?.querySelectorAll<HTMLElement>('[role="option"]')??[])].map(o=>o.textContent??'');};
+    expect(await reasonLabels()).toContain('سبب سعر مخصص');expect(await reasonLabels()).not.toContain('خارج السوق مخصص');
     await choose('price',1);expect(button('تأكيد النقل')?.disabled).toBe(false);
-    await choose('disqualified');expect(button('تأكيد النقل')?.disabled).toBe(true);expect(host.textContent).toContain('خارج السوق مخصص');
+    await choose('disqualified');expect(button('تأكيد النقل')?.disabled).toBe(true);expect(await reasonLabels()).toContain('خارج السوق مخصص');
   });
   it('supports_keyboard_move_without_drag',async()=>{
     await render('sales');const move=button('نقل بطاقة الأسرة');expect(move?.type).toBe('button');expect(move?.disabled).toBe(false);
-    await click('نقل بطاقة الأسرة');const select=host.querySelector('select');expect(select).toBeInstanceOf(HTMLSelectElement);expect(document.activeElement).toBe(select);await choose('qualified');expect(button('تأكيد النقل')?.type).toBe('submit');
+    await click('نقل بطاقة الأسرة');const select=host.querySelector<HTMLInputElement>('input[role="combobox"]');expect(select).toBeTruthy();expect(document.activeElement).toBe(select);await choose('qualified');expect(button('تأكيد النقل')?.type).toBe('submit');
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
     expect(posts()).toHaveLength(1);expect(JSON.parse(String(posts()[0][1]?.body))).toEqual({to_stage_key:'qualified',expected_last_history_id:null});
     expect([...host.querySelectorAll('section[aria-label]')].find(el=>el.getAttribute('aria-label')===columnLabel('qualified'))?.textContent).toContain('أسرة تجريبية');

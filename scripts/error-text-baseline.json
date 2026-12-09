@@ -183,12 +183,6 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/modules/families/ui/FamilyForm.tsx",
-      "legacy": 1,
-      "alerts": 0,
-      "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
-    },
-    {
       "path": "src/modules/families/ui/FamilyPhase2.tsx",
       "legacy": 2,
       "alerts": 0,
@@ -424,7 +418,7 @@
     },
     {
       "path": "src/modules/teachers/ui/TeacherForm.tsx",
-      "legacy": 2,
+      "legacy": 1,
       "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
@@ -448,7 +442,7 @@
     },
     {
       "path": "src/modules/trials/ui/FamilyChildPicker.tsx",
-      "legacy": 2,
+      "legacy": 1,
       "alerts": 0,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
@@ -477,13 +471,13 @@
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/web/ui/notice.tsx",
+      "path": "src/web/shell/NotificationBell.tsx",
       "legacy": 0,
       "alerts": 1,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"
     },
     {
-      "path": "src/web/shell/NotificationBell.tsx",
+      "path": "src/web/ui/notice.tsx",
       "legacy": 0,
       "alerts": 1,
       "reason": "مش متحوّل بعد — بيتحوّل في دفعة الأسطح"

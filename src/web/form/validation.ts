@@ -87,15 +87,26 @@ const asText = (value: unknown): string =>
 export const isBlank = (value: unknown): boolean => asText(value).trim() === '';
 
 /**
+ * مشاكل الخانات اللي مش من قواعد العقد: الحقل نفسه بيرفض القيمة ويقول السبب (نطاق تاريخ، حد أقصى
+ * من الكومبوننت…). المفتاح معرّف الخانة (`id`) أو اسمها، والقيمة نص الرسالة اللي الحقل بيعرضها.
+ * الرسالة دي بتحل محل رسالة العقد لنفس الخانة — فمفيش «إجباري» على خانة مليانة بتاريخ مرفوض.
+ */
+export type FieldProblems = Readonly<Record<string, string | undefined>>;
+
+/**
  * التحقق كله: بالترتيب اللي الخانات مكتوبة بيه، خطأ واحد كحد أقصى لكل خانة،
  * والخانة الإجبارية الفاضية بتاخد رسالة `required` وبس (قاعدتها مابتشتغلش، عشان مايبقاش
  * فيه رسالتين على خانة واحدة).
  */
-export function validateFields<V extends FieldValues>(specs: readonly FieldSpec<V>[], values: V): ValidationResult {
+export function validateFields<V extends FieldValues>(specs: readonly FieldSpec<V>[], values: V, problems: FieldProblems = {}): ValidationResult {
   const errors: FieldError[] = [];
   for (const spec of specs) {
     const value = asText(spec.value ? spec.value(values) : values[spec.name]);
     const base = { name: spec.name, label: spec.label, id: fieldId(spec) };
+    // مشكلة الخانة المحددة (نطاق تاريخ رفضه الحقل مثلًا) بتحل محل أي رسالة تانية لنفس الخانة:
+    // الموظف يشوف السبب الحقيقي، و«إجباري» تظهر بس لما الخانة فاضية فعلًا ومفيش سبب أحدث.
+    const specific = problems[base.id] ?? problems[base.name];
+    if (specific) { errors.push({ ...base, message: specific }); continue; }
     if (spec.kind === 'group') {
       // المجموعة مالهاش قيمة واحدة: مفيش إجبار على نص فاضي، القاعدة بتشوف `values` كلها.
       const problem = spec.rule?.(value, values);

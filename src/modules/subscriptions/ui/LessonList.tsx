@@ -1,5 +1,5 @@
-import { ActionButton, EmptyState, ErrorState, FilterBar, LoadingState, StatusBadge, DateField, LinkButton } from '../../../web/ui';
-import { useState, type FormEvent } from 'react';
+import { ActionButton, EmptyState, ErrorState, FilterBar, LoadingState, SearchSelect, StatusBadge, DateField, LinkButton, type SearchSelectOption } from '../../../web/ui';
+import { useCallback, useState, type FormEvent } from 'react';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { FilterInput, FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
@@ -8,12 +8,13 @@ import { clock12Text, formatDate } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
 import type { Me } from '../../../web/api';
 import { LESSON_STATUS_KEYS, LIST_LIMIT_MAX } from '../keys';
-import { validLessonQuery } from './validation';
+import { defaultSubscriptions, validLessonQuery } from './validation';
 import { TimeSide } from './TimeSide';
 import { StartLessonButton } from './LessonLink';
 import type { Lesson, LessonLabels, LessonQuery, Limited } from './types';
 import { LESSON_STATUS_TONES } from '../keys';
-export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labels:LessonLabels;own:boolean;onApply:(q:LessonQuery)=>void}){
+import { listSubscriptions, listTeachers } from './client';
+export function LessonFilters({me,query,labels,own,onApply}:{me?:Me;query:LessonQuery;labels:LessonLabels;own:boolean;onApply:(q:LessonQuery)=>void}){
   const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
   function update<K extends keyof LessonQuery>(k:K,v:LessonQuery[K]){setDraft(d=>({...d,[k]:v}));}
   function submit(e:FormEvent){e.preventDefault();if(!validLessonQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
@@ -21,14 +22,29 @@ export function LessonFilters({query,labels,own,onApply}:{query:LessonQuery;labe
   // Active applied filters as removable chips; removing one re-applies the rest (server query unchanged).
   // الفترة (من/إلى) إجبارية في الاستعلام (validLessonQuery)، فمش شريحة قابلة للشيل — بتتغير من الفلاتر بس.
   const clear=(k:'status'|'teacher_id'|'subscription_id')=>()=>{const q={...query,[k]:''};setDraft(q);onApply(q);};
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): البحث بالاسم/الرقم بدل المعرّف الداخلي. المدرس بيتفلتر بالاسم من السيرفر،
+  // والاشتراك برقمه `SUB/YYYY/NNNNN` — والتحويل من الرقم للمعرّف بيحصل هنا لأن سيرفر الحصص بيفلتر بالمعرّف.
+  const canSearch=!!me;
+  const [teacherName,setTeacherName]=useState<string|null>(null),[subscriptionLabel,setSubscriptionLabel]=useState<string|null>(null);
+  const loadTeachers=useCallback(async(query:string,signal:AbortSignal)=>{
+    const rows=await listTeachers(me!,'true',signal,query||undefined);
+    return {options:rows.map(t=>({key:t.id,label:t.name,dir:'auto' as const})),nextCursor:null};
+  },[me]);
+  const loadSubscriptions=useCallback(async(query:string,signal:AbortSignal)=>{
+    const ref=query.trim().toUpperCase();
+    if(!/^SUB\/\d{4}\/\d{5}$/.test(ref))return {options:[] as SearchSelectOption[],nextCursor:null};
+    const page=await listSubscriptions(me!,{...defaultSubscriptions(),reference:ref,limit:10},signal);
+    return {options:page.rows.map(s=>({key:s.id,label:s.reference??'اشتراك من غير رقم',dir:'ltr' as const})),nextCursor:null};
+  },[me]);
   const facets=filterFacets([
     {id:'status',label:'الحالة',value:query.status,display:optionLabel(statusOptions,query.status),onRemove:clear('status')},
-    ...(own?[]:[{id:'teacher_id',label:'معرف المدرس',value:query.teacher_id,onRemove:clear('teacher_id')}]),
-    {id:'subscription_id',label:'معرف الاشتراك',value:query.subscription_id,onRemove:clear('subscription_id')},
+    ...(own?[]:[{id:'teacher_id',label:'المدرس',value:query.teacher_id,display:teacherName??undefined,onRemove:clear('teacher_id')}]),
+    {id:'subscription_id',label:'الاشتراك',value:query.subscription_id,display:subscriptionLabel??undefined,onRemove:clear('subscription_id')},
   ]);
   const filters = <form noValidate onSubmit={submit}><FilterBar><DateField label="من (القاهرة)" value={draft.from} onChange={v=>update('from',v)}/><DateField label="إلى (غير شامل)" value={draft.to} onChange={v=>update('to',v)}/>
     <FilterSelect label="الحالة" value={draft.status} options={statusOptions} allLabel="كل الحالات" onChange={v=>update('status',v)}/>
-    {!own&&<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}<FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>update('subscription_id',v)}/><FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
+    {!own&&(canSearch?<SearchSelect label="المدرس" emptyLabel="كل المدرسين" placeholder="اكتب اسم المدرس" value={draft.teacher_id} selectedLabel={teacherName} onChange={v=>{update('teacher_id',v);setTeacherName(null);}} load={loadTeachers}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>)}
+    {canSearch?<SearchSelect label="الاشتراك" emptyLabel="كل الاشتراكات" placeholder="اكتب رقم الاشتراك SUB/2026/00001" value={draft.subscription_id} selectedLabel={subscriptionLabel} onChange={v=>{update('subscription_id',v);setSubscriptionLabel(null);}} load={loadSubscriptions}/>:<FilterInput label="معرف الاشتراك" dir="ltr" value={draft.subscription_id} onChange={v=>update('subscription_id',v)}/>}<FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع التواريخ والفلاتر."/>}</form>;
   const registered = useToolbar({ filters, facets }, JSON.stringify([draft, query, invalid, labels.lesson_statuses, own]));
   return registered ? null : filters;
 }

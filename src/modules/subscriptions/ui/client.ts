@@ -8,6 +8,8 @@ export { getFamily, listFamilies };
 import { getHistory } from '../../pipeline/ui/client';
 import { STAGE_KEYS } from '../../../contracts/types';
 import { getMyTeacher, listTeachers } from '../../teachers/ui/client';
+// ٩ ديسمبر ٢٠٢٦: بحث المدرسين بالاسم للفلتر — من هنا عشان الشاشة ماتفتحش حافة جديدة على موديول المدرسين.
+export { listTeachers };
 import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } from '../keys';
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';

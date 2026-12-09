@@ -56,6 +56,20 @@ export const FORM_MESSAGES = {
   moneyOverMax: ({ label, params }: FormMessageContext) => `${label} أكبر من المتبقي (${params?.max ?? ''}). اكتب مبلغ أقل.`,
   /** تاريخ قبل النهارده في خانة لازم تكون النهارده أو بعده. */
   dateTooEarly: ({ label }: FormMessageContext) => `${label} لازم يكون النهارده أو بعده.`,
+  /**
+   * حالات خانة المبلغ — نصوصها منقولة بالحرف من `billing/ui/money.ts` (٩ ديسمبر ٢٠٢٦)، نقل مش تحسين.
+   * ازدواج مسجّل ومقصود مؤقتًا: `moneyNotNumber` و`moneyAmount` بيقولوا نفس الحاجة بصياغتين،
+   * و`moneyNegative` و`moneyZero` كمان. توحيدهم بند منفصل بقرار من أحمد.
+   */
+  moneyRequired: 'اكتب المبلغ. الخانة مطلوبة.',
+  moneySpaces: 'المبلغ من غير مسافات — اكتبه زي 120.00.',
+  moneyComma: 'المبلغ بالفاصلة العشرية (.) مش بالفواصل — اكتبه زي 120.00.',
+  moneyNegative: 'المبلغ لازم يكون أكبر من صفر — المبلغ السالب مش مسموح.',
+  moneyZero: 'المبلغ لازم يكون أكبر من صفر.',
+  moneyDecimals: 'المبلغ بأقصى خانتين عشريتين — اكتبه زي 120.00 أو 120.50.',
+  /** السقف: `params.max` هو أكبر مبلغ مسموح، جاهز من `MONEY_MAX_TEXT`. */
+  moneyCap: ({ params }: FormMessageContext) => `أكبر مبلغ مسموح ${params?.max ?? ''}.`,
+  moneyNotNumber: 'المبلغ لازم يكون رقم، زي 120.00.',
   /** نص أقصر من الحد المطلوب. `params.min` عدد الحروف (من المتغير، مش مكتوب في الرسالة). */
   minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
   /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */

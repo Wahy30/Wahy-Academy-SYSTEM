@@ -15,7 +15,7 @@ import { listFamilies, inFamilyScope, type FamilySummary } from '../../families/
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { DUPLICATE_WARNING, isDuplicateMessage, billingGaps, canRecord, canRequest, cashAccounts, invoices, record, submitRequest, validId, type Draft, type Invoice, type Mode, type Receipt, type RequestAck } from './client';
 import { externalRefProblem } from '../../../shared/external-ref';
-import { moneyInputError, moneyText, parseMinor, splitProblemText } from './money';
+import { moneyInputError, moneyProblemText, moneyText, parseMinor, splitProblemText } from './money';
 import { AllocationList, Pager, Result, Unavailable, UnavailableInline, noInvoiceReference, statusLabels, requestTone } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 type Line={id:string;invoice:string;amount:string};
@@ -63,8 +63,10 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
   function changeLine(id:string,patch:Partial<Line>){setLines(old=>old.map(l=>l.id===id?{...l,...patch}:l));}
   // خانة المبلغ: السبب بيتقال عندها بالرقم المسموح، مش رسالة عامة (عيب QA 7 ديسمبر).
   const amountIssue = amount.trim() ? moneyInputError(amount) : null;
+  // سبب القفل على زر المراجعة: نفس فحص الخانة بس من غير شرط الفراغ، عشان السبب يبان تحت الزر.
+  const amountBlocker = moneyInputError(amount);
   function prepare(){if(busy)return;setError('');setDuplicate(null);
-    const amountProblem = moneyInputError(amount); if (amountProblem) { setError(amountProblem); return; }
+    const amountProblem = moneyInputError(amount); if (amountProblem) { setError(moneyProblemText(amountProblem)); return; }
     const total=parseMinor(amount),paidAt=cairoDateToUtc(date),allocations=lines.map(l=>({invoice_id:l.invoice.trim(),amount:parseMinor(l.amount)??0,...(invoiceRef(l.invoice.trim())?{invoice_reference:invoiceRef(l.invoice.trim())}:{})}));
     // عيب QA 7 ديسمبر (بند ١): رسالة واحدة لست أسباب. كل خانة ليها رسالتها، والتوزيع بيقول الفرق بالرقم.
     if(!validId(family)){setError('اختار الأسرة من القايمة الأول.');return;}
@@ -73,7 +75,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     if(!paidAt){setError('تاريخ الدفع مش يوم موجود في التقويم. اختار تاريخ صحيح من التقويم.');return;}
     for(const [i,l] of lines.entries()){
       const lineProblem=moneyInputError(l.amount);
-      if(lineProblem){setError(`سطر التوزيع ${i+1}: ${lineProblem}`);return;}
+      if(lineProblem){setError(`سطر التوزيع ${i+1}: ${moneyProblemText(lineProblem)}`);return;}
       if(!validId(l.invoice.trim())){setError(`سطر التوزيع ${i+1} من غير رقم فاتورة. اكتب رقم الفاتورة أو شيل السطر.`);return;}
     }
     const splitProblem=splitProblemText(total,allocations,currency);
@@ -113,7 +115,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     <form noValidate onSubmit={(e)=>{e.preventDefault();prepare();}} autoComplete="off"><FormSection disabled={busy} legend="بيانات الدفعة"><div className="billing-fields">
       {fixedFamily?<TextField label="الأسرة" value={fixedFamily.parent_name??'أسرة بدون اسم'} readOnly />:<div><SearchSelect label="الأسرة" required value={family} emptyLabel="اختار الأسرة" placeholder="اكتب جزء من اسم الأسرة" noResultsLabel="مفيش أسرة قريبة من الاسم ده." load={loadFamilies} selectedLabel={familyName||null} onChange={v=>{setFamily(v);setFamilyName(familyLabels.current.get(v)??'');resetLines();}} /></div>}
       <LabelSelect label="العملة" required value={currency} emptyLabel="اختار العملة" options={CURRENCIES.map(c => ({ key: c, label: c }))} onChange={v => { setCurrency(v as Currency | ''); resetLines(); }} />
-      <TextField label="المبلغ المستلم (بالعملة المختارة)" required dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" invalid={amountIssue ? true : undefined} error={amountIssue ?? undefined} />
+      <TextField label="المبلغ المستلم (بالعملة المختارة)" required dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" invalid={amountIssue ? true : undefined} error={amountIssue ? moneyProblemText(amountIssue) : undefined} />
       <DateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder="مثال: TRX-88213" help="نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين." />:null}
     {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<SearchSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
@@ -126,7 +128,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       </div>)}
       {(!family || !currency) && <span className="wahy-form-field-help" id="alloc-invoice-reason">{!family ? 'اختار الأسرة الأول عشان تقدر تختار الفاتورة.' : 'اختار العملة الأول عشان تقدر تختار الفاتورة.'}</span>}
       <ActionButton label="+ إضافة تخصيص" action={{visible:true,allowed:lines.length<50,reason:ALLOC_MAX_REASON}} onClick={()=>setLines(old=>[...old,{id:String(sequence.current++),invoice:'',amount:''}])} />
-    </FormSection><div className="billing-form-footer"><div><span className="hint">المبلغ المراد تسجيله</span><div>{parseMinor(amount)!==null?<Money amount={parseMinor(amount)} currency={currency}/>:<span aria-label="المبلغ لسه ما اتكتبش">غير محدد</span>}</div></div><ActionButton tone="primary" busy={busy} label={'مراجعة ' + (mode==='record'?'الدفعة':'الطلب')} action={{visible:true,allowed:moneyInputError(amount)===null,reason:moneyInputError(amount) ?? undefined}} onClick={prepare} /></div></form>
+    </FormSection><div className="billing-form-footer"><div><span className="hint">المبلغ المراد تسجيله</span><div>{parseMinor(amount)!==null?<Money amount={parseMinor(amount)} currency={currency}/>:<span aria-label="المبلغ لسه ما اتكتبش">غير محدد</span>}</div></div><ActionButton tone="primary" busy={busy} label={'مراجعة ' + (mode==='record'?'الدفعة':'الطلب')} action={{visible:true,allowed:moneyInputError(amount)===null,reason:amountBlocker ? moneyProblemText(amountBlocker) : undefined}} onClick={prepare} /></div></form>
     {reviewPanel.open!==null&&review&&<ConfirmDialog title={mode==='record'?'تأكيد تسجيل الدفعة':'تأكيد إرسال الطلب'} busy={mutation.pending} onCancel={closeReview} onConfirm={()=>void send(review)} confirmLabel={mode==='record'?'تسجيل الدفعة':'إرسال الطلب'}><div className="billing-dialog"><p>تأكد من المبلغ والتخصيصات قبل المتابعة.</p><Money amount={review.amount} currency={review.currency}/><p>الأسرة: {familyName?<bdi>{familyName}</bdi>:<UnavailableInline/>}</p><AllocationList items={review.allocations} currency={review.currency} label="هيتوزع على الفواتير دي"/><p className="hint">الحالة بعد التسجيل بتتحدد وقت الحفظ.</p></div></ConfirmDialog>}
   </Panel>;
 }

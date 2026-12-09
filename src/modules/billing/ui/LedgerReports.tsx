@@ -48,6 +48,11 @@ export const ISSUE_LABELS: Record<string, string> = {
   receipt_without_restore: 'إيصال إلغاء من غير رجوع رصيد',
   restore_without_receipt: 'رجوع رصيد من غير إيصال',
 };
+/** عنوان جدول المقبول: الجدول بيجمع أي كود اتقبل، فالعنوان لازم يوصف اللي فيه فعلًا.
+ * ٩ ديسمبر ٢٠٢٦ (أحمد على الستيدج، شهر 2026-11): كل البنود كانت قبول ترحيل في شهر تاني، والعنوان كان «أكواد مقبولة» تحت سطر «٠ مشاكل · جاهز للإقفال» — رقمين متضادين في نفس الشاشة.
+ * لو كل البنود قبول ترحيل، العنوان بيقول كده؛ غير كده عنوان عام صادق. عرض بس — مفيش تغيير في أي عدّاد ولا في حكم الإقفال. */
+export const acceptedHeading = (rows: { issue: string }[]): string =>
+  rows.length > 0 && rows.every((a) => a.issue === 'posting_date_mismatch') ? 'مستندات الشهر اللي قيدها اترحّل في شهر تاني' : 'بنود مقبولة بمراجعة بشرية';
 // الأسماء من الداتا بس (ledger_accounts.label)؛ مش موجود = «غير متاح»، وممنوع الكود يظهر كبديل.
 const acctName = (acct: Record<string, string>, code: string) => acct[code] ?? 'مش متاح';
 // بند ٥: عمود رقم في ميزان المراجعة والأرباح والخسائر بس.
@@ -214,9 +219,10 @@ function PeriodClose({ me }: { me: Me }) {
       {/* تاب «مقبول»: البند المقبول بيختفي من المعلّق وبيفضل ظاهر هنا بمين ومتى والسبب — مش بيتمسح. */}
       {c.orphan_acceptances>0 && <p className="hint">فيه {c.orphan_acceptances} قبول لمستند مالوش بند مطابقة دلوقتي — يعني البند اتصلح بعد القبول. القبول سجل تاريخ وبيفضل باسم صاحبه، ومش بيمنع أي حاجة.</p>}
       {c.accepted_issues.length>0 && <div className="billing-panel-inner">
-        <h4>أكواد مقبولة ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
-        <p className="hint">تسويات موثّقة اتقبلت بمراجعة بشرية، كود كود: المستند الواحد ممكن يبقى عليه أكتر من كود مقبول، والعدّاد فوق بعدد الأكواد اللي في القايمة. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
-        <ListView label="أكواد مقبولة" rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش أكواد مقبولة في الفترة دي."/>} columns={[
+        <h4>{acceptedHeading(c.accepted_issues)} ({c.accepted_issues.length}{c.accepted_truncated?' من أكتر':''})</h4>
+        <p className="hint">دي مش مشاكل مفتوحة ومش بتمنع الإقفال — كل بند اتقبل بمراجعة بشرية وسبب مكتوب باسم صاحبه، وبيفضل ظاهر هنا. المستند الواحد ممكن يبقى عليه أكتر من بند، والعدّاد فوق بعدد البنود اللي في القايمة. مش بتتمسح ومش بتعدّل الدفتر — سجل دايم باسم صاحبها.</p>
+        {c.accepted_issues.some((a:AcceptedIssue)=>a.issue==='posting_date_mismatch') && <p className="hint">قيد المستند ده اترحّل في شهر تاني: المستند بتاريخه، والقيد بتاريخ الترحيل — وده مسموح ومش خطأ.</p>}
+        <ListView label={acceptedHeading(c.accepted_issues)} rows={c.accepted_issues} rowKey={(a:AcceptedIssue)=>a.source_type+':'+a.source_id+':'+a.issue} tableLayout="plain" tableAdapter={Table} empty={<EmptyState message="مفيش أكواد مقبولة في الفترة دي."/>} columns={[
           {key:'source',label:'المصدر',headerScope:'col',rowHeader:true,render:(a:AcceptedIssue)=><>{srcName(a.source_type)}</>},
           {key:'issue',label:'المشكلة',headerScope:'col',render:(a:AcceptedIssue)=><>{ISSUE_LABELS[a.issue]??'مشكلة مطابقة'}</>},
           {key:'document',label:'المستند',headerScope:'col',dir:'ltr',render:(a:AcceptedIssue)=><><bdi dir="ltr" title={a.source_id}>{a.document_ref ?? 'غير متاح'}</bdi></>},

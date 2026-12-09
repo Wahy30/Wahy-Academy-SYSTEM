@@ -183,4 +183,30 @@ describe('ledger reports screen', () => {
     expect(JSON.parse(String(post[1]!.body))).toEqual({ source_type: 'invoice', source_id: '01INVOICE', issue: 'amount_mismatch', reason: 'القيد مطابق للمستند بعد مراجعة الفاتورة الأصلية' });
     expect(host.textContent).toContain('البند اتقبل واتسجل باسمك');
   });
+
+  // ٩ ديسمبر ٢٠٢٦ (أحمد على الستيدج، شهر 2026-11): فوق كان مكتوب «مشاكل مطابقة في الشهر ده: 0 · قيود مسودة: 0 · جاهز للإقفال»
+  // وتحت منه جدول عنوانه «أكواد مقبولة» فيه ٣ صفوف — الموظف بيقرا رقمين متضادين. الصفوف تفضل ظاهرة، والعنوان يقول هي إيه،
+  // وسطر يقول إنها مش مشاكل ومش بتمنع الإقفال. العدّادات وحكم الجاهزية ما اتغيّرش (عرض بس).
+  it('accepted rows stay visible under a heading that names them, without moving the counters or the close verdict', async () => {
+    const accepted = (issue: string, source_id: string) => ({ source_type: 'invoice', source_id, issue, document_ref: source_id, reason: 'القيد اترحّل ١ ديسمبر والمستند بتاريخ نوفمبر', created_by: 'fictional-owner', created_at: '2026-12-01T10:00:00.000Z', actor_name: 'تجريبي' });
+    const periodRows = [accepted('posting_date_mismatch', 'INV/2026/00190'), accepted('posting_date_mismatch', 'INV/2026/00198'), accepted('posting_date_mismatch', 'INV/2026/00227')];
+    const mock = (accepted_issues: unknown[]) => { const f = vi.fn(async (u: string) => String(u).includes('/checklist') ? json({ ...checklist(false), period_issue_count: 0, accepted_issues }) : String(u).includes('/reports') ? json(report) : json({})); vi.stubGlobal('fetch', f); return f; };
+    mock(periodRows);
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    // نفس الرقمين اللي الموظف بياخد عليهم قرار الإقفال — زي ما هم.
+    expect(host.textContent).toContain('مشاكل مطابقة في الشهر ده: 0');
+    expect(host.textContent).toContain('جاهز للإقفال');
+    // الصفوف التلاتة لسه ظاهرة بالاسم.
+    for (const id of ['INV/2026/00190', 'INV/2026/00198', 'INV/2026/00227']) expect(host.textContent).toContain(id);
+    expect(host.textContent).toContain('مستندات الشهر اللي قيدها اترحّل في شهر تاني (3)');
+    expect(host.textContent).toContain('دي مش مشاكل مفتوحة ومش بتمنع الإقفال');
+    expect(host.textContent).not.toContain('أكواد مقبولة');
+    // خليط أكواد مقبولة: العنوان العام، مش عنوان الترحيل — الجدول بيجمع أي كود اتقبل.
+    act(() => root.unmount()); root = createRoot(host);
+    mock([...periodRows, accepted('amount_mismatch', 'INV/2026/00300')]);
+    await act(async () => root.render(<LedgerReports me={me('owner')} />));
+    expect(host.textContent).toContain('بنود مقبولة بمراجعة بشرية (4)');
+    expect(host.textContent).not.toContain('مستندات الشهر اللي قيدها اترحّل في شهر تاني');
+    expect(host.textContent).toContain('مشاكل مطابقة في الشهر ده: 0');
+  });
 })

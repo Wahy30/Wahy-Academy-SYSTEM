@@ -127,7 +127,9 @@ describe('credit note routes', () => {
     const open = await invoice((await createCard('+12025550157')).family.id);
     expect((await req('GET', `/billing/invoices/${open.id}/document`, 'owner')).json.returned_as_credit).toBeNull();
   });
-  it('م216: a sealed cash correction is not promised as family credit — the void sentence counts only the to_credit part', async () => {
+  // ٩ ديسمبر ٢٠٢٦: التست ده عدّى الـ٥ ثواني الافتراضية في CI (٥٦٢٥ ملي على شارد worker 8/16 محمّل)
+  // ووقع بـSTACK_TRACE_ERROR، وهو نجح محليًا ١٣/١٣. الـtimeout صريح هنا بس — الافتراضي العام ما اتلمسش.
+  it('م216: a sealed cash correction is not promised as family credit — the void sentence counts only the to_credit part', { timeout: 20000 }, async () => {
     await active('payment_reversal', 'journal_reversal');
     // فاتورة EGP 1000: دفعة 200 اتعملها تصحيح نقدي قبل الإلغاء + دفعة 300 لسه حية بترجع رصيد عند الإلغاء.
     const one = await invoice((await createCard('+12025550158')).family.id, 'EGP');

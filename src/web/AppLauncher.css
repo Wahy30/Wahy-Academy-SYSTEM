@@ -21,7 +21,6 @@
 .launcher-page {
   --launcher-disc-size: 96px;
   --launcher-image-size: 64px;
-  --launcher-inner-ring: color-mix(in srgb, var(--wahy-gold-light) 66%, transparent);
   --launcher-active-ring: var(--c-gold-line);
   box-sizing: border-box;
   display: grid;
@@ -51,7 +50,6 @@
 .launcher-label { max-width: 100%; color: inherit; white-space: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .launcher-link:focus-visible { outline: none; }
 .launcher-link:focus-visible .launcher-disc { outline: 3px solid var(--brand-ring); outline-offset: 3px; }
-.launcher-link:focus-visible .launcher-disc, .launcher-link:active .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
 @media (max-width: 820px) { .launcher-grid { grid-template-columns: repeat(3, minmax(72px, 132px)); } }
 @media (max-width: 640px) {
   /* أحمد (5 ديسمبر): أيقونات الموبايل — الدايرة 80 والصورة 48، والليبل 13 زي الديسكتوب. */
@@ -66,7 +64,6 @@
 }
 @media (max-width: 287px) { .launcher-grid { grid-template-columns: repeat(2, minmax(72px, 1fr)); } }
 @media (hover: hover) and (pointer: fine) {
-  .launcher-link:hover .launcher-disc { --launcher-outer-ring: var(--launcher-active-ring); }
   .launcher-link:hover .launcher-label { color: var(--launcher-accent, var(--c-primary-dark)); }
   @media (prefers-reduced-motion: no-preference) {
     .launcher-disc { transition: transform 180ms ease-out, box-shadow 180ms ease-out; }

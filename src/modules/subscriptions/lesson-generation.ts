@@ -138,7 +138,7 @@ export async function generate(
         created++;
         if (prev?.status === 'open') {
           // M-08: الميعاد بقى فاضي ← التضارب بيتقفل مع الحصة (atomic) — لو اتحل في نفس اللحظة من التنسيق ← الـ batch كله بيترفض.
-          tx.assert(CONFLICT_OPEN_SQL, [prev.id, prev.opened_at]);
+          tx.assert(CONFLICT_OPEN_SQL, [prev.id, prev.opened_at], 'lesson_conflict_changed');
           tx.run(
             `UPDATE lesson_conflicts SET status = 'resolved', resolution_key = 'regenerated', resolved_lesson_id = ?2, resolved_at = ?3, updated_at = ?3
              WHERE id = ?1 AND status = 'open'`,
@@ -151,8 +151,8 @@ export async function generate(
       }
     }
     if (wrote) {
-      tx.assert(BOOKABLE_TEACHER_SQL, [s.teacher_id]);
-      tx.assert(AVAILABILITY_SNAPSHOT_SQL, [s.teacher_id, availabilitySnapshot(slotRows)]);
+      tx.assert(BOOKABLE_TEACHER_SQL, [s.teacher_id], 'teacher_not_bookable');
+      tx.assert(AVAILABILITY_SNAPSHOT_SQL, [s.teacher_id, availabilitySnapshot(slotRows)], 'teacher_availability_changed');
     }
   }
   const until = s.lessons_generated_until && s.lessons_generated_until > end ? s.lessons_generated_until : end;
@@ -186,7 +186,7 @@ async function generateRows(db: D1Database, tx: HandlerTx, rows: SubscriptionRow
     created += g.created;
     if (g.until === null) continue;
     // cache التوليد (زي stage_cached_at): مبيغيرش updated_at عشان ميكسرش تعديل حد فاتح الاشتراك، بس الحالة لازم متتغيرش.
-    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, s.updated_at]);
+    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [s.id, s.status, s.updated_at], 'subscription_changed');
     tx.run(`UPDATE subscriptions SET lessons_generated_until = ?2 WHERE id = ?1 AND updated_at = ?3`, [s.id, g.until, s.updated_at], {
       entity: 'subscriptions', entityId: s.id, action: 'generate_lessons', after: { lessons_generated_until: g.until, created: g.created, conflicts: g.conflicts },
     });

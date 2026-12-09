@@ -6,7 +6,7 @@ import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contr
 import type { ActorRef, Ulid } from '../contracts/types';
 import { isUlid, ulid } from '../shared/ulid';
 import { isIsoDate } from '../shared/time';
-import { ApiError } from '../contracts/api';
+import { ApiError, type ApiErrorReason } from '../contracts/api';
 import { STALE_WRITE_MESSAGE } from '../shared/messages';
 import { findPersonalKey } from './personal-fields';
 
@@ -55,10 +55,19 @@ export interface TxOptions {
   onJobsCommitted?: (jobs: { id: Ulid; type: string }[]) => void;
 }
 
+interface TxGuard {
+  stmt: D1PreparedStatement;
+  sql: string;
+  params: readonly unknown[];
+  /** سبب الرفض اللي بيرجع للواجهة لو الشرط ده هو اللي فشل. */
+  code?: ApiErrorReason;
+}
+
 export class TxImpl implements Tx {
   readonly actor: ActorRef;
   private stmts: D1PreparedStatement[] = [];
-  private guards: D1PreparedStatement[] = [];
+  /** كل شرط ومعاه كوده ومصدره — عشان لما الـ batch يترفض نعرف **مين** اللي رفضه (D4، ٩ ديسمبر ٢٠٢٦). */
+  private guards: TxGuard[] = [];
   private eventIds: Ulid[] = [];
   private jobIds: { id: Ulid; type: string }[] = [];
   private writes = 0;
@@ -143,20 +152,49 @@ export class TxImpl implements Tx {
    * لأي جدول (القراءة مسموحة بين الوحدات) — مثلًا «الكارت النهائي لسه مش مدموج» قبل ما وحدة تنقل صفوفها ليه.
    * الـ SQL لازم يبقى SELECT واحد من غير `;` (مفيش كتابة).
    */
-  assert(selectSql: string, params: readonly unknown[]): Tx {
+  assert(selectSql: string, params: readonly unknown[], code?: ApiErrorReason): Tx {
     this.guard();
-    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
-      throw new TxError('tx.assert accepts a single read-only SELECT');
-    }
-    this.guards.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
+    this.assertSelect(selectSql, 'tx.assert');
+    this.guards.push({ stmt: this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params), sql: selectSql, params, code });
     return this;
+  }
+
+  private assertSelect(selectSql: string, who: string): void {
+    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
+      throw new TxError(`${who} accepts a single read-only SELECT`);
+    }
+  }
+
+  /**
+   * الشرط اللي رفض الـ batch. الـ batch فشل ذريًا (مفيش أي كتابة)، فإعادة تقييم كل شرط لوحده على نفس
+   * الحالة اللي قبل الـ batch إجابة صحيحة. الشروط اللي بتتنفذ بعد الكتابات (`assertAfter`) مش بتتفحص هنا:
+   * تقييمها على حالة «قبل» ممكن يرجّع فاضي ويظلم شرط تاني — دول بيرجعوا الرسالة العامة زي الأول.
+   */
+  private async failedGuard(): Promise<TxGuard | null> {
+    for (const g of this.guards) {
+      try {
+        const row = await this.o.db.prepare(`SELECT EXISTS(${g.sql}) AS ok`).bind(...g.params).first<{ ok: number }>();
+        if (!row || row.ok !== 1) return g;
+      } catch { return null; }
+    }
+    return null;
+  }
+
+  private async guardFailure(cause: unknown): Promise<ApiError> {
+    const failed = await this.failedGuard();
+    const code = failed?.code ?? 'record_changed';
+    // الشرط اللي مالوش كود محدد بيرجع نفس الرسالة العامة القديمة بالحرف؛ الكود المحدد بس هو اللي بيغيّر النص.
+    const text = failed?.code ? REASON_TEXT[failed.code] : STALE_WRITE_MESSAGE;
+    // سجل السيرفر بيقول كود الشرط بس (مفيش بيانات) — عشان التشخيص على ستيدج يبقى دليل مش تخمين.
+    if (failed) console.warn(`tx guard rejected the batch: ${code}`);
+    const wrapped = new ApiError('conflict', text, code);
+    (wrapped as { cause?: unknown }).cause = cause;
+    return wrapped;
   }
 
   assertAfter(selectSql: string, params: readonly unknown[]): Tx {
     this.guard();
-    if (!/^\s*SELECT\b/i.test(selectSql) || selectSql.includes(';') || /\b(INSERT|UPDATE|DELETE|REPLACE|DROP|ALTER|CREATE|ATTACH|PRAGMA)\b/i.test(selectSql)) {
-      throw new TxError('tx.assertAfter accepts a single read-only SELECT');
-    }
+    this.assertSelect(selectSql, 'tx.assertAfter');
     this.stmts.push(this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${selectSql})`).bind(...params));
     return this;
   }
@@ -168,11 +206,11 @@ export class TxImpl implements Tx {
       throw new TxError(`module "${this.o.module.name}" cannot expect on table "${table}"`);
     }
     // صف مش موجود/اتغير/اتمسح ← INSERT NULL في عمود NOT NULL ← الـ batch كله يترفض.
-    this.guards.push(
-      this.o.db
-        .prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (SELECT 1 FROM ${t} WHERE id = ?1 AND updated_at = ?2 AND deleted_at IS NULL)`)
-        .bind(id, expectedUpdatedAt),
-    );
+    const sql = `SELECT 1 FROM ${t} WHERE id = ?1 AND updated_at = ?2 AND deleted_at IS NULL`;
+    this.guards.push({
+      stmt: this.o.db.prepare(`INSERT INTO tx_guards (ok) SELECT NULL WHERE NOT EXISTS (${sql})`).bind(id, expectedUpdatedAt),
+      sql, params: [id, expectedUpdatedAt],
+    });
     return this;
   }
 
@@ -284,9 +322,9 @@ export class TxImpl implements Tx {
     const prepareCommit = this.o.prepareCommit ?? this.o.module.prepareCommit;
     if (prepareCommit && this.dirty.length) { this.stmts.push(...prepareCommit(this.o.db, this.dirty)); this.dirty.length = 0; }
     try {
-      await this.o.db.batch([...this.guards, ...this.stmts]);
+      await this.o.db.batch([...this.guards.map((g) => g.stmt), ...this.stmts]);
     } catch (e) {
-      if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE, 'record_changed'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
+      if (isGuardViolation(e)) throw await this.guardFailure(e);
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
       if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده', 'teacher_unavailable');
       throw e;

@@ -83,6 +83,14 @@ export const API_ERROR_REASONS = [
   'referral_cycle', 'reward_self_approval',
   // ٨ ديسمبر ٢٠٢٦: conversations و email و reports (قرار المالك).
   'webhook_signature_invalid', 'spend_source_invalid', 'result_too_large', 'report_role_unavailable',
+  // ٩ ديسمبر ٢٠٢٦ (D4): كل شرط tx.assert في مسار إنشاء الاشتراك ليه سببه — قبل كده أي شرط بيرمي
+  // «البيانات اتغيّرت من وقت ما فتحت الصفحة» والموظف مش عارف يصلّح إيه، والتشخيص كان تخمين.
+  'price_not_current', 'family_not_canonical', 'child_not_in_family', 'family_disqualified', 'teacher_not_bookable',
+  'teacher_availability_changed', 'teacher_reservations_changed', 'child_reservations_changed',
+  'teacher_trials_changed', 'teacher_lessons_changed', 'child_trials_changed', 'child_lessons_changed',
+  'teacher_capacity_changed', 'teacher_capacity_limit_changed',
+  'teacher_trial_clash', 'teacher_lesson_clash', 'child_trial_clash', 'child_lesson_clash',
+  'lesson_conflict_changed', 'subscription_changed', 'lessons_changed',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

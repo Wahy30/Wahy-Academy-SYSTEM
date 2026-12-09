@@ -63,9 +63,9 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   const [before, used] = await Promise.all([usedWeeklyMinutes(ctx.db, teacherId, ''), usedWeeklyMinutes(ctx.db, teacherId, replacing)]);
   const total = used + addMinutes;
   const warn = await warnPercent(ctx.db);
-  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, '', before]);
-  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, replacing, used]);
-  ctx.tx.assert(TEACHER_MAX_UNCHANGED_SQL, [teacherId, t.max_weekly_minutes]);
+  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, '', before], 'teacher_capacity_changed');
+  ctx.tx.assert(USED_WEEKLY_MINUTES_UNCHANGED_SQL, [teacherId, replacing, used], 'teacher_capacity_changed');
+  ctx.tx.assert(TEACHER_MAX_UNCHANGED_SQL, [teacherId, t.max_weekly_minutes], 'teacher_capacity_limit_changed');
   let override: string | null = null;
   if (total > t.max_weekly_minutes && total > before) {
     if (!isAdmin(ctx.auth) || input.capacity_override_reason_key === undefined) {
@@ -121,9 +121,9 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   if (!family || family.merged_into_id) throw new BookingError('conflict', 'family was merged; reload', 'family_or_child_invalid');
   if (family.anonymized_at) throw new BookingError('conflict', 'family was anonymized', 'family_or_child_invalid');
   if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new BookingError('conflict', 'family is disqualified', 'family_or_child_invalid', 'family_disqualified');
-  tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
-  tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
-  tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId]);
+  tx.assert(CANONICAL_FAMILY_SQL, [p.familyId], 'family_not_canonical');
+  tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId], 'child_not_in_family');
+  tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId], 'family_disqualified');
 
   const t = await getTeacher(db, p.teacherId);
   if (!t) throw new BookingError('not_found', 'teacher not found', 'teacher_not_bookable', 'teacher_not_linked');
@@ -136,7 +136,7 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
     const publicReason = why?.suspended ? 'teacher_suspended' : why?.deleted_at !== null ? 'teacher_inactive' : why?.active === 0 ? 'teacher_inactive' : 'teacher_not_linked';
     throw new BookingError('conflict', `teacher is not bookable (${publicReason})`, 'teacher_not_bookable', publicReason);
   }
-  tx.assert(BOOKABLE_TEACHER_SQL, [t.id]);
+  tx.assert(BOOKABLE_TEACHER_SQL, [t.id], 'teacher_not_bookable');
 
   const items: DatedRecurring[] = p.schedules.map((s, i) => ({
     ref: `new:${i}`, weekday: s.weekday, start: s.start_local, minutes: p.pkg.lesson_minutes, tz: p.tz, reserved: (d: string) => d >= p.startDate,
@@ -146,9 +146,9 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   const excl = p.replaces?.id;
   // H-01: اللقطة من نفس الصفوف اللي اتفحصت (مش query تاني).
   const [teacherRec, childRec] = await Promise.all([reservingRecurring(db, { teacherId: t.id }, excl), reservingRecurring(db, { childId: p.childId }, excl)]);
-  tx.assert(AVAILABILITY_SNAPSHOT_SQL, [t.id, availabilitySnapshot(slotRows)]);
-  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [t.id, teacherRec.snapshot]);
-  tx.assert(CHILD_RESERVING_SNAPSHOT_SQL, [p.childId, childRec.snapshot]);
+  tx.assert(AVAILABILITY_SNAPSHOT_SQL, [t.id, availabilitySnapshot(slotRows)], 'teacher_availability_changed');
+  tx.assert(TEACHER_RESERVING_SNAPSHOT_SQL, [t.id, teacherRec.snapshot], 'teacher_reservations_changed');
+  tx.assert(CHILD_RESERVING_SNAPSHOT_SQL, [p.childId, childRec.snapshot], 'child_reservations_changed');
   const zones = [p.tz, ...slots.map((s) => s.tz), ...teacherRec.items.map((r) => r.tz), ...childRec.items.map((r) => r.tz)];
   const fromDate = new Date(Math.max(now.getTime(), zonedToUtc(p.startDate, '00:00', p.tz).getTime()));
   const regimes = offsetRegimes(zones, fromDate);
@@ -194,10 +194,10 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   const [tTrials, tLessons, cTrials, cLessons] = await Promise.all([
     upcomingBookedTrials(db, t.id, nowIso), upcomingLessons(db, t.id, nowIso), upcomingChildTrials(db, p.childId, nowIso), upcomingChildLessons(db, p.childId, nowIso),
   ]);
-  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [t.id, nowIso, bookedSnapshot(tTrials)]);
-  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [t.id, nowIso, lessonsSnapshot(tLessons)]);
-  tx.assert(CHILD_UPCOMING_SNAPSHOT_SQL, [p.childId, nowIso, bookedSnapshot(cTrials)]);
-  tx.assert(CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, [p.childId, nowIso, lessonsSnapshot(cLessons)]);
+  tx.assert(UPCOMING_BOOKED_SNAPSHOT_SQL, [t.id, nowIso, bookedSnapshot(tTrials)], 'teacher_trials_changed');
+  tx.assert(UPCOMING_LESSONS_SNAPSHOT_SQL, [t.id, nowIso, lessonsSnapshot(tLessons)], 'teacher_lessons_changed');
+  tx.assert(CHILD_UPCOMING_SNAPSHOT_SQL, [p.childId, nowIso, bookedSnapshot(cTrials)], 'child_trials_changed');
+  tx.assert(CHILD_UPCOMING_LESSONS_SNAPSHOT_SQL, [p.childId, nowIso, lessonsSnapshot(cLessons)], 'child_lessons_changed');
   const oneOffs = [
     ...tTrials, ...cTrials,
     // M-09: من الاشتراك القديم (التغيير) بيتشال المتولد بس — المتأجلة والتعويض (من غير schedule_id) بتفضل، فبتتفحص.

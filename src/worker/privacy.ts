@@ -321,7 +321,9 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     owner: 'teachers',
     subject: 'teacher',
     personal: {},
-    other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz'],
+    // span_id: مُعرّف تجميع للفترة العابرة لنص الليل (0208) — مش بيانات شخصية: uuid بيولّد على السيرفر
+    // وبيربط صفين بنفس الفترة، مافيهوش أي معلومة عن المدرس غير الربط اللي عمود teacher_id بيحمله أصلاً.
+    other: [...BASE, 'teacher_id', 'weekday', 'start_local', 'end_local', 'tz', 'span_id'],
   },
   teacher_suspensions: {
     // H-03: سجل تعليق الطوارئ (append-only) — الملاحظة نص حر بيكتبه الموظف، فهي بيانات شخصية بتتمسح عند الإخفاء.

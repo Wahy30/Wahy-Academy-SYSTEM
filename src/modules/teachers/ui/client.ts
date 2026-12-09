@@ -4,7 +4,7 @@ import { loadLabels, type Label } from '../../../web/labels';
 import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shared/time';
 import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
-import { orderedSlots, orderedTeachers, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
+import { orderedSlots, orderedTeachers, periodIds, periodKey, periodRanges, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
 // القاعدة نفسها انتقلت لـ`src/shared/teacher-choice` (٩ ديسمبر ٢٠٢٦) — الشاشات بتستوردها من هناك،
 // والـre-export ده بيسيب أي استيراد قديم شغال.
 export { TEACHER_NO_ACCOUNT_REASON, teacherBookable, teacherChoice, teacherChoices } from '../../../shared/teacher-choice';
@@ -31,14 +31,31 @@ function parseTeacher(v:unknown):Teacher {
   if(!record(v)||!nonempty(v.id)||!(v.user_id===null||nonempty(v.user_id))||!nonempty(v.name)||typeof v.gender!=='string'||!(GENDER_KEYS as readonly string[]).includes(v.gender)||!keyArray(v.subjects,SUBJECT_KEYS)||!keyArray(v.languages,LANGUAGE_KEYS)||typeof v.max_weekly_minutes!=='number'||!Number.isInteger(v.max_weekly_minutes)||v.max_weekly_minutes<1||v.max_weekly_minutes>10080||typeof v.active!=='boolean'||!version(v.updated_at))throw malformed();
   return {id:v.id,user_id:v.user_id,name:v.name,gender:v.gender,subjects:v.subjects,languages:v.languages,max_weekly_minutes:v.max_weekly_minutes,active:v.active,updated_at:v.updated_at};
 }
-function parseSlot(v:unknown):Slot {
-  if(!record(v)||!nonempty(v.id)||typeof v.weekday!=='number'||!Number.isInteger(v.weekday)||v.weekday<0||v.weekday>6||!isLocalTime(v.start_local)||!isLocalTime(v.end_local,true)||v.start_local>=v.end_local||!isIanaZone(v.tz)||!version(v.updated_at))throw malformed();
-  return {id:v.id,weekday:v.weekday,start_local:v.start_local,end_local:v.end_local,tz:v.tz,updated_at:v.updated_at};
+/**
+ * 0208 — الفترة: صف واحد، أو صفين بنفس span_id لفترة عابرة لنص الليل.
+ * الواير هو المصدر: ids/span_id/broken بتتقرا منه، وأي تركيبة مش منطقية = جسم غلط (malformed) مش تخمين.
+ */
+function parsePeriod(v:unknown):Slot {
+  if(!record(v)||!nonempty(v.id)||typeof v.weekday!=='number'||!Number.isInteger(v.weekday)||v.weekday<0||v.weekday>6||!isLocalTime(v.start_local)||!isLocalTime(v.end_local,true)||!isIanaZone(v.tz)||!version(v.updated_at))throw malformed();
+  const ids=v.ids;
+  if(!Array.isArray(ids)||ids.length<1||ids.length>2||!ids.every(nonempty)||new Set(ids).size!==ids.length||ids[0]!==v.id)throw malformed();
+  const span=v.span_id===null?null:(nonempty(v.span_id)?v.span_id:undefined);
+  if(span===undefined)throw malformed();
+  if(typeof v.broken!=='boolean')throw malformed();
+  const overnight=v.end_local<v.start_local;
+  if(ids.length===2){
+    // العابرة: صفين + span، والنهاية أقل من البداية (الليلة اللي بعدها).
+    if(!span||!overnight||v.broken)throw malformed();
+  }else if(v.broken!==(span!==null)||v.start_local===v.end_local){
+    // نص فترة = صف واحد بـspan (النص التاني مش موجود)؛ وغير كده صف مفرد من غير span وبوقت سليم.
+    throw malformed();
+  }
+  return {id:v.id,weekday:v.weekday,start_local:v.start_local,end_local:v.end_local,tz:v.tz,updated_at:v.updated_at,span_id:span,ids:ids as string[],broken:v.broken};
 }
 function parseProfile(data:unknown):Profile {
   if(!record(data)||!Array.isArray(data.availability))throw malformed();
-  const teacher=parseTeacher(data.teacher),availability=orderedSlots(data.availability.map(parseSlot));
-  if(new Set(availability.map(s=>s.id)).size!==availability.length)throw malformed();
+  const teacher=parseTeacher(data.teacher),availability=orderedSlots(data.availability.map(parsePeriod));
+  if(new Set(availability.map(periodKey)).size!==availability.length)throw malformed();
   if('default_join_url' in data&&!(data.default_join_url===null||validJoinUrl(data.default_join_url)))throw malformed();
   return {teacher,availability,...('default_join_url' in data?{default_join_url:data.default_join_url as string|null}:{})};
 }
@@ -99,6 +116,8 @@ export async function saveTeacher(me:Me,draft:TeacherDraft,staff:readonly Staff[
   return p;
 }
 const sameRange=(a:Range,b:Range)=>a.weekday===b.weekday&&a.start_local===b.start_local&&a.end_local===b.end_local&&canonicalZone(a.tz)===canonicalZone(b.tz);
+/** الفترة اللي رجعت = نفس الأوقات اللي طلبناها، صف واحد أو اتنين. */
+const samePeriod=(s:Slot,ranges:readonly Range[])=>periodRanges(s).length===ranges.length&&periodRanges(s).every((r,i)=>sameRange(r,ranges[i]!));
 export async function saveAvailability(me:Me,profile:Profile,draft:SlotDraft,signal:AbortSignal,slot?:Slot):Promise<Profile>{
   const t=profile.teacher;
   if(!writeAvailability(me,t))throw denied();
@@ -108,11 +127,13 @@ export async function saveAvailability(me:Me,profile:Profile,draft:SlotDraft,sig
   if(!change)throw invalid();
   const p=parseProfile(await api<unknown>(original?'PATCH':'POST',original?slotPath(t.id,original.id):teacherPath(t.id)+'/availability',change.body,signal));
   if(p.teacher.id!==t.id||!inTeacherScope(me,p.teacher))throw malformed();
+  // التأكيد على **الفترة** مش على صف: العابرة لنص الليل بترجع سطر واحد بـids[2]، والتأكيد القديم (id واحد) كان هيوقعها.
   if(original){
-    if(!p.availability.some(s=>s.id===original.id&&sameRange(s,change.ranges[0]!)))throw malformed();
+    const after=p.availability.find(s=>periodIds(original).includes(s.id));
+    if(!after||!samePeriod(after,change.ranges))throw malformed();
   }else{
-    const before=new Set(profile.availability.map(s=>s.id));
-    if(!change.ranges.every(r=>p.availability.some(s=>!before.has(s.id)&&sameRange(s,r))))throw malformed();
+    const before=new Set(profile.availability.flatMap(periodIds));
+    if(!p.availability.some(s=>periodIds(s).every(id=>!before.has(id))&&samePeriod(s,change.ranges)))throw malformed();
   }
   return p;
 }
@@ -120,8 +141,10 @@ export async function deleteAvailability(me:Me,profile:Profile,slot:Slot,signal:
   const t=profile.teacher;
   if(!writeAvailability(me,t))throw denied();
   if(!profile.availability.some(s=>s.id===slot.id&&s.updated_at===slot.updated_at))throw invalid();
+  const gone=periodIds(slot);
   const p=parseProfile(await api<unknown>('DELETE',slotPath(t.id,slot.id),{expected_updated_at:slot.updated_at},signal));
-  if(p.teacher.id!==t.id||!inTeacherScope(me,p.teacher)||p.availability.some(s=>s.id===slot.id))throw malformed();
+  // الحذف بيشيل الفترة كلها: ولا سطر من سطورها يفضل.
+  if(p.teacher.id!==t.id||!inTeacherScope(me,p.teacher)||p.availability.some(s=>periodIds(s).some(id=>gone.includes(id))))throw malformed();
   return p;
 }
 export async function suspendTeacher(me:Me,t:Teacher,reason:string,note:string,signal:AbortSignal):Promise<Profile>{

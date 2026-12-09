@@ -27,7 +27,7 @@ vi.mock('../TeacherForm',async importOriginal=>{
   return {...actual,TeacherForm:(props:Parameters<typeof actual.TeacherForm>[0])=>{useLayoutEffect(()=>{probe.form=props;},[props]);return <actual.TeacherForm {...props}/>;}};
 });
 const stamp='2026-11-25T12:00:00.000Z';
-const profile:Profile={teacher:{id:'fictional-teacher',user_id:null,name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],max_weekly_minutes:600,active:true,updated_at:stamp},availability:[{id:'fictional-slot',weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp}]};
+const profile:Profile={teacher:{id:'fictional-teacher',user_id:null,name:'مدرس تجريبي',gender:'male',subjects:[],languages:[],max_weekly_minutes:600,active:true,updated_at:stamp},availability:[{id:'fictional-slot',weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp,span_id:null,ids:['fictional-slot'],broken:false}]};
 const me:Me={user:{id:'fictional-owner',name:'موظف تجريبي',username:'fictional',role:'owner',totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS.owner)};
 const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{status});
 const range:SlotDraft={weekday:'0',start_local:'12:00',end_local:'13:00',tz:'Africa/Cairo'};

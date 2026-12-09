@@ -6,7 +6,8 @@ import { orderedSlots, slotChange, suspendBody, teacherBody, teacherDraft, type 
 const stamp='2026-11-25T12:00:00.000Z',sig=new AbortController().signal;
 const me=(role:Role):Me=>({user:{id:'fictional-user',name:'موظف تجريبي',username:'fictional',role,totp_enabled:true,mfa_required:false},permissions:Object.keys(ROLE_GRANTS[role])});
 const teacher=(patch:Partial<Teacher>={}):Teacher=>({id:'fictional-teacher',user_id:'fictional-user',name:'مدرس تجريبي',gender:'male',subjects:['tajweed'],languages:['ar'],max_weekly_minutes:600,active:true,updated_at:stamp,...patch});
-const slot=(patch:Partial<Slot>={}):Slot=>({id:'fictional-slot',weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp,...patch});
+// 0208: الفترة على الواير بقت {id, ids, span_id, broken} — الـid هو أول سطر في ids، والفترة المفردة من غير span.
+const slot=(patch:Partial<Slot>={}):Slot=>{const id=patch.id??'fictional-slot';return {id,weekday:0,start_local:'10:00',end_local:'11:00',tz:'Africa/Cairo',updated_at:stamp,span_id:null,ids:[id],broken:false,...patch};};
 const profile=(patch:Partial<Profile>={}):Profile=>({teacher:teacher(),availability:[slot()],...patch});
 const draft=(patch:Partial<SlotDraft>={}):SlotDraft=>({weekday:'0',start_local:'12:00',end_local:'13:00',tz:'Africa/Cairo',...patch});
 const transport=(data:unknown)=>{const mock=vi.fn(async (_url:string,_init?:RequestInit):Promise<Response>=>new Response(JSON.stringify(data),{status:200}));vi.stubGlobal('fetch',mock);return mock;};
@@ -50,7 +51,8 @@ describe('teacher validation',()=>{
   it('excludes_current_slot_from_edit_overlap_check',()=>expect(slotChange(draft({start_local:'10:15',end_local:'11:15'}),[slot()],slot())).not.toBeNull());
   it('rejects_overnight_overlap_on_following_weekday',()=>expect(slotChange(draft({start_local:'23:00',end_local:'02:00'}),[slot({weekday:1,start_local:'01:00',end_local:'03:00'})])).toBeNull());
   it('validates_overnight_saturday_to_sunday_wrap',()=>expect(slotChange(draft({weekday:'6',start_local:'23:00',end_local:'01:00'}),[])?.ranges.map(r=>r.weekday)).toEqual([6,0]));
-  it('rejects_overnight_patch',()=>expect(slotChange(draft({start_local:'23:00',end_local:'02:00'}),[slot()],slot())).toBeNull());
+  // 0208: التعديل بقى بيسمح بفترة عابرة لنص الليل — بتتبعت كفترتين في طلب واحد، والفترة القديمة كلها مستبعدة من فحص التداخل.
+  it('allows_overnight_patch_as_two_ranges',()=>{const c=slotChange(draft({start_local:'23:00',end_local:'02:00'}),[slot()],slot());expect(c?.ranges.map(r=>[r.weekday,r.start_local,r.end_local])).toEqual([[0,'23:00','24:00'],[1,'00:00','02:00']]);expect(c?.body).toMatchObject({weekday:0,start_local:'23:00',end_local:'02:00'});});
   it('rejects_mixed_availability_timezones',()=>expect(slotChange(draft({tz:'America/New_York'}),[slot()])).toBeNull());
   it('canonicalizes_equivalent_timezone_aliases',()=>expect(slotChange(draft({tz:'Egypt'}),[slot()])?.body.tz).toBe('Africa/Cairo'));
   it('rejects_invalid_iana_timezone',()=>expect(slotChange(draft({tz:'fictional-invalid-zone'}),[])).toBeNull());

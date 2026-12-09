@@ -23,8 +23,8 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import { canonicalFamilyId, getFamilyScoped } from '../families/queries';
 import { DEFAULT_AVAILABILITY_TZ, GENDER_KEYS, LANGUAGE_KEYS, OCCURRENCES_DEFAULT_DAYS, OCCURRENCES_MAX_DAYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS } from './keys';
 import {
-  AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
-  type AvailabilityRow, type TeacherRow,
+  AVAILABILITY_SNAPSHOT_SQL, availabilityOf, spansOf, availabilitySnapshot, expandAvailability, getTeacherScoped, OWN_ACTIVE_TEACHER_SQL, ratesOf, TEACHER_EXISTS_SQL, teacherScopeWhere,
+  type AvailabilityRow, type AvailabilityPeriod, type TeacherRow,
 } from './queries';
 
 type Input = Record<string, unknown>;
@@ -66,8 +66,11 @@ function teacherView(t: TeacherRow) {
   };
 }
 
-const slotView = (a: AvailabilityRow) => ({
-  id: a.id, weekday: a.weekday, start_local: a.start_local, end_local: a.end_local, tz: a.tz, updated_at: a.updated_at,
+/** الشكل اللي بيروح للشاشة: فترة واحدة بسطر واحد — نصّي الفترة العابرة متجمّعين في `ids`. */
+/** `id` = عنوان الفترة في المسار (PATCH/DELETE /availability/:slotId) — أول صف فيها؛ الخدمة بتلاقي الفترة كلها من الصف ده. */
+const periodView = (p: AvailabilityPeriod) => ({
+  id: p.ids[0]!, span_id: p.span_id, ids: p.ids, weekday: p.weekday, start_local: p.start_local, end_local: p.end_local,
+  tz: p.tz, overnight: p.overnight, broken: p.broken, updated_at: p.updated_at,
 });
 
 /** المدرسين جوه النطاق (المدرس ← ملفه بس). */
@@ -91,7 +94,7 @@ const canSeeJoinUrl=(auth:Authorization,t:TeacherRow)=>{
 
 export async function getProfile(ctx: Ctx, id: string) {
   const t = await getTeacherScoped(ctx.db, ctx.auth, id);
-  return { teacher: teacherView(t), availability: (await availabilityOf(ctx.db, id)).map(slotView), ...(canSeeJoinUrl(ctx.auth,t) ? { default_join_url: t.default_join_url ?? null } : {}) };
+  return { teacher: teacherView(t), availability: spansOf(await availabilityOf(ctx.db, id)).map(periodView), ...(canSeeJoinUrl(ctx.auth,t) ? { default_join_url: t.default_join_url ?? null } : {}) };
 }
 
 /** 0092 — الرابط الافتراضي لحصص المدرس: المدرس لنفسه (own)، والتنسيق والإدارة (all) — نفس صلاحية الإتاحة. */
@@ -412,84 +415,158 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
 }
 
 /** شكل AvailabilityRow لفترة لسه متكتبتش (للحماية). */
-const draftRow = (teacherId: string, id: string, s: Slot): AvailabilityRow => ({ id, teacher_id: teacherId, ...s, updated_at: '' });
+const draftRow = (teacherId: string, id: string, s: Slot, spanId: string | null = null): AvailabilityRow => ({ id, teacher_id: teacherId, ...s, span_id: spanId, updated_at: '' });
 
 /** فترة جديدة. فترة عابرة لنص الليل (end < start) بتتكتب سطرين في نفس الـ batch (يا الاتنين يا ولا واحد). */
+/** حقائق الفترة زي ما بتتسجل في الـaudit — الاتنين في سطر واحد. */
+const periodFacts = (ids: readonly string[], slots: readonly Slot[], spanId: string | null) => ({
+  ids: [...ids], span_id: spanId, weekday: slots[0]!.weekday, start_local: slots[0]!.start_local,
+  end_local: slots[slots.length - 1]!.end_local, tz: slots[0]!.tz,
+});
+// حارس «النصّين موجودين مع بعض» مش tx.assert: حراس الـtx بتتنفذ **قبل** الكتابة في نفس الـbatch،
+// فالعدّاد هيلاقي صفر. الضمان أقوى وأبسط: النصّين بيتكتبوا في **جملة واحدة** (INSERT بمجموعتين أو UPDATE بـCASE)،
+// فالـbatch يا بيكتب الاتنين يا ولا حاجة — والفهرس الفريد الجزئي بيمنع صف تالت أو نص مكرر.
+
+/** سطر INSERT واحد للفترة كلها: عشان الـaudit يبقى سطر واحد مش سطرين لعملية واحدة. */
+function insertPeriod(tx: Tx, teacherId: string, ids: readonly string[], slots: readonly Slot[], spanId: string | null, at: string) {
+  const values = slots.map((_, i) => `(?${i * 9 + 1},?${i * 9 + 2},?${i * 9 + 3},?${i * 9 + 4},?${i * 9 + 5},?${i * 9 + 6},?${i * 9 + 7},?${i * 9 + 8},?${i * 9 + 9},?${i * 9 + 8})`).join(',');
+  tx.run(
+    `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, span_id, created_at, created_by, updated_at) VALUES ${values}`,
+    slots.flatMap((s, i) => [ids[i], teacherId, s.weekday, s.start_local, s.end_local, s.tz, spanId, at, tx.actor]),
+    { entity: 'teacher_availability', entityId: spanId ?? ids[0]!, action: 'create', after: periodFacts(ids, slots, spanId) },
+  );
+}
+
 export async function addAvailability(ctx: Ctx, teacherId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
+  if (has(input, 'span_id')) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'span_id');
   await availabilityWriter(db, tx, auth, teacherId);
   const slots = slotInput(input, undefined, true);
+  const spanId = slots.length === 2 ? ulid() : null; // السيرفر بس بيولّدها، والعميل مبيبعتهاش
   const ids = slots.map(() => ulid());
   const at = now.toISOString();
   tx.assert(TEACHER_EXISTS_SQL, [teacherId]);
   await checkSlots(db, tx, teacherId, slots, ids, slots.length);
   const current = await availabilityOf(db, teacherId);
-  await protectBookings(db, tx, teacherId, current, [...current, ...slots.map((s, i) => draftRow(teacherId, ids[i]!, s))], now);
-  slots.forEach((s, i) => {
-    tx.run(
-      `INSERT INTO teacher_availability (id, teacher_id, weekday, start_local, end_local, tz, created_at, created_by, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?7)`,
-      [ids[i], teacherId, s.weekday, s.start_local, s.end_local, s.tz, at, tx.actor],
-      { entity: 'teacher_availability', entityId: ids[i]!, action: 'create', after: { teacher_id: teacherId, ...s } },
-    );
-  });
+  await protectBookings(db, tx, teacherId, current, [...current, ...slots.map((s, i) => draftRow(teacherId, ids[i]!, s, spanId))], now);
+  insertPeriod(tx, teacherId, ids, slots, spanId, at);
   await commit(tx);
   return getProfile(ctx, teacherId);
 }
 
 async function slotOf(db: D1Database, teacherId: string, slotId: string): Promise<AvailabilityRow> {
   const r = await db
-    .prepare('SELECT id, teacher_id, weekday, start_local, end_local, tz, updated_at FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND deleted_at IS NULL')
+    .prepare('SELECT id, teacher_id, weekday, start_local, end_local, tz, span_id, updated_at FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND deleted_at IS NULL')
     .bind(slotId, teacherId)
     .first<AvailabilityRow>();
   if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return r;
 }
 
+/**
+ * تعديل **الفترة** مش الصف: أي نص من نصّي الفترة العابرة بيفتح الفترة كلها، والكتابة في transaction واحدة.
+ * الفترة العادية اللي بقت عابرة = صف جديد بنفس الـspan؛ والعابرة اللي بقت عادية = الصف التاني بيتشال.
+ */
 export async function updateAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
+  if (has(input, 'span_id')) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'span_id');
   await availabilityWriter(db, tx, auth, teacherId);
-  const before = await slotOf(db, teacherId, slotId);
+  await slotOf(db, teacherId, slotId); // موجود؟
+  const rows = await availabilityOf(db, teacherId);
+  const period = spansOf(rows).find((p) => p.ids.includes(slotId));
+  if (!period) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const exp = expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
-  const old: Slot = { weekday: before.weekday, start_local: before.start_local, end_local: before.end_local, tz: before.tz };
-  const s = slotInput(input, old)[0]!; // التعديل سطر واحد بس (فترة عابرة لنص الليل = حذف + إضافة)
-  const fields = (Object.keys(s) as (keyof Slot)[]).filter((k) => s[k] !== old[k]);
-  if (fields.length === 0) return getProfile(ctx, teacherId);
+  if (exp !== period.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
+  // الفترة العابرة بتتعدّل بطرفيها مع بعض: تعديل طرف واحد بس بيخلّي الفترة نص مكسور من غير ما حد يقصد.
+  if (period.ids.length === 2 && has(input, 'start_local') !== has(input, 'end_local')) {
+    throw new ApiError('validation', REASON_TEXT.span_partial_edit, 'span_partial_edit');
+  }
+  const old: Slot = { weekday: period.weekday, start_local: period.start_local, end_local: period.end_local, tz: period.tz };
+  const next = slotInput(input, old, true); // التعديل بقى بيسمح بفترة عابرة لنص الليل
+  const sameShape = next.length === period.ids.length && next[0]!.weekday === period.weekday
+    && next[0]!.start_local === period.start_local && next[next.length - 1]!.end_local === period.end_local && next[0]!.tz === period.tz;
+  if (sameShape) return getProfile(ctx, teacherId);
   const at = now.toISOString();
-  tx.expect('teacher_availability', slotId, exp);
-  await checkSlots(db, tx, teacherId, [s], [slotId], 0);
-  const current = await availabilityOf(db, teacherId);
-  await protectBookings(db, tx, teacherId, current, current.map((r) => (r.id === slotId ? draftRow(teacherId, slotId, s) : r)), now);
-  tx.run(
-    `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1 AND updated_at = ?7`,
-    [slotId, at, s.weekday, s.start_local, s.end_local, s.tz, exp],
-    {
-      entity: 'teacher_availability', entityId: slotId, action: 'update',
-      before: Object.fromEntries(fields.map((k) => [k, old[k]])),
-      after: Object.fromEntries(fields.map((k) => [k, s[k]])),
-    },
-  );
+  const periodRows = rows.filter((r) => period.ids.includes(r.id));
+  const newSpan = next.length === 2 ? (period.span_id ?? ulid()) : null;
+  const ids = next.map((_, i) => period.ids[i] ?? ulid());
+  tx.expect('teacher_availability', periodRows[0]!.id, periodRows[0]!.updated_at);
+  if (periodRows[1]) tx.expect('teacher_availability', periodRows[1].id, periodRows[1].updated_at);
+  await checkSlots(db, tx, teacherId, next, period.ids, 0);
+  const others = rows.filter((r) => !period.ids.includes(r.id));
+  await protectBookings(db, tx, teacherId, rows, [...others, ...next.map((s, i) => draftRow(teacherId, ids[i]!, s, newSpan))], now);
+  const firstId = period.ids[0]!, secondId = period.ids[1];
+  const facts = { before: periodFacts(period.ids, period.ids.length === 2 ? [old, old] : [old], period.span_id), after: periodFacts(ids, next, newSpan) };
+  if (next.length === 2 && secondId) {
+    // عابرة ← عابرة: الصفين بيتحركوا بجملة واحدة (سطر audit واحد).
+    tx.run(
+      `UPDATE teacher_availability SET weekday = CASE id WHEN ?1 THEN ?3 WHEN ?2 THEN ?4 END,
+         start_local = CASE id WHEN ?1 THEN ?5 WHEN ?2 THEN ?6 END,
+         end_local = CASE id WHEN ?1 THEN ?7 WHEN ?2 THEN ?8 END,
+         tz = ?9, span_id = ?10, updated_at = ?11
+       WHERE id IN (?1, ?2)`,
+      [firstId, secondId, next[0]!.weekday, next[1]!.weekday, next[0]!.start_local, next[1]!.start_local, next[0]!.end_local, next[1]!.end_local, next[0]!.tz, newSpan, at],
+      { entity: 'teacher_availability', entityId: newSpan!, action: 'update', ...facts },
+    );
+  } else if (secondId) {
+    // عابرة ← عادية: الصف الأول بياخد الفترة كلها، والتاني بيتشال — جملة واحدة.
+    tx.run(
+      `UPDATE teacher_availability SET
+         weekday = CASE id WHEN ?1 THEN ?3 ELSE weekday END,
+         start_local = CASE id WHEN ?1 THEN ?4 ELSE start_local END,
+         end_local = CASE id WHEN ?1 THEN ?5 ELSE end_local END,
+         tz = ?6, span_id = CASE id WHEN ?1 THEN NULL ELSE span_id END,
+         deleted_at = CASE id WHEN ?2 THEN ?7 ELSE deleted_at END, updated_at = ?7
+       WHERE id IN (?1, ?2)`,
+      [firstId, secondId, next[0]!.weekday, next[0]!.start_local, next[0]!.end_local, next[0]!.tz, at],
+      { entity: 'teacher_availability', entityId: period.span_id!, action: 'update', ...facts, after: { ...facts.after, shape: 'merged' } },
+    );
+  } else if (next.length === 2) {
+    // عادية ← عابرة: الصف الأول بياخد النص الأول والـspan الجديد، والنص التاني سطر جديد.
+    // (استثناء واحد لازم: INSERT جملة لوحده، فالـaudit بيبقى سطرين على نفس الـspan — واحد update وواحد create.)
+    tx.run(
+      `UPDATE teacher_availability SET weekday = ?2, start_local = ?3, end_local = ?4, tz = ?5, span_id = ?6, updated_at = ?7 WHERE id = ?1`,
+      [firstId, next[0]!.weekday, next[0]!.start_local, next[0]!.end_local, next[0]!.tz, newSpan, at],
+      { entity: 'teacher_availability', entityId: newSpan!, action: 'update', ...facts, after: { ...facts.after, shape: 'split' } },
+    );
+    insertPeriod(tx, teacherId, [ids[1]!], [next[1]!], newSpan, at);
+  } else {
+    // عادية ← عادية.
+    tx.run(
+      `UPDATE teacher_availability SET weekday = ?3, start_local = ?4, end_local = ?5, tz = ?6, updated_at = ?2 WHERE id = ?1`,
+      [firstId, at, next[0]!.weekday, next[0]!.start_local, next[0]!.end_local, next[0]!.tz],
+      { entity: 'teacher_availability', entityId: firstId, action: 'update', before: { weekday: old.weekday, start_local: old.start_local, end_local: old.end_local, tz: old.tz }, after: { weekday: next[0]!.weekday, start_local: next[0]!.start_local, end_local: next[0]!.end_local, tz: next[0]!.tz } },
+    );
+  }
   await commit(tx);
   return getProfile(ctx, teacherId);
 }
 
+/** حذف **الفترة**: نصّي الفترة العابرة بيتشالوا مع بعض — مفيش نص يتيم. */
 export async function removeAvailability(ctx: Ctx, teacherId: string, slotId: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   await availabilityWriter(db, tx, auth, teacherId);
-  const before = await slotOf(db, teacherId, slotId);
+  await slotOf(db, teacherId, slotId);
+  const rows = await availabilityOf(db, teacherId);
+  const period = spansOf(rows).find((p) => p.ids.includes(slotId));
+  if (!period) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   // QA 7 ديسمبر 2026: الحذف من غير expected_updated_at مسموح (DELETE من غير body) — بنستخدم آخر نسخة مقروءة
   // كشرط تفاؤلي، و`tx.expect` تحت بيمنع الكتابة لو الفترة اتغيّرت بين القراءة والكتابة. لو العميل بعت القيمة
   // بنحترمها ونرفض بـ409. الحماية الحقيقية من حذف فترة محجوزة هي protectBookings تحت، مش شرط النسخة.
-  const exp = input.expected_updated_at === undefined ? before.updated_at : expected(input.expected_updated_at);
-  if (exp !== before.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
+  const exp = input.expected_updated_at === undefined ? period.updated_at : expected(input.expected_updated_at);
+  if (exp !== period.updated_at) throw new ApiError('conflict', REASON_TEXT.record_changed, 'record_changed');
   const at = now.toISOString();
-  tx.expect('teacher_availability', slotId, exp);
-  const current = await availabilityOf(db, teacherId);
-  await protectBookings(db, tx, teacherId, current, current.filter((r) => r.id !== slotId), now);
-  tx.run(`UPDATE teacher_availability SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [slotId, at, exp], {
-    entity: 'teacher_availability', entityId: slotId, action: 'delete', before: slotView(before), after: { deleted_at: at, updated_at: at },
-  });
+  for (const r of rows.filter((r) => period.ids.includes(r.id))) tx.expect('teacher_availability', r.id, r.updated_at);
+  await protectBookings(db, tx, teacherId, rows, rows.filter((r) => !period.ids.includes(r.id)), now);
+  tx.run(
+    `UPDATE teacher_availability SET deleted_at = ?1, updated_at = ?1 WHERE id IN (${period.ids.map((_, i) => `?${i + 2}`).join(',')})`,
+    [at, ...period.ids],
+    {
+      entity: 'teacher_availability', entityId: period.span_id ?? slotId, action: 'delete',
+      before: { ids: period.ids, span_id: period.span_id, weekday: period.weekday, start_local: period.start_local, end_local: period.end_local, tz: period.tz },
+      after: { deleted_at: at, updated_at: at },
+    },
+  );
   await commit(tx);
   return getProfile(ctx, teacherId);
 }

@@ -28,6 +28,29 @@ async function mount(element: React.ReactElement) {
   return { host, root, box, close: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 
+// ٩ ديسمبر ٢٠٢٦: البحث بالسيرفر مش بيفضّي القايمة وهو شغال — الأسماء اللي الموظف شايفها بتفضل معروضة
+// والتحميل بيبان كسطر تحتها. قبل الإصلاح كانت بتختفي مع كل طلب، وعلى نت بطيء الموظف يفتكر إن البحث باظ.
+it('البحث بالسيرفر مش بيفضّي الأسماء المعروضة وهو شغال', async () => {
+  let call = 0;
+  const load = vi.fn(async () => {
+    call += 1;
+    if (call === 1) return { options: [{ key: 't1', label: 'مدرس أول' }], nextCursor: null };
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return { options: [{ key: 't2', label: 'مدرس تاني' }], nextCursor: null };
+  });
+  const { host, box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} load={load} />);
+  await act(async () => { box.focus(); });
+  await settle(500);
+  expect(shown(host)).toContain('مدرس أول');
+  await type(box, 'تاني');
+  await settle(450);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(shown(host)).toContain('مدرس أول');
+  await settle(900);
+  expect(shown(host)).toContain('مدرس تاني');
+  await close();
+});
+
 // ٩ ديسمبر ٢٠٢٦: عيب الستيدج — قايمة المدرس كانت بتختفي لوحدها بعد ثانيتين من الكتابة.
 // القاعدة: القايمة تتقفل بس لما الموظف يختار، أو يدوس Esc، أو يدوس برّه. مفيش إغلاق بالوقت ولا بفقد فوكس عابر.
 it('القايمة بتفضل مفتوحة بعد ما الكتابة تهدى، وفقد الفوكس العابر مش بيقفلها — الضغط برّه بس', async () => {
@@ -59,6 +82,22 @@ it('سبب التعطيل بيتوصل بقارئ الشاشة عبر describedB
 
 // ٩ ديسمبر ٢٠٢٦: عيب الستيدج — القايمة كانت بتقع تحت الهيدر الثابت لأنها جوه الحقل.
 // الحل: portal على `document.body` بموضع ثابت وطبقة أعلى من الشريط، وفتح لفوق لما مفيش مكان تحت.
+// نفس القاعدة على القايمة اللي جاية من `options` (زي قايمة المدرس في فورم الاشتراك، من غير `load`):
+// الكتابة تهدى، الخانة تفقد الفوكس لوحدها، والقايمة لازم تفضل مفتوحة لحد ما الموظف يختار أو يدوس برّه.
+it('قايمة المدرس (options من غير load): فقد الفوكس العابر مش بيقفلها، والضغط برّه بيقفلها', async () => {
+  const { box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 't1', label: 'مدرس QA-INSTINCT' }, { key: 't2', label: 'مدرس تاني' }]} />);
+  await act(async () => { box.focus(); });
+  await type(box, 'QA');
+  await settle(2600);
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toContain('مدرس QA-INSTINCT');
+  await act(async () => { box.blur(); });
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  await close();
+});
+
 it('القايمة بتترسم في body مش جوه حاوية بتقص، وطبقتها أعلى من الشريط', async () => {
   const { box, close } = await mount(<div style={{ overflow: 'hidden', blockSize: 40 }}>
     <SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 'a', label: 'مدرس أ' }]} />

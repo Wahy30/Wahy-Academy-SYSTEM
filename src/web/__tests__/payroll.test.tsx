@@ -275,5 +275,20 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
       expect(host.querySelector('.payroll-editor')).not.toBeNull();
     });
   });
+  it('تصنيف المصروف في الاستحقاق بقى بحث مش سكرول',async()=>{
+    // ٩ ديسمبر ٢٠٢٦: التعميم — كان `<select>`، فالتست بيفشل قبل الإصلاح.
+    await render();await click('+ إضافة استحقاق');
+    const norm=(t:string|null|undefined)=>(t??'').replaceAll('*','').trim();
+    const l=Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent)===('تصنيف المصروف')) ?? Array.from(host.querySelectorAll('label')).find(e=>norm(e.textContent).startsWith('تصنيف المصروف'));
+    const el=(l?.control ?? l?.querySelector<HTMLInputElement>('input')) as HTMLInputElement;
+    expect(el.getAttribute('role')).toBe('combobox');
+    if(el.getAttribute('aria-expanded')!=='true')await act(async()=>{el.focus();});
+    const menuOf=(box:HTMLInputElement)=>{const id=box.getAttribute('aria-controls');const m=id?document.getElementById(id):null;return [...(m?.querySelectorAll<HTMLElement>('[role="option"]')??[])].map(o=>o.textContent??'');};
+    expect(menuOf(el)).toEqual(['أجور المدرسين']);
+    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(el,'مفيش');el.dispatchEvent(new Event('input',{bubbles:true}));});
+    expect(menuOf(el)).toEqual([]);
+    expect(document.body.textContent).toContain('مفيش تصنيف قريب من الاسم ده.');
+  });
+
 });
 

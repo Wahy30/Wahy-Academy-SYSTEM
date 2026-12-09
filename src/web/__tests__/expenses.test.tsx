@@ -355,4 +355,34 @@ describe('expense review names the wrong field', () => {
     expect(field('تصنيف المصروف')!.getAttribute('aria-invalid')).toBeNull();
   });
 
+
+});
+
+// ٩ ديسمبر ٢٠٢٦ (أحمد: «كمبوننت عام ونعممه على كله»): تصنيف المصروف بقى بحث مش سكرول.
+// قبل الإصلاح الحقل كان `<select>` — مفيش `combobox` ولا قايمة، فالتست بيفشل.
+describe('expense category picker is a search field', () => {
+  it('typing filters the categories and zero matches shows text, not an empty list', async () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    const host = document.createElement('div'); document.body.append(host);
+    const root = createRoot(host);
+    try {
+      const catalogTwo = { can_manage: true, rows: [{ code: 'demo_operations', label: 'تصنيف تجريبي' }, { code: 'salary', label: 'أجور المدرسين' }] };
+      vi.stubGlobal('fetch', vi.fn(async (url: string) => url.endsWith('expense-categories') ? response(catalogTwo) : response(read())));
+      await act(async () => root.render(<Expenses initialView="new" me={actor('owner')} />));
+      const label = Array.from(host.querySelectorAll('label')).find((l) => (l.textContent ?? '').trim().startsWith('تصنيف المصروف'));
+      const box = (label?.control ?? label?.querySelector<HTMLInputElement>('input')) as HTMLInputElement;
+      expect(box, 'حقل التصنيف').toBeTruthy();
+      expect(box.getAttribute('role')).toBe('combobox');
+      const shown = () => { const id = box.getAttribute('aria-controls'); const m = id ? document.getElementById(id) : null; return [...(m?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].map((o) => o.textContent ?? ''); };
+      if (box.getAttribute('aria-expanded') !== 'true') await act(async () => { box.focus(); });
+      expect(shown()).toEqual(['تصنيف تجريبي', 'أجور المدرسين']);
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'أجور'); box.dispatchEvent(new Event('input', { bubbles: true })); });
+      expect(shown()).toEqual(['أجور المدرسين']);
+      await act(async () => { Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'مفيش'); box.dispatchEvent(new Event('input', { bubbles: true })); });
+      expect(shown()).toEqual([]);
+      expect(document.body.textContent).toContain('مفيش تصنيف قريب من الاسم ده.');
+    } finally {
+      await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals();
+    }
+  });
 });

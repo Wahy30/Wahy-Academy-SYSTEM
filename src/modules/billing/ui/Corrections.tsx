@@ -1,6 +1,6 @@
 // Ahmed 29 Nov 2026: overdue invoices, payment reversal and refunds on one screen (owner/admin).
 // The API re-checks every rule; this screen only collects exact facts and shows results.
-import { Panel, useConfirm, EmptyState, ErrorState, LabelSelect, UnavailablePage, ScreenContainer, ActionButton, FormSection } from '../../../web/ui';
+import { Panel, useConfirm, EmptyState, ErrorState, LabelSelect, SearchSelect, UnavailablePage, ScreenContainer, ActionButton, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -318,10 +318,10 @@ function RefundApprove({ setup }: { setup: Setup }) {
     <PaymentLookup lookup={lookup} />
     <div className="billing-fields">
       {lotsFailed && <ErrorState code="network" />}
-      <LabelSelect label="من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)" value={lotId} disabled={!lots} emptyLabel="من غير رصيد (فاتورة قديمة مش متأكدة)" options={(lots ?? []).map((l) => ({ key: l.id, label: 'رصيد ' + (l.balance / 100).toFixed(2) + ' ' + l.currency + (l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)') }))} onChange={setLotId} />
+      <SearchSelect label="من رصيد الأسرة (إشعار دائن أو فاتورة ملغاة)" value={lotId} disabled={!lots} emptyLabel="من غير رصيد (فاتورة قديمة مش متأكدة)" noResultsLabel="مفيش رصيد قريب من الاسم ده." options={(lots ?? []).map((l) => ({ key: l.id, label: 'رصيد ' + (l.balance / 100).toFixed(2) + ' ' + l.currency + (l.invoice_id ? ' · فاتورة ' + (l.reference ?? noInvoiceReference) : ' · من إلغاء فاتورة (رصيد الأسرة)') }))} onChange={setLotId} />
       <TextField label={p ? 'المبلغ (' + p.currency + ')' : 'المبلغ'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && (amount === null || amount > left)} />
       <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REFUND_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={setReason} />
-      <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
+      <SearchSelect label="اللي هيسجّل المرتجع" value={who} noResultsLabel="مفيش مستخدم قريب من الاسم ده." options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
     {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
     {code && <FormNotices items={[{ key: 'refund-code', tone: 'neutral', role: 'status', content: <>اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></> }]} />}
@@ -348,7 +348,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   };
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><FormSection legend="2. تسجيل مرتجع اتوافق عليه">{reasonNode}
     {setup.pending.length === 0 ? <EmptyState message={`مفيش مرتجعات مستنياك.`} /> : <>
-      <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
+      <div className="billing-fields"><SearchSelect label="المرتجع" value={pick} noResultsLabel="مفيش مرتجع قريب من اللي كتبته." options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
         <TextField label="كود الموافقة" dir="ltr" value={code} onChange={setCode} /></div>
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
       <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !pick || !code.trim()) }} type="submit" label={<>سجّل المرتجع</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !pick) }} className="secondary" onClick={() => void cancel()} label={<>إلغاء الموافقة دي</>} /></div></>}

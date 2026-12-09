@@ -9,12 +9,16 @@ import { AVAILABILITY_SNAPSHOT_SQL, availabilityOf, availabilitySnapshot, BOOKAB
 import { LESSON_HORIZON_DAYS_DEFAULT, LESSON_HORIZON_DAYS_SETTING, type ConflictReason } from './keys';
 import { CONFLICT_OPEN_SQL, getPackage, schedulesOf, SUBSCRIPTION_UNCHANGED_SQL, subscriptionsNeedingLessons, type ScheduleRow, type SubscriptionRow } from './queries';
 import { assertPauseSnapshot } from './pause-policy';
+import { documentNumberAllocator, documentNumberPrefix, type DocumentNumberAllocator } from '../../shared/document-numbers';
 
 // ---------- توليد الحصص ----------
 
 export async function horizonDays(db: D1Database) {
   return Math.min(60, await settingNumber(db, LESSON_HORIZON_DAYS_SETTING, LESSON_HORIZON_DAYS_DEFAULT));
 }
+
+/** بادئة رقم التضارب لسنة القاهرة الحالية. */
+export const conflictNumbers = (now: Date) => ({ table: 'lesson_conflicts', column: 'conflict_no', prefix: documentNumberPrefix('CONF', now) });
 
 export interface GenSub {
   id: string;
@@ -48,9 +52,12 @@ const seenAdd = (seen: BatchSeen, key: string, s: number, e: number) => seen.set
  */
 export async function generate(
   db: D1Database, tx: HandlerTx, s: GenSub, scheds: readonly ScheduleRow[], minutes: number, now: Date, horizon: number,
-  o: { seen?: BatchSeen; ignore?: readonly string[]; strict?: boolean } = {},
+  o: { seen?: BatchSeen; ignore?: readonly string[]; strict?: boolean; numbers?: DocumentNumberAllocator } = {},
 ) {
   const seen = o.seen ?? new Map();
+  // أرقام التضاربات: موزّع واحد للمعاملة كلها — متسلسلة ومختلفة، ومفيش قراءة لكل صف.
+  const numbers = o.numbers ?? (await documentNumberAllocator(db, conflictNumbers(now)));
+  await numbers.seed();
   const ignore = new Set(o.ignore ?? []);
   const tz = s.schedule_tz;
   const today = localDate(now, tz);
@@ -107,16 +114,19 @@ export async function generate(
           if (o.strict) throw new BookingError('conflict', `the lesson on ${d} ${reason === 'teacher_unavailable' ? "is outside the teacher's availability" : `collides with an existing booking (${reason})`}`, reason === 'teacher_unavailable' ? 'teacher_unavailable' : 'schedule_conflict', reason);
           if (prev?.status === 'open') continue; // متسجل ومهمته مفتوحة
           const cid = prev?.id ?? ulid();
+          // الرقم في الإدخال بس: تضارب جديد بياخد رقم، واللي بيتفتح تاني بيحتفظ برقمه (DO UPDATE ميمسحوش).
+          const conflictNo = prev ? null : numbers.next();
           tx.run(
             `INSERT INTO lesson_conflicts (id, subscription_id, family_id, schedule_id, local_date, teacher_id, starts_at, duration_min, reason_key, status, opened_at,
-               created_at, created_by, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'open', ?10, ?10, ?11, ?10)
+               created_at, created_by, updated_at, conflict_no)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'open', ?10, ?10, ?11, ?10, ?12)
              ON CONFLICT (schedule_id, local_date) DO UPDATE SET status = 'open', opened_at = excluded.opened_at, reason_key = excluded.reason_key,
                teacher_id = excluded.teacher_id, starts_at = excluded.starts_at, resolution_key = NULL, resolved_at = NULL, resolved_by = NULL,
-               resolved_lesson_id = NULL, updated_at = excluded.updated_at
+               resolved_lesson_id = NULL, updated_at = excluded.updated_at,
+               conflict_no = COALESCE(lesson_conflicts.conflict_no, excluded.conflict_no)
              WHERE lesson_conflicts.status = 'cancelled'`,
-            [cid, s.id, s.family_id, sc.id, d, s.teacher_id, st.toISOString(), minutes, reason, at, tx.actor],
-            { entity: 'lesson_conflicts', entityId: cid, action: prev ? 'reopen' : 'create', after: { subscription_id: s.id, schedule_id: sc.id, local_date: d, reason_key: reason } },
+            [cid, s.id, s.family_id, sc.id, d, s.teacher_id, st.toISOString(), minutes, reason, at, tx.actor, conflictNo],
+            { entity: 'lesson_conflicts', entityId: cid, action: prev ? 'reopen' : 'create', after: { subscription_id: s.id, schedule_id: sc.id, local_date: d, reason_key: reason, ...(conflictNo ? { conflict_no: conflictNo } : {}) } },
           );
           tx.emit('lesson.generationConflict', { conflictId: cid, subscriptionId: s.id, familyId: s.family_id, teacherId: s.teacher_id, status: 'open', openedAt: at });
           conflicts++;
@@ -178,11 +188,14 @@ export async function isolateGeneration(db: D1Database, cursor: string | null, n
 
 async function generateRows(db: D1Database, tx: HandlerTx, rows: SubscriptionRow[], now: Date, horizon: number) {
   let created = 0;
+  // موزّع واحد للدفعة كلها: كل التضاربات اللي بتتكتب في نفس المعاملة بتاخد أرقام متسلسلة مختلفة.
+  const numbers = await documentNumberAllocator(db, conflictNumbers(now));
+  await numbers.seed();
   const seen: BatchSeen = new Map(); // H-02: تضارب بين حصص نفس الدفعة (لسه مش في الـ DB)
   for (const s of rows) {
     if (s.status === 'paused') assertPauseSnapshot(tx, s);
     const pkg = (await getPackage(db, s.package_id))!;
-    const g = await generate(db, tx, s, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon, { seen });
+    const g = await generate(db, tx, s, await schedulesOf(db, s.id), pkg.lesson_minutes, now, horizon, { seen, numbers });
     created += g.created;
     if (g.until === null) continue;
     // cache التوليد (زي stage_cached_at): مبيغيرش updated_at عشان ميكسرش تعديل حد فاتح الاشتراك، بس الحالة لازم متتغيرش.

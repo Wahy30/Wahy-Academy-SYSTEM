@@ -422,6 +422,8 @@ describe('تنبيه حد ساعات المدرس', () => {
     expect((await subscribe(c.childId, t, 30, [['19:00']], {}, 'admin')).status).toBe(409);
     // L-02: نص حر مرفوض — مفتاح ثابت بس.
     expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'because I said so' }, 'admin')).status).toBe(400);
+    // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الاستثناء مش اختياري — سبب فاضي أو مفقود فوق الحد بيترفض في السيرفر، مش في الشاشة بس.
+    expect((await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: '' }, 'admin')).status).toBe(400);
     const ok = await subscribe(c.childId, t, 30, [['19:00']], { capacity_override_reason_key: 'temporary_coverage' }, 'admin');
     expect(ok.status).toBe(201);
     const overloaded=await req('GET',`/subscriptions/capacity?teacher_id=${t}`,'owner');

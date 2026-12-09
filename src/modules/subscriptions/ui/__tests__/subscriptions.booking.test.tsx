@@ -208,8 +208,22 @@ describe('booking DOM, loader gates and submit',()=>{
     expect(Array.from(host.querySelectorAll('dd')).map(x=>x.textContent)).toEqual(['600','600','101.7%','83%','لا','لا']);
   });
   it.each(['owner','admin','coordinator','sales'] as const)('capacity override role %s and keys',async role=>{
-    await render(<CapacityOverride me={me(role)} value="" disabled={false} onChange={vi.fn()}/>);
+    // ٩ ديسمبر ٢٠٢٦: الخانة بتظهر بس لما المدرس واصل الحد — مش اختيارية على طول.
+    await render(<CapacityOverride me={me(role)} capacity={{...capacity,at_limit:true}} value="" disabled={false} onChange={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
+  });
+  it('خانة الاستثناء مش موجودة لما المدرس مش واصل الحد',async()=>{
+    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:false}} value="" disabled={false} onChange={vi.fn()}/>);
+    expect(host.querySelectorAll('select').length).toBe(0);
+    expect(host.textContent??'').not.toContain('سبب تجاوز');
+  });
+  it('خانة الاستثناء مطلوبة لما المدرس واصل الحد: نجمة ورسالة، ومفيش كلمة «اختياري»',async()=>{
+    await render(<CapacityOverride me={me('owner')} capacity={{...capacity,at_limit:true}} value="" disabled={false} onChange={vi.fn()}/>);
+    const label=host.querySelector('label')!;
+    expect(label.textContent).toContain('سبب تجاوز حد الساعات');
+    expect(label.textContent).not.toContain('اختياري');
+    expect(label.querySelector('select')!.required).toBe(true);
+    expect(host.textContent).toContain('ده اللي هيظهر في التفاصيل وفي سجل المراجعة');
   });
   it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
     loaders();
@@ -261,7 +275,8 @@ describe('booking DOM, loader gates and submit',()=>{
     await render(form(actor,old,save));expect(spy.families).not.toHaveBeenCalled();expect(spy.family).toHaveBeenCalledTimes(1);expect(input('عملة الاشتراك')).toBeUndefined();expect(input('تاريخ البداية')).toBeUndefined();
     expect(host.textContent).toContain('هيتعمل اشتراك جديد ويتقفل القديم');expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(true);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(write).not.toHaveBeenCalled();
-    await set('المدرس',otherTeacher.id);expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(false);await click('تأكيد تغيير الاشتراك');
+    await set('المدرس',otherTeacher.id);
+    expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(false);await click('تأكيد تغيير الاشتراك');
     expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toMatchObject({teacher_id:otherTeacher.id,currency:'',start_date:''});expect(save).toHaveBeenCalledWith(changed,capacity);
   });
 });

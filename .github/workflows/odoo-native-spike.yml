@@ -82,3 +82,21 @@ jobs:
           name: odoo-native-spike-log
           path: odoo-native-spike.log
           if-no-files-found: warn
+      - name: Export the original Community WebClient with mail and lazy bundles
+        env:
+          WAHY_ODOO_ASSET_DIR: ${{ runner.temp }}/wahy-odoo-assets
+        run: |
+          cd upstream-odoo
+          python odoo-bin -d wahy_native_spike --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=experiment-only \
+            --without-demo --no-http --stop-after-init -i mail
+          python odoo-bin shell -d wahy_native_spike --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=experiment-only \
+            --no-http < ../experiments/odoo-native/webclient/export_assets.py
+      - name: Boot the exported WebClient without Odoo or PostgreSQL requests
+        env:
+          CHROME_BIN: google-chrome
+        run: node experiments/odoo-native/webclient/boot.test.mjs "${{ runner.temp }}/wahy-odoo-assets"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odoo-community-webclient-assets
+          path: ${{ runner.temp }}/wahy-odoo-assets
+          if-no-files-found: error

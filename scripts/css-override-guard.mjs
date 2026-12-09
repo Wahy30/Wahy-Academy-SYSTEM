@@ -21,6 +21,13 @@
 //   node scripts/css-override-guard.mjs --list     // كل ترقيع بالملف والسطر
 //   node scripts/css-override-guard.mjs --json
 //   node scripts/css-override-guard.mjs --update   // يكتب السقف — بيرفض لو أي عدّاد زاد
+//
+// ٩ ديسمبر ٢٠٢٦ — قاعدة عند تعارض السقف (قرار أحمد):
+//   `--update` **مش** حل تعارض. اللي بيدمج بياخد سقف main زي ما هو، وينزّله بالفرق الحقيقي بتاع فرعه بس،
+//   ويكتب في الـPR الفرق كام وليه (أي ترقيع اتشال، من أنهي ملف/شاشة).
+//   السبب: `--update` بيكتب أرقام **فرعك** فوق أرقام main، فبيرجّع سقف حد تاني لفوق من غير ما حد يقصد —
+//   والسقف بينزل بس. ولأن السقف لو اتولّد من نفس الكود قبل المقارنة البوابة بتنجح دايمًا، فهو ملف بيتكتب
+//   بـ`--update` بس ومحتفظ بيه عشان يفضل سقف، مش ناتج بيلد.
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';

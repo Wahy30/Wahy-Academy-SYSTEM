@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../../../../web/api';
@@ -167,7 +168,7 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('cancel open does not invoke teacher directory loader',async()=>{const spy=vi.spyOn(client,'listActionTeachers');await render(actions(me(),started));await click('إلغاء الحصة');expect(host.querySelector('textarea')).not.toBeNull();expect(spy).not.toHaveBeenCalled();});
   it('substitute opens teacher loader exactly once and never before explicit open',async()=>{
-    const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);await render(actions(me(),later));expect(spy).not.toHaveBeenCalled();await click('مدرس بديل');expect(spy).toHaveBeenCalledTimes(1);expect(host.textContent).toContain(other.name);
+    const spy=vi.spyOn(client,'listActionTeachers').mockResolvedValue([own,other]);await render(actions(me(),later));expect(spy).not.toHaveBeenCalled();await click('مدرس بديل');expect(spy).toHaveBeenCalledTimes(1);await act(async()=>{host.querySelector<HTMLInputElement>('input[role="combobox"]')!.focus();});expect(searchOptions(host).map(o=>o.textContent).join(' ')).toContain(other.name);
   });
   it('reschedule with revoked teachers.read does not invoke client loader',async()=>{
     const spy=vi.spyOn(client,'listActionTeachers');await render(actions(without(me(),'teachers.read'),started));await click('تأجيل الحصة');expect(spy).not.toHaveBeenCalled();expect(host.textContent).toContain('نفس المدرس الحالي');
@@ -214,12 +215,12 @@ describe('lesson actions DOM and form gates',()=>{
   });
   it('substitute choices exclude same, inactive, unlinked and require explicit selection',async()=>{
     const save=vi.fn();await render(<SubstituteForm lesson={later} teachers={[own,other,{...other,id:'fictional-inactive',active:false},{...other,id:'fictional-unlinked',user_id:null}]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
-    expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(['',other.id]);await submit();expect(save).not.toHaveBeenCalled();await set('select',other.id);await submit();expect(save).toHaveBeenCalledWith({kind:'substitute',teacher_id:other.id});
+    const box=host.querySelector<HTMLInputElement>('input[role="combobox"]')!;await act(async()=>{box.focus();});expect(searchOptions(host).map(o=>o.dataset.key)).toEqual([other.id]);await submit();expect(save).not.toHaveBeenCalled();await chooseSearchOption(host,box,other.id);await submit();expect(save).toHaveBeenCalledWith({kind:'substitute',teacher_id:other.id});
   });
   it('substitute rejects injected nonempty teacher not in offered list before callback',async()=>{
     const save=vi.fn();await render(<SubstituteForm lesson={later} teachers={[other]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
-    const select=host.querySelector('select')!;select.add(new Option('fictional injected','fictional-forged-teacher'));
-    await set('select','fictional-forged-teacher');await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();
+    const box=host.querySelector<HTMLInputElement>('input[role="combobox"]')!;await act(async()=>{box.focus();});expect(searchOptions(host).map(o=>o.dataset.key)).not.toContain('fictional-forged-teacher');
+    await submit();expect(save).not.toHaveBeenCalled();expect(host.querySelector('[role=alert]')).not.toBeNull();
   });
   it('reschedule rejects injected nonempty replacement teacher not in offered list',async()=>{
     const save=vi.fn();await render(form('reschedule',save));await fill('reschedule','fictional');
@@ -241,7 +242,7 @@ describe('lesson actions DOM and form gates',()=>{
       if(init?.method==='POST'){row={...row,teacher_id:other.id,updated_at:version};return response({lesson:row});}
       if(urlPath(url)==='/api/teachers')return response({teachers:[own,other]});
       return fakeBackend(url,{lessons:[row]});
-    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(later.id);await click('مدرس بديل');await set('form select',other.id);
+    });vi.stubGlobal('fetch',f);await render(<LessonsShell me={me()}/>);await click(later.id);await click('مدرس بديل');await chooseSearchOption(host,host.querySelector<HTMLInputElement>('form input[role="combobox"]')!,other.id);
     expect(f.mock.calls.filter(c=>c[1]?.method==='POST')).toHaveLength(0);await submit();
     const writes=f.mock.calls.filter(c=>c[1]?.method==='POST');expect(writes).toHaveLength(1);expect(urlPath(writes[0]![0])).toBe('/api/lessons/'+later.id+'/substitute');expect(JSON.parse(String(writes[0]![1]?.body))).toEqual({expected_updated_at:later.updated_at,teacher_id:other.id});expect(host.querySelector('[data-id="'+other.id+'"],[title="'+other.id+'"]')).not.toBeNull();
   });

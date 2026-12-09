@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -152,7 +153,7 @@ describe('booking DOM, loader gates and submit',()=>{
     // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل الكتابة.
     const trig=[...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b=>(b.getAttribute('aria-label')??'')===label||(b.closest('label')?.textContent??'').includes(label));
     if(trig&&/^\d{4}-\d{2}-\d{2}/.test(value)){await pickDay(host,trig,value.slice(0,10));return;}
-    const el=input(label);expect(el).toBeDefined();const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
+    const el=input(label);expect(el).toBeDefined();if(el instanceof HTMLInputElement&&el.getAttribute('role')==='combobox'){await chooseSearchOption(host,el,value);return;}const proto=el instanceof HTMLSelectElement?HTMLSelectElement.prototype:HTMLInputElement.prototype;
     await act(async()=>{Object.getOwnPropertyDescriptor(proto,'value')!.set!.call(el,value);el!.dispatchEvent(new Event(el instanceof HTMLSelectElement?'change':'input',{bubbles:true}));});
     expect(el!.value).toBe(value);
   }

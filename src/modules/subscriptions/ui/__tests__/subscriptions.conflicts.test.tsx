@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
@@ -176,7 +177,7 @@ describe('conflict DOM gates, display and input handling',()=>{
     await render(<ConflictResolutionForm me={actor} conflict={open} kind="makeup" locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     expect(button('تأكيد الحل')?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
     await pickDateTime(host,host.querySelector<HTMLButtonElement>('button[data-date-field]')!,'2026-12-04T15:00');
-    expect(button('تأكيد الحل')?.disabled).toBe(false);await set(host.querySelector('select')!,otherTeacher.id);await click('تأكيد الحل');
+    expect(button('تأكيد الحل')?.disabled).toBe(false);await chooseSearchOption(host,host.querySelector<HTMLInputElement>('input[role="combobox"]')!,otherTeacher.id);await click('تأكيد الحل');
     expect(send).toHaveBeenCalledWith({...makeup,teacher_id:otherTeacher.id},context,[otherTeacher]);
   });
   it('makeup hides optional teacher and never loads directory without teacher permission',async()=>{

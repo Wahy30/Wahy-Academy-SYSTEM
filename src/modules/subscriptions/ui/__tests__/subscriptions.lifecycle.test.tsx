@@ -1,4 +1,5 @@
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
@@ -137,7 +138,7 @@ describe('lifecycle DOM forms and gates',()=>{
     const t=vi.spyOn(client,'rereserveTeachers').mockResolvedValue([otherTeacher]),c=vi.spyOn(client,'rereserveCapacity').mockResolvedValue(capacity),send=vi.fn();
     await render(<ResumeForm me={actor} subscription={released} labels={subLabels} locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     expect(t).toHaveBeenCalledTimes(1);expect(c).not.toHaveBeenCalled();expect(button('تأكيد إعادة الحجز')?.disabled).toBe(true);
-    const select=host.querySelector<HTMLSelectElement>('select')!;await set(select,otherTeacher.id);
+    await chooseSearchOption(host,host.querySelector<HTMLInputElement>('input[role="combobox"]')!,otherTeacher.id);
     expect(c).toHaveBeenCalledTimes(1);expect(host.textContent).not.toMatch(/67890|678\.90/);expect(host.textContent).not.toContain('USD');expect(host.textContent).not.toContain('عملة الاشتراك');
     expect(button('تأكيد إعادة الحجز')?.disabled).toBe(false);await click('تأكيد إعادة الحجز');expect(send).toHaveBeenCalledWith(rereserve,otherTeacher);
   });
@@ -166,7 +167,7 @@ describe('lifecycle DOM forms and gates',()=>{
     const detail=vi.spyOn(client,'getSubscription').mockImplementation(async(_me,id)=>id===released.id?released:replacement);
     vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[released],subscription:released})));
     await render(<SubscriptionsShell me={actor}/>);await click(released.id);await click('إعادة حجز المكان');
-    await set(host.querySelector<HTMLSelectElement>('select')!,otherTeacher.id);await click('تأكيد إعادة الحجز');expect(write).toHaveBeenCalledTimes(1);expect(detail.mock.calls.some(c=>c[1]===replacement.id)).toBe(true);expect(button('تغيير الاشتراك')).toBeDefined();
+    await chooseSearchOption(host,host.querySelector<HTMLInputElement>('input[role="combobox"]')!,otherTeacher.id);await click('تأكيد إعادة الحجز');expect(write).toHaveBeenCalledTimes(1);expect(detail.mock.calls.some(c=>c[1]===replacement.id)).toBe(true);expect(button('تغيير الاشتراك')).toBeDefined();
   });
   it('editor locks navigation on malformed acknowledgement and offers only review',async()=>{
     transport({});const cancel=vi.fn(),saved=vi.fn();await render(<LifecycleEditor me={actor} subscription={active} kind="pause" labels={subLabels} onCancel={cancel} onSaved={saved}/>);

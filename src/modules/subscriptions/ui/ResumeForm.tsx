@@ -1,4 +1,4 @@
-import { ActionButton, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
+import { ActionButton, ErrorState, LoadingState, SearchSelect } from '../../../web/ui';
 import { useState } from 'react';
 import type { Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -28,7 +28,7 @@ function ReleasedForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{
   return <form noValidate className="subscription-lifecycle-form" onSubmit={e=>{e.preventDefault();if(locked||!allowed||cap.resource.status!=='ready'||!teacher||!lifecycleRequest(s,action,canOverrideCapacity(me),teacher))return;onSubmit(action,teacher);}}>
     <p className="hint">المكان اتحرر. إعادة الحجز هتنشئ اشتراك جديد مرتبط بالقديم بنفس الباقة، بعد فحص النظام للمواعيد والسعة.</p>
     <p>الباقة: {s.package?labelFor(labels.packages,s.package.key):'مش متاح'}</p>
-    {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<LabelSelect label="المدرس" emptyLabel="اختار المدرس" value={teacherId} disabled={locked} onChange={v=>{setTeacher(v);setReason('');}} options={teachers.resource.data.map(t=>({key:t.id,label:t.name}))}/>}
+    {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={teacherId} disabled={locked} onChange={v=>{setTeacher(v);setReason('');}} options={teachers.resource.data.map(t=>({key:t.id,label:t.name}))}/>}
     <ScheduleEditor slots={slots} count={s.package?.lessons_per_week??0} tz={tz} disabled={locked} onChange={setSlots} onZone={setTz}/>
     {cap.resource.status==='ready'?<CapacityWarning capacity={cap.resource.data}/>:cap.resource.status==='error'?<ErrorState code={cap.resource.code} read network={cap.resource.network} retry={cap.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={reason} disabled={locked} onChange={setReason}/>

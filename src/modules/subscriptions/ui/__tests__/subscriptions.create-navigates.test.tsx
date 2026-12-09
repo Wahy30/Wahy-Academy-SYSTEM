@@ -2,6 +2,7 @@
 // مع شريط «في تغييرات لسه ما اتحفظتش»، والاشتراك اتعمل فعلاً. السبب: `onOpen` كان بيتنادى قبل ما الحارس يعرف إن الفورم اتحفظ.
 // العقد: بعد النجاح الانتقال لصفحة الاشتراك بيحصل من غير أي سؤال.
 import { act, type ReactNode } from 'react';
+import { chooseSearchOption } from '../../../../web/__tests__/helpers/search-select';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -26,6 +27,7 @@ async function set(label: string, value: string) {
   const trig = [...host.querySelectorAll<HTMLButtonElement>('button[data-date-field]')].find(b => (b.getAttribute('aria-label') ?? '') === label || (b.closest('label')?.textContent ?? '').includes(label));
   if (trig && /^\d{4}-\d{2}-\d{2}/.test(value)) { await pickDay(host, trig, value.slice(0, 10)); return; }
   const el = input(label); expect(el, label).toBeDefined();
+  if (el instanceof HTMLInputElement && el.getAttribute('role') === 'combobox') { await chooseSearchOption(host, el, value); return; }
   const proto = el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   await act(async () => { Object.getOwnPropertyDescriptor(proto, 'value')!.set!.call(el, value); el!.dispatchEvent(new Event(el instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })); });
   expect(el!.value).toBe(value);

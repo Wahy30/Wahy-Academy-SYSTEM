@@ -5,7 +5,8 @@
 //
 // قاعدة المطابقة واحدة في الحالتين: `browserSearchKey` (نفس تطبيع السيرفر — هالة=هاله، أحمد=احمد،
 // مطابقة جزئية في أي موضع من الاسم)، فاللي بيدوّر بلهجة عامية بيلاقي الاسم المكتوب بالفصحى والعكس.
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { TextField } from '../form/TextField';
 import type { UiErrorCode } from '../error-text';
 import { browserSearchKey } from '../../shared/search';
@@ -49,7 +50,7 @@ const failureOf = (error: unknown): Failure => {
 /** المطابقة: جزئية في أي موضع بعد التطبيع. الفاضي = كل حاجة. */
 const matches = (label: string, needle: string) => needle === '' || browserSearchKey(label).includes(needle);
 
-export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel }: {
+export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
   label: string;
   value: string;
   onChange: (key: string) => void;
@@ -74,6 +75,10 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   className?: string;
   autoFocus?: boolean;
   ariaLabel?: string;
+  /** معرّف عنصر شرح برّه الحقل (سبب التعطيل مثلًا) — بيتوصل بـ`aria-describedby`. */
+  describedBy?: string;
+  /** نفس السبب نصًا عند الوقوف بالماوس. */
+  title?: string;
 }) {
   const auto = useId();
   const fieldId = id ?? auto;
@@ -87,6 +92,33 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   const [loadingMore, setLoadingMore] = useState(false);
   const [revision, setRevision] = useState(0);
   const wrap = useRef<HTMLDivElement | null>(null);
+  const inputEl = useRef<HTMLInputElement | null>(null);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  // ٩ ديسمبر ٢٠٢٦: القايمة بتترسم في portal على `document.body` بموضع ثابت وطبقة أعلى من الشريط.
+  // قبل كده كانت absolute جوه الحقل، فأي حاوية بتعمل stacking context (أو بتقص overflow) كانت
+  // بتخليها تقع تحت الهيدر الثابت — والكليك بيرجع obscured by header.shell-bar.
+  // ولو مفيش مكان تحت، بتفتح لفوق.
+  const [pos, setPos] = useState<{ left: number; width: number; maxHeight: number; top?: number; bottom?: number; up: boolean } | null>(null);
+  const place = useCallback(() => {
+    const el = inputEl.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const gap = 8, want = 320;
+    const below = window.innerHeight - r.bottom - gap, above = r.top - gap;
+    const up = below < Math.min(want, 160) && above > below;
+    const maxHeight = Math.max(120, Math.min(want, up ? above : below));
+    setPos(up
+      ? { left: r.left, width: r.width, maxHeight, bottom: window.innerHeight - r.top + 4, up }
+      : { left: r.left, width: r.width, maxHeight, top: r.bottom + 4, up });
+  }, []);
+  useEffect(() => {
+    if (!open) { setPos(null); return; }
+    place();
+    const onMove = () => place();
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
+    return () => { window.removeEventListener('scroll', onMove, true); window.removeEventListener('resize', onMove); };
+  }, [open, place]);
   // الشاشة ممكن تبعت `load` جديد كل رسمة (دالة مكتوبة في الـJSX) — بنحتفظ بأحدث واحدة في مرجع
   // عشان البحث ما يتكررش مع كل رسمة، والـeffects بتتعلق بوجود البحث مش بهوية الدالة.
   const server = !!load;
@@ -128,6 +160,20 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
     const hit = [...options, ...loaded.options].find((option) => option.key === value);
     return hit?.label ?? selectedLabel ?? '';
   }, [value, options, loaded.options, selectedLabel]);
+
+  // ٩ ديسمبر ٢٠٢٦: القايمة تتقفل بس بفعل من الموظف — اختيار، Esc، أو ضغط برّه.
+  // شيلنا الإغلاق على `blur`: أي فقد فوكس عابر (إعادة رسم الخانة، أو عنصر تاني خد الفوكس)
+  // كان بيقفل القايمة والموظف لسه بيكتب، وده اللي ظهر في قايمة المدرس على الستيدج.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (wrap.current?.contains(target) || menuRef.current?.contains(target)) return;
+      close();
+    };
+    document.addEventListener('mousedown', outside, true);
+    return () => document.removeEventListener('mousedown', outside, true);
+  }, [open]);
 
   const openList = () => {
     if (disabled || open) return;
@@ -186,16 +232,19 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
     : null;
 
   return <div className={className ? 'search-select ' + className : 'search-select'} ref={wrap}
-    onFocus={openList} onKeyDown={onKeyDown}
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
+    onFocus={openList} onKeyDown={onKeyDown}>
     <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled}
-      error={message} help={help} autoFocus={autoFocus} autoComplete="off" placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
+      error={message} help={help} autoFocus={autoFocus} autoComplete="off" describedBy={describedBy} title={title} placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
+      inputRef={inputEl}
       inputAttrs={{
         role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId,
         'aria-activedescendant': open && visible[active] ? optionId(active) : undefined, 'data-search-select-input': '',
       }}
       onChange={(next) => { if (!open) setOpen(true); setQuery(next); setActive(0); }} />
-    {open && <div className="search-select-menu">
+    {open && createPortal(<div className="search-select-menu" ref={menuRef} data-drop={pos?.up ? 'up' : 'down'}
+      style={pos
+        ? { position: 'fixed', left: pos.left, width: pos.width, maxHeight: pos.maxHeight, ...(pos.up ? { bottom: pos.bottom } : { top: pos.top }) }
+        : { position: 'fixed', left: 0, top: 0, visibility: 'hidden' }}>
       {clear}
       <div className="search-select-listbox" id={listId} role="listbox" aria-label={label}>
         {server && loaded.status === 'loading' && <LoadingState variant="text" label={searchingLabel} />}
@@ -214,7 +263,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
         {server && loaded.status === 'ready' && loaded.cursor && <ActionButton tone="utility" className="search-select-more"
           busy={loadingMore} onClick={loadMore} label={<>{moreLabel}</>} />}
       </div>
-    </div>}
+    </div>, document.body)}
   </div>;
 }
 

@@ -6,6 +6,7 @@ import { pickDateTime } from './date-picker-helpers';
 import { App } from '../App';
 import { canOpenPage } from '../access';
 import type { Me } from '../api';
+import { chooseSearchOption, openSearchOptions } from './helpers/search-select';
 import { me, response, deferred, without, own, stamp, family } from '../../modules/subscriptions/ui/__tests__/fixtures';
 import { expectArabicControlNames } from './arabic-control-names';
 import type { TaskView } from '../../modules/tasks/ui/client';
@@ -42,6 +43,9 @@ describe('task workspace permissions, requests and session fences',()=>{
       await pickDateTime(host,trig,value);return;
     }
     const lab=[...host.querySelectorAll('label')].find(l=>l.textContent?.startsWith(label));
+    // ٩ ديسمبر ٢٠٢٦: حقول اختيار الأسرة/المدرس/المسؤول بقت كومبوننت البحث المشترك — بنختار بالهيلبر المشترك.
+    const combo=(lab?.querySelector('input[role="combobox"]')??(lab?.htmlFor?host.querySelector<HTMLInputElement>(`input[id="${lab.htmlFor}"]`):null)) as HTMLInputElement|null;
+    if(combo&&tag==='select'){await chooseSearchOption(host,combo,value);return;}
     const byFor=lab?.htmlFor?host.querySelector(`[id="${lab.htmlFor}"]`):null;
     const el=(lab?.querySelector(tag)??byFor??lab?.parentElement?.querySelector(tag)??host.querySelector(`${tag}[aria-label="${label}"]`)) as HTMLInputElement|HTMLSelectElement|null;
     expect(el,`الحقل «${label}» مش موجود`).toBeTruthy();
@@ -49,6 +53,8 @@ describe('task workspace permissions, requests and session fences',()=>{
       ??Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!;
     await act(async()=>{setter.call(el,value);el!.dispatchEvent(new Event(tag==='select'?'change':'input',{bubbles:true}));});
   }
+  // ٩ ديسمبر ٢٠٢٦: حقول المرجع بالإيد بقت تحت «متقدم» — بنفتحها قبل ما نكتب فيها.
+  async function openAdvanced(){for(const b of [...host.querySelectorAll<HTMLButtonElement>('button[aria-expanded="false"]')].filter(x=>(x.textContent??'').includes('متقدم')))await act(async()=>b.click());}
   const fillSystem=async()=>{
     // موعد المهمة لازم يكون تقويم مش input أصلي.
     expect(host.querySelector('button[data-date-field]')).not.toBeNull();
@@ -238,12 +244,12 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it('blocks creation with a malformed reference or missing date',async()=>{
     await openCreate();
-    await field('مرجع الأسرة','not-a-valid-id');
+    await openAdvanced();await field('مرجع الأسرة','not-a-valid-id');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
     expect(button('حفظ')?.disabled).toBe(false);
     await click('حفظ');
     expect(writes()).toHaveLength(0);
-    await field('مرجع الأسرة',familyId);
+    await openAdvanced();await field('مرجع الأسرة',familyId);
     await field('موعد المهمة بتوقيت القاهرة','');
     expect(button('حفظ')?.disabled).toBe(false);
     await click('حفظ');
@@ -294,9 +300,11 @@ describe('task workspace permissions, requests and session fences',()=>{
     for(const action of actions)expect(button(action)).toBeUndefined();
   });
   it('assigns through the existing account-reference flow without giving admin users.manage',async()=>{
-    current=me('admin');await openDetail();await click('تغيير المسؤول');expectArabicControlNames(host,1);
+    current=me('admin');await openDetail();await click('تغيير المسؤول');
+    // ٩ ديسمبر ٢٠٢٦: حقل المرجع بقى تحت «متقدم»، فبنفتحه قبل ما نتأكد إن أسماء الحقول عربية.
+    await openAdvanced();expectArabicControlNames(host,1);
     expect(transport.mock.calls.some(([url])=>url==='/api/users')).toBe(false);
-    await field('مرجع حساب المسؤول','fictional-other');await click('حفظ التعديل');
+    await openAdvanced();await field('مرجع حساب المسؤول','fictional-other');await click('حفظ التعديل');
     expect(writes()[0]![0]).toBe('/api/tasks/'+id+'/assign');
     expect(bodyAt(0)).toMatchObject({expected_version:1,assignee_id:'fictional-other'});
     expect(row.version).toBe(2);
@@ -305,8 +313,10 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openDetail();expect(transport.mock.calls.some(([url])=>url==='/api/users')).toBe(false);
     await click('تغيير المسؤول');
     expect(transport.mock.calls.some(([url])=>url==='/api/users')).toBe(true);
-    expect(host.querySelector('option[value="fictional-other"]')).not.toBeNull();
-    expect(host.querySelector('option[value="fictional-teacher-user"]')).toBeNull();
+    // ٩ ديسمبر ٢٠٢٦: القايمة بقت كومبوننت البحث المشترك مش `<select>`.
+    const shown=(await openSearchOptions(host,'اختيار المسؤول')).map(o=>o.value);
+    expect(shown).toContain('fictional-other');
+    expect(shown).not.toContain('fictional-teacher-user');
   });
   it('reschedules a Cairo datetime as canonical UTC with the current version',async()=>{
     await openDetail();await click('إعادة الجدولة');expectArabicControlNames(host,1);

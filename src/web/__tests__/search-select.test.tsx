@@ -16,7 +16,8 @@ const type = async (box: HTMLInputElement, value: string) => {
 const key = async (box: HTMLInputElement, name: string) => {
   await act(async () => { box.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true })); });
 };
-const shown = (host: HTMLElement) => [...host.querySelectorAll('[role="option"]')].map((option) => option.textContent ?? '');
+// ٩ ديسمبر ٢٠٢٦: القايمة بقت portal على body — بنقراها من المستند.
+const shown = (_host: HTMLElement) => [...document.querySelectorAll('[role="option"]')].map((option) => option.textContent ?? '');
 
 async function mount(element: React.ReactElement) {
   const host = document.createElement('div');
@@ -27,7 +28,66 @@ async function mount(element: React.ReactElement) {
   return { host, root, box, close: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 
-afterEach(() => vi.unstubAllGlobals());
+// ٩ ديسمبر ٢٠٢٦: عيب الستيدج — قايمة المدرس كانت بتختفي لوحدها بعد ثانيتين من الكتابة.
+// القاعدة: القايمة تتقفل بس لما الموظف يختار، أو يدوس Esc، أو يدوس برّه. مفيش إغلاق بالوقت ولا بفقد فوكس عابر.
+it('القايمة بتفضل مفتوحة بعد ما الكتابة تهدى، وفقد الفوكس العابر مش بيقفلها — الضغط برّه بس', async () => {
+  const load = vi.fn(async () => ({ options: [{ key: 't1', label: 'مدرس QA-INSTINCT' }, { key: 't2', label: 'مدرس تاني' }], nextCursor: null }));
+  const { host, box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} load={load} />);
+  await act(async () => { box.focus(); });
+  await type(box, 'QA');
+  await settle(2600);
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  expect(shown(host)).toContain('مدرس QA-INSTINCT');
+  await act(async () => { box.blur(); });
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  await close();
+});
+
+// ٩ ديسمبر ٢٠٢٦: سبب التعطيل لازم يوصل لقارئ الشاشة — الحقل بيتوصل بعنصر الشرح بـ`aria-describedby`،
+// ونفس السبب بيظهر بالماوس عبر `title`.
+it('سبب التعطيل بيتوصل بقارئ الشاشة عبر describedBy وبيبان في title', async () => {
+  const { box, close } = await mount(<>
+    <span id="alloc-reason">اختار الأسرة الأول.</span>
+    <SearchSelect label="الفاتورة" value="" onChange={() => {}} options={[{ key: 'a', label: 'INV/1' }]} describedBy="alloc-reason" title="اختار الأسرة الأول." />
+  </>);
+  expect(box.getAttribute('aria-describedby')).toBe('alloc-reason');
+  expect(box.getAttribute('title')).toBe('اختار الأسرة الأول.');
+  await close();
+});
+
+// ٩ ديسمبر ٢٠٢٦: عيب الستيدج — القايمة كانت بتقع تحت الهيدر الثابت لأنها جوه الحقل.
+// الحل: portal على `document.body` بموضع ثابت وطبقة أعلى من الشريط، وفتح لفوق لما مفيش مكان تحت.
+it('القايمة بتترسم في body مش جوه حاوية بتقص، وطبقتها أعلى من الشريط', async () => {
+  const { box, close } = await mount(<div style={{ overflow: 'hidden', blockSize: 40 }}>
+    <SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 'a', label: 'مدرس أ' }]} />
+  </div>);
+  await act(async () => { box.focus(); });
+  const menu = document.querySelector<HTMLElement>('.search-select-menu')!;
+  expect(menu).not.toBeNull();
+  expect(menu.parentElement).toBe(document.body);
+  expect(menu.closest('.search-select')).toBeNull();
+  expect(menu.getAttribute('data-drop')).toBe('down');
+  expect(menu.style.position).toBe('fixed');
+  await close();
+});
+
+it('لو مفيش مكان تحت، القايمة بتفتح لفوق', async () => {
+  const { box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 'a', label: 'مدرس أ' }]} />);
+  box.getBoundingClientRect = () => ({ top: 700, bottom: 730, left: 10, right: 210, width: 200, height: 30, x: 10, y: 700, toJSON: () => ({}) }) as DOMRect;
+  await act(async () => { box.focus(); });
+  const menu = document.querySelector<HTMLElement>('.search-select-menu')!;
+  expect(menu.getAttribute('data-drop')).toBe('up');
+  expect(menu.style.bottom).not.toBe('');
+  await close();
+});
+
+afterEach(() => {
+  // القايمة بقت portal على body: لو تست وقع قبل `close()` بنشيل أي قايمة سايبة عشان ماتتسرّبش للتست اللي بعده.
+  document.querySelectorAll('.search-select-menu').forEach((node) => node.remove());
+  vi.unstubAllGlobals();
+});
 
 it('typing part of a name returns every close name, with Arabic normalization', async () => {
   const options = [{ key: 'a', label: 'أحمد علي' }, { key: 'b', label: 'هالة محمد' }, { key: 'c', label: 'محمود أحمد' }];
@@ -65,7 +125,7 @@ it('a disabled option is skipped by the keyboard and cannot be clicked', async (
   const options = [{ key: 'a', label: 'مدرس من غير حساب', disabled: true, reason: 'المدرس ده من غير حساب دخول' }];
   const page = await mount(<SearchSelect label="المدرس" value="" onChange={chosen} options={options} />);
   await act(async () => page.box.focus());
-  const option = page.host.querySelector('[role="option"]')!;
+  const option = document.querySelector<HTMLElement>('[role="option"]')!;
   expect(option.getAttribute('aria-disabled')).toBe('true');
   await act(async () => { option.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
   await key(page.box, 'Enter');
@@ -90,11 +150,11 @@ it('allowEmpty={false} hides the clear action, default keeps it', async () => {
   const options = [{ key: 'a', label: 'أحمد علي' }];
   const kept = await mount(<SearchSelect label="الاسم" value="a" onChange={() => {}} options={options} />);
   await act(async () => kept.box.focus());
-  expect(kept.host.querySelector('.search-select-clear')).not.toBeNull();
+  expect(document.querySelector('.search-select-clear')).not.toBeNull();
   await kept.close();
   const fixed = await mount(<SearchSelect label="الاسم" value="a" allowEmpty={false} onChange={() => {}} options={options} />);
   await act(async () => fixed.box.focus());
-  expect(fixed.host.querySelector('.search-select-clear')).toBeNull();
+  expect(document.querySelector('.search-select-clear')).toBeNull();
   await fixed.close();
 });
 

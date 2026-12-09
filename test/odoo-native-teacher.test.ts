@@ -19,7 +19,7 @@ async function setup() {
   expect(mine.status).toBe(201);
   const other = await send('POST', '/teachers', { cookie: ownerCookie, body: { ...input, name: 'Other fixture' } });
   expect(other.status).toBe(201);
-  return { ownerCookie, teacherCookie, mine: mine.json.teacher, other: other.json.teacher };
+  return { owner, ownerCookie, teacherCookie, mine: mine.json.teacher, other: other.json.teacher };
 }
 
 function bridge(cookie: string | null, id: string, other: string, loseReceipt = false) {
@@ -51,6 +51,16 @@ it('native bridge saves through authenticated Worker and verifies persisted D1 f
   expect(row).toMatchObject({ name: 'Saved fixture', max_weekly_minutes: 720, user_id: f.mine.user_id });
   expect(row?.updated_at).not.toBe(f.mine.updated_at);
   expect(b.writes()).toBe(1);
+  const audit = await env.DB.prepare(
+    "SELECT actor, before_json, after_json FROM audit_log WHERE entity = 'teachers' AND entity_id = ?1 AND action = 'update'",
+  ).bind(f.mine.id).all<{ actor: string; before_json: string; after_json: string }>();
+  expect(audit.results.map((entry) => ({
+    actor: entry.actor, before: JSON.parse(entry.before_json), after: JSON.parse(entry.after_json),
+  }))).toEqual([{
+    actor: `user:${f.owner.id}`,
+    before: { name: 'Native fixture', max_weekly_minutes: 600 },
+    after: { name: 'Saved fixture', max_weekly_minutes: 720 },
+  }]);
 });
 
 it('real teacher session can read only own record and cannot write its profile', async () => {
@@ -62,15 +72,26 @@ it('real teacher session can read only own record and cannot write its profile',
   expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.mine.id).first())?.name).toBe('Native fixture');
 });
 
-it('two independent bridge snapshots cannot silently rebase a conflicting edit', async () => {
+it('concurrent edits from owner and admin allow exactly one commit', async () => {
   const f = await setup();
   const a = bridge(f.ownerCookie, f.mine.id, f.other.id);
-  const b = bridge(f.ownerCookie, f.mine.id, f.other.id);
+  const admin = await seedUser('admin', { totp: true });
+  const b = bridge(await loginFull(admin, '203.0.113.23'), f.mine.id, f.other.id);
   await a.rpc('web_read', [[1]]);
   await b.rpc('web_read', [[1]]);
-  await a.rpc('web_save', [[1], { name: 'First edit' }]);
-  await expect(b.rpc('web_save', [[1], { name: 'Stale edit' }])).rejects.toMatchObject({ status: 409 });
-  expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.mine.id).first())?.name).toBe('First edit');
+  const edits = ['Owner edit', 'Admin edit'];
+  const results = await Promise.allSettled([
+    a.rpc('web_save', [[1], { name: edits[0] }]),
+    b.rpc('web_save', [[1], { name: edits[1] }]),
+  ]);
+  const winner = results.findIndex((result) => result.status === 'fulfilled');
+  expect(winner).toBeGreaterThanOrEqual(0);
+  expect(results[1 - winner]).toMatchObject({ status: 'rejected', reason: { status: 409 } });
+  expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.mine.id).first())?.name).toBe(edits[winner]);
+  const audit = await env.DB.prepare(
+    "SELECT actor FROM audit_log WHERE entity = 'teachers' AND entity_id = ?1 AND action = 'update'",
+  ).bind(f.mine.id).all();
+  expect(audit.results).toEqual([{ actor: `user:${winner === 0 ? f.owner.id : admin.id}` }]);
 });
 
 it('lost write receipt is not reported as success; stale retry cannot overwrite the committed write', async () => {
@@ -84,4 +105,28 @@ it('lost write receipt is not reported as success; stale retry cannot overwrite 
   await expect(b.rpc('web_save', [[1], { name: 'Unsafe stale retry' }])).rejects.toMatchObject({ status: 409 });
   expect(await env.DB.prepare('SELECT name, updated_at FROM teachers WHERE id = ?1').bind(f.mine.id).first()).toEqual(after);
   expect(await b.rpc('web_read', [[1]])).toEqual([{ id: 1, name: 'Committed without receipt', max_weekly_minutes: 600, display_name: 'Committed without receipt' }]);
+});
+
+it.each(['accountant', 'sales', 'coordinator'] as const)('%s can read across teachers but cannot write profiles', async (role) => {
+  const f = await setup();
+  const user = await seedUser(role, { totp: true });
+  const b = bridge(await loginFull(user), f.mine.id, f.other.id);
+  expect(await b.rpc('web_read', [[2]])).toEqual([{ id: 2, name: 'Other fixture', max_weekly_minutes: 600, display_name: 'Other fixture' }]);
+  await expect(b.rpc('web_save', [[2], { name: 'Forbidden edit' }])).rejects.toMatchObject({ status: 403 });
+  expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.other.id).first())?.name).toBe('Other fixture');
+});
+
+it('rejects anonymous, marketing, and revoked sessions at the Worker', async () => {
+  const f = await setup();
+  const anonymous = bridge(null, f.mine.id, f.other.id);
+  await expect(anonymous.rpc('web_read', [[1]])).rejects.toMatchObject({ status: 401 });
+  const marketing = await seedUser('marketing', { totp: true });
+  const denied = bridge(await loginFull(marketing), f.mine.id, f.other.id);
+  await expect(denied.rpc('web_read', [[1]])).rejects.toMatchObject({ status: 403 });
+
+  const active = bridge(f.ownerCookie, f.mine.id, f.other.id);
+  await active.rpc('web_read', [[1]]);
+  expect((await send('POST', '/auth/logout', { cookie: f.ownerCookie })).status).toBe(200);
+  await expect(active.rpc('web_save', [[1], { name: 'Logged-out edit' }])).rejects.toMatchObject({ status: 401 });
+  expect((await env.DB.prepare('SELECT name FROM teachers WHERE id = ?1').bind(f.mine.id).first())?.name).toBe('Native fixture');
 });

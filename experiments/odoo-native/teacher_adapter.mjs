@@ -44,12 +44,15 @@ export function teacherBridge({ ids, request }) {
         }
         const [resId, id] = target(args);
         const path = "/api/teachers/" + encodeURIComponent(id);
-        if (pending.has(resId)) throw new BridgeError("Record write pending", 409);
+        if (pending.has(resId)) throw new BridgeError("Record request pending", 409);
         if (method === "web_read") {
-            const record = checked(await request("GET", path), id);
-            const result = project(record, resId, kwargs.specification);
-            snapshots.set(resId, record);
-            return [result];
+            pending.add(resId);
+            try {
+                const record = checked(await request("GET", path), id);
+                const result = project(record, resId, kwargs.specification);
+                snapshots.set(resId, record);
+                return [result];
+            } finally { pending.delete(resId); }
         }
         const snapshot = snapshots.get(resId), changes = args[1];
         if (!snapshot) throw new BridgeError("Load the record before saving", 409);
@@ -59,17 +62,18 @@ export function teacherBridge({ ids, request }) {
         const minutes = Object.hasOwn(changes,"max_weekly_minutes") ? changes.max_weekly_minutes : snapshot.max_weekly_minutes;
         if (typeof name !== "string" || !name.trim() || name.trim().length > 120
             || !Number.isInteger(minutes) || minutes < 1 || minutes > 10080) throw new BridgeError("Invalid teacher fields");
-        // Wahy PATCH takes a full validated teacher body, with expected_updated_at.
-        // Do not send user_id on ordinary edits; do not auto-rebase on a conflict.
-        const body = {
-            name:name.trim(),gender:snapshot.gender,subjects:snapshot.subjects,languages:snapshot.languages,
-            max_weekly_minutes:minutes,active:snapshot.active,expected_updated_at:snapshot.updated_at,
-        };
+        const normalizedName = name.trim();
+        // The Worker validates the patch and performs its own compare-and-swap.
+        const body = { expected_updated_at: snapshot.updated_at };
+        if (Object.hasOwn(changes, "name")) body.name = normalizedName;
+        if (Object.hasOwn(changes, "max_weekly_minutes")) body.max_weekly_minutes = minutes;
+        const changed = normalizedName !== snapshot.name || minutes !== snapshot.max_weekly_minutes;
         project(snapshot,resId,kwargs.specification); // fail closed before a write on unsupported projection
         pending.add(resId);
         try {
             const saved = checked(await request("PATCH",path,body),id);
-            if (saved.name !== body.name || saved.max_weekly_minutes !== minutes || saved.gender !== snapshot.gender
+            if (saved.name !== normalizedName || saved.max_weekly_minutes !== minutes
+                || (changed && saved.updated_at <= snapshot.updated_at) || saved.gender !== snapshot.gender
                 || saved.active !== snapshot.active || saved.user_id !== snapshot.user_id
                 || JSON.stringify([...saved.subjects].sort()) !== JSON.stringify([...snapshot.subjects].sort())
                 || JSON.stringify([...saved.languages].sort()) !== JSON.stringify([...snapshot.languages].sort())) {

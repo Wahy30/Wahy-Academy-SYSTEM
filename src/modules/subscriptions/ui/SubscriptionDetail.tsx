@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel, headerTone, NamedId, NameText, StatusBadge, LoadingState, StatusPill, LinkButton } from '../../../web/ui';
+import { Panel, headerTone, NamedId, NameText, StatusBadge, LoadingState, StatusPill, LinkButton, SkeletonRows } from '../../../web/ui';
 import type { Me } from '../../../web/api';
 import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
 import { formatDate } from '../../../web/format';
@@ -39,7 +39,8 @@ export function SubscriptionDetail({me,subscription:s,labels,family,familyPendin
 export type PreviousRef = {state:'loading'}|{state:'ready';reference:string|null}|{state:'missing'}|{state:'error'};
 function PreviousSubscription({id,onOpen,previous}:{id:string;onOpen?:(id:string)=>void;previous?:PreviousRef}){
   const p=previous??{state:'loading' as const};
-  if(p.state==='loading')return <LoadingState variant="text" as="span" className="muted"/>;
+  // ٩ ديسمبر ٢٠٢٦ (قرار الصياغة): اللي لسه بيتحمّل مبيعرضش نص خالص — سكيلتون بس، لأن أي كلمة بتدّعي إن فيه بيانات.
+  if(p.state==='loading')return <span role="status" aria-busy="true" aria-label="جارٍ التحميل"><SkeletonRows rows={1}/></span>;
   if(p.state==='missing')return <span className="muted">الاشتراك السابق مش موجود</span>;
   if(p.state==='error')return <span className="muted">مش قادر أعرض الاشتراك السابق</span>;
   if(!p.reference)return <span className="muted">الاشتراك السابق بدون رقم</span>;

@@ -106,6 +106,9 @@ export const LESSON_HORIZON_DAYS_DEFAULT = 14;
 /** تنبيه حد ساعات المدرس: نسبة من max_weekly_minutes (CLAUDE.md §6 — الافتراضي 90%). */
 export const CAPACITY_WARN_PERCENT_SETTING = 'teachers.capacity_warn_percent';
 export const CAPACITY_WARN_PERCENT_DEFAULT = 90;
+/** نسبة حد الساعات اللي بتمنع الحجز — إعداد مسجّل في شاشة الإعدادات (Q28)، والافتراضي 100 = المنع عند تعدّي الحد بس. */
+export const CAPACITY_BLOCK_PERCENT_SETTING = 'academic.capacity_block_percent';
+export const CAPACITY_BLOCK_PERCENT_DEFAULT = 100;
 
 /** عدد الاشتراكات في دفعة توليد الحصص (حد الـ CPU — CLAUDE.md §5). */
 export const GENERATE_BATCH = 10;

@@ -13,4 +13,12 @@ The output includes Odoo LICENSE and COPYRIGHT, original static sources for the 
 
 ## Runtime boundary
 
-This standalone host uses a synthetic bootstrap session and an empty menu, with no access to Wahy records. Its loopback policy permits dynamic Owl compilation. Wahy's Pages policy and production routes are outside this host. The loader registers native views and mail extensions. Opening real actions, loading view metadata, CRUD, permissions, mail data and bus behavior require explicit session and Worker-backed contracts. The existing authenticated Teacher adapter tests cover Worker/D1 separately.
+The loopback host permits dynamic Owl compilation for this experiment. Wahy's Pages policy and application routes are outside the host. With no Worker configured, the host uses fixture bootstrap metadata and an empty menu.
+
+## Teachers with local Worker and D1
+
+The optional Teachers gateway maps the native action, list/search views and `web_search_read` to the existing Teacher read endpoint. The Worker remains the authority for the session, permission and visible records. The gateway forwards only the session cookie and supports a read-only projection with name search, pagination and basic sorting over the records returned by the Worker. Its integer IDs belong to this host process. It does not forward arbitrary ORM operations.
+
+For reproduction, use a fresh local D1 persistence directory and run the migration, seeding and Wrangler commands from the CI step. Set `WAHY_LOCAL_WORKER` to the loopback Worker origin and `WAHY_FIXTURE_USER` and `WAHY_FIXTURE_PASSWORD` to the disposable fixture credentials. Run the same browser test. It rejects anonymous menu access, signs in to the real Worker, installs that session cookie in an isolated Chromium profile, and loads and searches the synthetic record through the original list view and ORM service. The seed script uses Wahy's password hashing and only emits SQL. Apply it only to the disposable local DB.
+
+The host has no write adapter, live mail or bus data endpoints, auth UI, or production session bootstrap. Activity and Chatter registration means that their Community frontend code is in the bundle. Functional use still requires those services. The existing authenticated Teacher bridge remains the separate Worker/D1 write proof.

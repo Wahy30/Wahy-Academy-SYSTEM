@@ -95,6 +95,28 @@ jobs:
         env:
           CHROME_BIN: google-chrome
         run: node experiments/odoo-native/webclient/boot.test.mjs "${{ runner.temp }}/wahy-odoo-assets"
+      - name: Read migrated local D1 through the native Teachers list
+        env:
+          CHROME_BIN: google-chrome
+          WAHY_LOCAL_WORKER: http://127.0.0.1:54321
+          WAHY_FIXTURE_USER: local_webclient_user
+          WAHY_FIXTURE_PASSWORD: local-webclient-fixture-only
+        run: |
+          local_db="$RUNNER_TEMP/wahy-odoo-d1"
+          node experiments/odoo-native/webclient/seed-fixture.mjs > "$RUNNER_TEMP/wahy-odoo-fixture.sql"
+          npx --no-install wrangler d1 migrations apply DB --local --persist-to "$local_db"
+          npx --no-install wrangler d1 execute DB --local --persist-to "$local_db" --file "$RUNNER_TEMP/wahy-odoo-fixture.sql"
+          ./node_modules/.bin/wrangler dev --local --ip 127.0.0.1 --port 54321 --persist-to "$local_db" > "$RUNNER_TEMP/wahy-local-worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl -s -o /dev/null "$WAHY_LOCAL_WORKER/api/auth/me"; then break; fi
+            sleep 0.25
+          done
+          node experiments/odoo-native/webclient/boot.test.mjs "$RUNNER_TEMP/wahy-odoo-assets" || {
+            tail -40 "$RUNNER_TEMP/wahy-local-worker.log"
+            exit 1
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: odoo-community-webclient-assets

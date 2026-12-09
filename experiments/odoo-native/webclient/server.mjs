@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
+import { teacherListGateway } from "./teacher-list.mjs";
 
 const PIN = "fc67ef99bcb976458629c24727af7bba8279d62b";
 const types = {
@@ -15,7 +16,8 @@ const types = {
 const policy = "default-src 'self'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; " +
     "img-src 'self' data: blob:; font-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'";
 
-export async function createWebClientHost(directory) {
+export async function createWebClientHost(directory, { worker } = {}) {
+    const gateway = worker ? teacherListGateway(worker) : null;
     const root = await realpath(directory);
     const manifest = JSON.parse(await readFile(resolve(root, "manifest.json"), "utf8"));
     if (manifest.upstream !== PIN) throw new Error("Unexpected upstream Odoo revision");
@@ -40,7 +42,7 @@ export async function createWebClientHost(directory) {
         user_companies: { current_company: 1, allowed_companies: { 1: { id: 1, name: "Wahy fixture", child_ids: [] } },
             disallowed_ancestor_companies: {} },
         registry_hash: PIN, translation_hash: PIN, bundle_params: { lang: "en_US" }, view_info: manifest.view_info,
-        currencies: {}, groups: {}, db: "wahy_static",
+        currencies: {}, groups: { "base.group_allow_export": false }, db: "wahy_static",
     };
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -57,6 +59,26 @@ ${entry.js.map(({ url }) => `<script defer src="${url}"></script>`).join("\n")}
         }).end(body);
         try {
             const path = new URL(request.url, "http://localhost").pathname;
+            if (gateway && request.method === "POST" && (path === "/web/action/load" || path.startsWith("/web/dataset/call_kw/wahy.teacher/"))) {
+                if (request.headers.origin !== `http://127.0.0.1:${request.socket.localPort}`) {
+                    return send(403, "text/plain", "Cross-origin RPC");
+                }
+                let body = "";
+                for await (const chunk of request) {
+                    body += chunk;
+                    if (body.length > 16384) return send(413, "text/plain", "RPC body too large");
+                }
+                const { id, params } = JSON.parse(body);
+                try {
+                    const result = await gateway.rpc(path, params, request.headers.cookie);
+                    return send(200, "application/json", JSON.stringify({ jsonrpc: "2.0", id, result }));
+                } catch (error) {
+                    console.error(path, error.message);
+                    return send(200, "application/json", JSON.stringify({
+                        jsonrpc: "2.0", id, error: { code: 200, message: error.message, data: { message: error.message } },
+                    }));
+                }
+            }
             if (request.method !== "GET") return send(405, "text/plain", "Method not implemented");
             if (path === "/" || path === "/odoo") return send(200, "text/html; charset=utf-8", html);
             if (path === "/wahy-bootstrap.js") {
@@ -64,6 +86,12 @@ ${entry.js.map(({ url }) => `<script defer src="${url}"></script>`).join("\n")}
             }
             if (path === "/web/webclient/translations") return send(200, "application/json", translations);
             if (path === "/web/webclient/load_menus") {
+                if (gateway) {
+                    const session = await gateway.read("/api/auth/me", request.headers.cookie);
+                    if (!session.ok) return send(session.status, "application/json", await session.text());
+                    await session.body.cancel();
+                    return send(200, "application/json", JSON.stringify(gateway.menus));
+                }
                 return send(200, "application/json", JSON.stringify({ root: { id: "root", name: "root", children: [] } }));
             }
             if (path.startsWith("/web/bundle/")) {
@@ -90,7 +118,7 @@ ${entry.js.map(({ url }) => `<script defer src="${url}"></script>`).join("\n")}
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
-    const server = await createWebClientHost(process.argv[2]);
+    const server = await createWebClientHost(process.argv[2], { worker: process.env.WAHY_LOCAL_WORKER });
     server.listen(Number(process.env.PORT || 3000), "127.0.0.1", () => {
         console.log(`Native WebClient at http://127.0.0.1:${server.address().port}/odoo`);
     });

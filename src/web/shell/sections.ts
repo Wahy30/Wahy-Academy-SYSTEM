@@ -139,7 +139,9 @@ export const sameItem = (item: MenuItem, page: Page, args: PageArgs) =>
   item.page !== undefined && item.page === page && argsSignature(item.args) === argsSignature(args);
 /** القسم اللي بيحتوي الصفحة الحالية — لشريط الشل. */
 /** صفحات سجل مفتوح بتتبع صفحة قايمة (مش بنود منيو): القسم والمسار بييجوا من القايمة. */
-export const DETAIL_PARENT: Partial<Record<Page, Page>> = { progressReport: 'progressReports' };
+// الأب لازم يتكتب هنا كمان مش في `routes.ts` بس: المنيو بيقرا من هنا والشريط بيقرا من هناك،
+// ولو واحد منهم ناقص الصفحة بتتعلّم تحت الداشبورد في الشريط وتحت التعليم في المنيو (routes-table مسكها).
+export const DETAIL_PARENT: Partial<Record<Page, Page>> = { progressReport: 'progressReports', progressMonthly: 'progressReports' };
 export function sectionForRoute(page: Page, args: PageArgs): Section {
   const parent = DETAIL_PARENT[page];
   if (parent) return sectionForRoute(parent, {});

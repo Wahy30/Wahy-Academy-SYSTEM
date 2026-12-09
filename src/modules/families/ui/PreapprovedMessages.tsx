@@ -58,14 +58,14 @@ export function PreapprovedMessages() {
         <LinkButton type="button" disabled={busy} onClick={() => (edit.open === m.id ? edit.closePanel() : openEdit(m))}>{edit.open === m.id ? 'إلغاء التعديل' : 'تعديل'}</LinkButton>
         <LinkButton type="button" disabled={busy} onClick={() => void write('PATCH', '/preapproved-messages/' + encodeURIComponent(m.id), { active: !m.active, expected_updated_at: m.updated_at }, 'اتحفظت الحالة.')}>{m.active ? 'قفل' : 'تفعيل'}</LinkButton>
         {edit.open === m.id && <form noValidate className="convo-send" onSubmit={e => void saveEdit(e, m)}>
-          <TextArea label="النص" rows={2} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
+          <TextArea label="النص" rows={3} maxLength={500} value={eMsg} required disabled={busy} onChange={setEMsg} />
           <TextField label="معرّف الحملة" dir="ltr" value={eCampaign} maxLength={64} disabled={busy} onChange={setECampaign} />
           <TextField label="معرّف الإعلان" dir="ltr" value={eAd} maxLength={64} disabled={busy} onChange={setEAd} />
           <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ التعديل</>} />
         </form>}
       </li>)}</ul>)}
     <form noValidate className="convo-send" onSubmit={create}>
-      <TextArea label="النص" rows={2} maxLength={500} value={msg} required disabled={busy} onChange={setMsg} />
+      <TextArea label="النص" rows={3} maxLength={500} value={msg} required disabled={busy} onChange={setMsg} />
       <TextField label="معرّف الحملة" dir="ltr" value={campaign} maxLength={64} disabled={busy} onChange={setCampaign} />
       <TextField label="معرّف الإعلان" dir="ltr" value={ad} maxLength={64} disabled={busy} onChange={setAd} />
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة رسالة معتمدة</>} />

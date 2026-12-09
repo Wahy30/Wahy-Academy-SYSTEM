@@ -285,3 +285,24 @@
    التوكن بيتقرا في القاعدة الخاصة بالبدائي (0,2,0) لأن قواعد الشاشات (0,1,1) كانت بتغلب :where. */
 /* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
 [data-form-density] :where(.screen-heading h3, .wahy-form-section-legend) { font-size: var(--heading-h3-size, inherit); }
+
+/* ---------- ملخص أخطاء الفورم + إبراز الخانة الغلط (٨ ديسمبر ٢٠٢٦) ---------- */
+/* الملخص فوق الخانات: نفس شكل صندوق الخطأ المعتمد (.screen-error) بنفس التوكنز، عشان يبقى
+   قطعة واحدة مع النظام مش شكل جديد. اللون كله من tokens.css/styles.css — مفيش لون هنا. */
+/* الملخص حاوية بس: الصندوق الأحمر بيرسمه `FormNotices` (درجة danger) — عشان يبقى فيه منطقة تنبيه واحدة
+   في الشاشة، ومفيش إطارين حوالين نفس المحتوى. هنا المسافات واللون والمحتوى بس. */
+.wahy-form-error-summary { display: grid; gap: .25rem; margin-block-end: 1rem; color: var(--danger); }
+.wahy-form-error-summary:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring-color); outline-offset: 2px; }
+.wahy-form-error-summary-title { margin: 0; font-weight: 700; }
+.wahy-form-error-summary-hint { margin: .25rem 0 0; font-size: .85rem; }
+.wahy-form-error-summary-list { display: grid; gap: .25rem; margin: .5rem 0 0; padding-inline-start: 1.1rem; }
+.wahy-form-error-summary-list a { color: inherit; font-weight: 600; text-decoration: underline; }
+
+/* الإزاحة عن الشريط الثابت: نفس متغيرات النظام اللي styles.css بيستخدمها في scroll-padding-top.
+   من غير أي رقم مكتوب هنا، فلو ارتفاع الشريط اتغيّر الإزاحة بتتغيّر معاه. */
+.wahy-form-error-summary, [data-wahy-field-highlight] { scroll-margin-block-start: calc(var(--shell-bar-h) + var(--cp-h, 71px) + .75rem); }
+
+/* الإبراز المؤقت للخانة اللي الفوكس راح لها — بيختفي لوحده، ومدة الأنيميشن هي FIELD_HIGHLIGHT_MS في focus.ts. */
+[data-wahy-field-highlight] { border-radius: var(--radius); outline: 2px solid var(--danger); outline-offset: 2px; animation: wahy-field-highlight 1.6s ease-out both; }
+@keyframes wahy-field-highlight { 0%, 60% { outline-color: var(--danger); } 100% { outline-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { [data-wahy-field-highlight] { animation: none; } }

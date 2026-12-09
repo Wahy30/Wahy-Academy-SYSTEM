@@ -1,5 +1,26 @@
-import { useId, type ReactNode } from 'react';
+import { createContext, useContext, useId, type ReactNode } from 'react';
 import './form.css';
+
+/**
+ * علامة الحقل الإجباري (النجمة) — المكان الوحيد اللي بيرسمها.
+ *
+ * المشكلة اللي بتحلها: `FormField` بيرسم النجمة لما ياخد `required`، وحقل زي `DateField` بياخد
+ * `required` ويرسمها كمان. لو الحقل ده اتحط جوّه `FormField` تبقى نجمتين على خانة واحدة.
+ * الحل مش شرط في كل حقل يعرف هو فين: `FormField` بيعلن جوّه إنه هو صاحب العلامة، والعلامة اللي
+ * بتلاقي نفسها جوّه بتسيب الرسم له. فمهما كان التركيب، النجمة تطلع مرة واحدة.
+ *
+ * مكانها هنا مش في ملف لوحده: العلامة جزء من بدائية الحقل نفسها، و`FormField` مسجّل في حارس الطبقات
+ * كطبقة ١ — فـ`components.tsx` (طبقة ١) بيستوردها من هنا من غير أي توسيع للحارس.
+ *
+ * `aria-hidden`: النجمة علامة بصرية بحتة؛ الحقل نفسه بيعلن `required` للمتصفح وقارئ الشاشة.
+ */
+export const RequiredMarkContext = createContext(false);
+
+export function RequiredMark() {
+  const ownedByField = useContext(RequiredMarkContext);
+  if (ownedByField) return null;
+  return <span className="wahy-form-field-required" aria-hidden="true">{'\u00a0*'}</span>;
+}
 
 export type FormFieldProps = {
   /** الليبل الظاهر. اختياري **بس** لما الحقل نفسه عنده `aria-label` (زي حقل جوه خلية جدول ليبلها بره). */
@@ -28,7 +49,9 @@ export function FormField({ label, children, htmlFor, required, help, error, lab
   const labelId = useId(), helpId = (htmlFor || labelId) + '-help', errorId = (htmlFor || labelId) + '-error';
   const description = [help != null ? helpId : null, error != null ? errorId : null].filter(Boolean).join(' ') || undefined;
   const hasLabel = label != null && label !== '';
-  const caption = <>{label}{hasLabel && required && <span className="wahy-form-field-required" aria-hidden="true">{'\u00a0*'}</span>}</>;
+  // النجمة من `RequiredMark`: المكان الوحيد اللي بيرسمها. الحقل اللي بيرسمها بنفسه (زي DateField)
+  // وبيتحط جوّه FormField بيسيب الرسم هنا، فمستحيل تطلع نجمتين على خانة واحدة.
+  const caption = <>{label}{hasLabel && required && <RequiredMark />}</>;
   // الليبل المخفي بصريًا بيفضل في DOM وبيفضل بيسمّي الحقل؛ الإخفاء بصري بس — مش `display:none`.
   const labelClass = labelHidden ? 'wahy-form-field-label wahy-form-field-label-hidden' : 'wahy-form-field-label';
   const group = hasLabel && !htmlFor;
@@ -42,7 +65,7 @@ export function FormField({ label, children, htmlFor, required, help, error, lab
   </label>;
   return <div className={className ? `wahy-form-field ${className}` : 'wahy-form-field'} data-no-label={hasLabel ? undefined : ''} role={group ? 'group' : undefined} aria-labelledby={group ? labelId : undefined} aria-describedby={group ? description : undefined}>
     {hasLabel ? (htmlFor ? <label className={labelClass} htmlFor={htmlFor}>{caption}</label> : <span className={labelClass} id={labelId}>{caption}</span>) : null}
-    <div className="wahy-form-field-value">{children}
+    <div className="wahy-form-field-value"><RequiredMarkContext.Provider value={true}>{children}</RequiredMarkContext.Provider>
       {help != null && <div className="wahy-form-field-help" id={helpId}>{help}</div>}
       {error != null && <div className="wahy-form-field-error" id={errorId}>{error}</div>}
     </div>

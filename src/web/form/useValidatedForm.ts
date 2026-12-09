@@ -1,0 +1,74 @@
+import { useCallback, useMemo, useState } from 'react';
+import { focusField } from './focus';
+import { emptyValidation, errorFor, fieldId, generalMessageAllowed, validateFields, type FieldName, type FieldSpec, type FieldValues, type ValidationResult } from './validation';
+
+/**
+ * اللي الشاشة بتحطه على الخانة. حقن واحد (`{...form.field('name')}`) بيدي الحقل:
+ * النجمة (`required`)، حالة الخطأ لقارئ الشاشة (`invalid`)، والرسالة تحت الخانة.
+ */
+export type FieldBinding = {
+  id: string;
+  name: string;
+  required: boolean;
+  invalid: true | undefined;
+  /** الرسالة بالاسم اللي `TextField`/`TextArea`/`RadioField`/`CheckField` بياخدوه. */
+  error: string | undefined;
+  /** نفس الرسالة بالاسم القديم اللي `LabelSelect`/`DateField` بياخدوه — نشيلها لما الاسم يتوحّد. */
+  message: string | undefined;
+};
+
+/** اللي بيتحط على `<FormErrorSummary {...form.summary} />`. */
+/** اللي بيتحط على `<FormErrorSummary {...form.summary} />`. */
+export type ValidatedFormSummary = { result: ValidationResult };
+
+export type ValidatedForm<V extends FieldValues> = {
+  /** نتيجة التحقق بعد أول محاولة حفظ (قبلها فاضية، عشان الشاشة ما تفتحش مليانة أخطاء). */
+  result: ValidationResult;
+  /** الهاندلر اللي `<form onSubmit>` بياخده: بيمنع الإرسال، بيتحقق، وبيبعت للشاشة لو سليم. */
+  onSubmit: (event?: { preventDefault?: () => void }) => void;
+  summary: ValidatedFormSummary;
+  /** الرسالة العامة مسموحة؟ بتتحط على التنبيه العام في الشاشة (`rejected` وأخواته) — قاعدة D9. */
+  general: boolean;
+  field: (name: FieldName<V>) => FieldBinding;
+  /** يرجع الفورم لحالة «لسه ما اتحققتش» (بعد حفظ ناجح أو لما الشاشة تفتح سجل تاني). */
+  reset: () => void;
+};
+
+/**
+ * ربط الشاشة بالعقد في سطر واحد. الشاشة بتوصف خاناتها مرة واحدة، وبعد كده:
+ * - `<form onSubmit={form.onSubmit}>`
+ * - `<FormErrorSummary {...form.summary} />` فوق الخانات
+ * - `{...form.field('name')}` على كل حقل
+ *
+ * ومابتعملش حاجة تانية: مفيش تحقق مكتوب في الشاشة، مفيش نص رسالة، مفيش فوكس يدوي.
+ * شاشة جديدة بتاخد كل ده بمجرد ما توصف خاناتها.
+ */
+export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpec<V>[], values: V, onValid: (values: V) => void): ValidatedForm<V> {
+  const [attempts, setAttempts] = useState(0);
+  const specsByName = useMemo(() => new Map<string, FieldSpec<V>>(specs.map(spec => [spec.name, spec])), [specs]);
+  // القواعد اللي بتشتغل قبل أول حفظ: نفس القواعد بس من غير شرط الإجبار، عشان الفورم مايفتحش
+  // مليان «مطلوب» وهو لسه فاضي.
+  const liveSpecs = useMemo(() => specs.filter(spec => spec.live).map(spec => ({ ...spec, required: false })), [specs]);
+  // قبل أول محاولة حفظ مفيش أخطاء إلا اللي قواعده `live`؛ بعدها النتيجة بتتحسب من القيم الحالية كل مرة،
+  // فالرسالة بتختفي أول ما الخانة تتصلّح.
+  const result = useMemo(() => attempts === 0
+    ? (liveSpecs.length === 0 ? emptyValidation : validateFields(liveSpecs, values))
+    : validateFields(specs, values), [attempts, liveSpecs, specs, values]);
+  const onSubmit = useCallback((event?: { preventDefault?: () => void }) => {
+    event?.preventDefault?.();
+    const next = validateFields(specs, values);
+    setAttempts(count => count + 1);
+    if (next.valid) { onValid(values); return; }
+    // أول خانة غلط بتاخد الفوكس وتنزل في الشاشة وتتبرز — والملخص فوق بيفضل تنبيه بيتقري،
+    // مابيسحبش الفوكس من مكانه.
+    const first = next.errors[0];
+    if (first) focusField(first.id);
+  }, [specs, values, onValid]);
+  const field = useCallback((name: FieldName<V>): FieldBinding => {
+    const spec = specsByName.get(name);
+    const error = result.valid ? undefined : errorFor(result, name)?.message;
+    return { id: spec ? fieldId(spec) : name, name, required: spec?.required ?? false, invalid: error ? true : undefined, error, message: error };
+  }, [specsByName, result]);
+  const reset = useCallback(() => setAttempts(0), []);
+  return { result, onSubmit, summary: { result }, general: generalMessageAllowed(result), field, reset };
+}

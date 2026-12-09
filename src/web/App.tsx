@@ -61,6 +61,8 @@ import { useFlushChrome } from './form/pageChrome';
 const Imports = lazy(() => import('../modules/imports/ui/Imports').then(m => ({ default: m.Imports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReports = lazy(() => import('../modules/subscriptions/ui/ProgressReports').then(m => ({ default: m.ProgressReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const ProgressReportPage = lazy(() => import('../modules/subscriptions/ui/ProgressReportPage').then(m => ({ default: m.ProgressReportPage })));
+const ProgressMonthly = lazy(() => import('./ProgressMonthly').then(m => ({ default: m.ProgressMonthly })));
+const TeacherMonthly = lazy(() => import('./TeacherMonthly').then(m => ({ default: m.TeacherMonthly })));
 const Conversations = lazy(() => import('../modules/conversations/ui/Conversations').then(m => ({ default: m.Conversations }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Broadcasts = lazy(() => import('../modules/conversations/ui/Broadcasts').then(m => ({ default: m.Broadcasts }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const DecisionMetrics = lazy(() => import('../modules/reports/ui/DecisionMetrics').then(m => ({ default: m.DecisionMetrics }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -96,7 +98,9 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'trials': return <Trials me={me} record={args.record} rebook={args.tab === 'rebook'} onOpen={(id) => navigate('trials', { record: id })} onCreate={() => navigate('trials', { record: 'new' })} onRebook={(id) => navigate('trials', { record: id, tab: 'rebook' })} onBack={() => navigate('trials')} />;
     case 'subscriptions': return <Subscriptions me={me} initialStatus={args.status} record={args.record} tab={args.tab} onOpen={(id) => navigate('subscriptions', { record: id })} onCreate={() => navigate('subscriptions', { record: 'new' })} onTab={(tab) => navigate('subscriptions', tab === 'list' ? {} : { tab })} onBack={() => navigate('subscriptions')} />;
     case 'lessons': return <Lessons me={me} record={args.record} onOpen={(id) => navigate('lessons', { record: id })} onBack={() => navigate('lessons')} />;
-    case 'progressReports': return <ProgressReports me={me} onOpen={openReport} />;
+    case 'progressReports': return <ProgressReports me={me} onOpen={openReport} onOpenMonthly={canOpenPage(me, 'progressMonthly') ? () => navigate('progressMonthly') : undefined} />;
+    case 'progressMonthly': return <ProgressMonthly me={me} />;
+    case 'teacherMonthly': return <TeacherMonthly me={me} />;
     case 'progressReport': return <ProgressReportPage me={me} reportId={familyId} sub={args.sub} month={args.month} onBack={() => navigate('progressReports')} />;
     case 'conversations': return <Conversations me={me} onOpenFamily={openFamily} />;
     case 'broadcasts': return <Broadcasts me={me} />;

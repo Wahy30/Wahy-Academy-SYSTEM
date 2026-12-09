@@ -64,7 +64,8 @@ describe('navigation is driven by the permission matrix only', () => {
     // صفحات مش بنود منيو بحكم التصميم: الشل (الأقسام/الرئيسية/حسابي)، «مرتباتي» (للمدرس، بتظهر له في قسم الحسابات)،
     // لوحة القرارات، كشف حساب الأسرة (زر جوه صفحة الأسرة)، وصلاحيات الأدوار (من جوه الإعدادات).
     // صفحة كتابة تقرير التقدم كمان: بتتفتح من صف في القايمة (#/progressReport/<id>) مش بند منيو.
-    const allowed = new Set<Page>(['launcher', 'home', 'account', 'payrollOwn', 'decisionMetrics', 'billingStatement', 'permissions', 'progressReport']);
+    // ملخص الشهر (٩ ديسمبر ٢٠٢٦) كمان: بيتفتح من زرار جوه صفحة تقارير التقدم، مش بند منيو.
+    const allowed = new Set<Page>(['launcher', 'home', 'account', 'payrollOwn', 'decisionMetrics', 'billingStatement', 'permissions', 'progressReport', 'progressMonthly']);
     for (const { key } of PAGES) {
       if (allowed.has(key)) continue;
       expect({ page: key, listed: listed.has(key) }).toEqual({ page: key, listed: true });

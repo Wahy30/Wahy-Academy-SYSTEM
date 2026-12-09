@@ -16,6 +16,7 @@
 //   node scripts/layering-report.mjs            // تقرير + مقارنة بالبيسلاين (فشل لو (أ) زاد)
 //   node scripts/layering-report.mjs --json     // نفس الحكم، مخرَج JSON
 //   node scripts/layering-report.mjs --update   // يكتب scripts/layering-baseline.json من الشجرة الحالية
+//   node scripts/layering-report.mjs --root <dir>  // يشغّل العدّاد على شجرة تانية (للتستات)
 //
 // القاعدة: البيسلاين بيتقاس على الشجرة اللي الباتش نازل عليها. أي زيادة في (أ) = فشل البيلد،
 // والتخفيض مسموح وبيطبع تنبيه تحديث البيسلاين. الاستثناء الوحيد المسموح: تعديل البيسلاين
@@ -25,7 +26,10 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// ٩ ديسمبر ٢٠٢٦: `--root` عشان السكريبت يتشغّل على شجرة مؤقتة في التستات (test/layering-update-guard.test.ts).
+// الافتراضي زي ما هو: الشجرة اللي السكريبت عايش جواها.
+const rootArgIdx = process.argv.indexOf('--root');
+const root = rootArgIdx > -1 ? resolve(process.argv[rootArgIdx + 1]) : join(dirname(fileURLToPath(import.meta.url)), '..');
 const headSha = (() => { try { return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })();
 const srcDir = join(root, 'src');
 const baselinePath = join(root, 'scripts', 'layering-baseline.json');
@@ -153,11 +157,29 @@ const totals = {
 };
 
 if (args.has('--update')) {
+  // ٩ ديسمبر ٢٠٢٦: `--update` كان بيقدر يرفع الأرقام، فأداة اسمها «تحديث البيسلاين» كانت بتوسّع البوابة
+  // بدل ما تقفلها (قاسها: domain→web 686→739 · core→web 32→41 في تشغيل واحد). البيسلاين بينزل بس.
+  const allowIncrease = args.has('--allow-increase');
+  const reasonIdx = process.argv.indexOf('--reason');
+  const reason = reasonIdx > -1 ? String(process.argv[reasonIdx + 1] ?? '').trim() : '';
+  const prev = baseline?.counts ?? null;
+  const rises = prev ? Object.entries(allCounts).filter(([k, v]) => Number.isInteger(prev[k]) && v > prev[k]) : [];
+  if (rises.length && !allowIncrease) {
+    console.error('✗ --update مش بيرفع أرقام: ده تدهور مش تحديث، والبيسلاين بينزل بس.');
+    for (const [k, v] of rises) console.error(`  ${k} ${prev[k]}→${v}`);
+    console.error('لو محتاج ترخي البوابة فعلًا: --allow-increase --reason "السبب" (السبب بيتكتب في البيسلاين).');
+    process.exit(1);
+  }
+  if (rises.length && !reason) {
+    console.error('✗ --allow-increase من غير --reason "سبب مكتوب" مرفوض.');
+    process.exit(1);
+  }
+  const riseNote = rises.length ? ` ٩ ديسمبر ٢٠٢٦: ترخية صريحة (${rises.map(([k, v]) => `${k} ${prev[k]}→${v}`).join(' · ')}) بسبب: ${reason}` : '';
   const next = {
     measured_at: headSha,
     provisional: false,
     schema: 2,
-    note: 'أرقام الإنتاج بس (بدون __tests__). (أ) مخالفة حقيقية والبوابة بتقفل عليها. (ب) دين الحركة الكبيرة: بيتقرا وبيتتبع ومش بيقفل البناء، وهدفه صفر. البيسلاين بيتقاس على الشجرة اللي الكوميت نازل عليها.',
+    note: 'أرقام الإنتاج بس (بدون __tests__). (أ) مخالفة حقيقية والبوابة بتقفل عليها. (ب) دين الحركة الكبيرة: بيتقرا وبيتتبع ومش بيقفل البناء، وهدفه صفر. البيسلاين بيتقاس على الشجرة اللي الكوميت نازل عليها.' + riseNote,
     counts: allCounts,
     totals,
   };

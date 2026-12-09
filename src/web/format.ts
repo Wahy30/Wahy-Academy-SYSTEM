@@ -89,3 +89,9 @@ const nf=new Intl.NumberFormat('ar-EG-u-nu-latn',{maximumFractionDigits:2});
 export function numberText(n:number|null|undefined,signed=false){if(typeof n!=='number'||!Number.isFinite(n))return 'مش متاح';const rounded=Math.abs(n)<.005?0:n;return (signed&&rounded>0?'+':'')+nf.format(rounded);}
 /** Percent text: the sign is added only when there is a value; unavailable stays plain «غير متاح». */
 export const percentText=(n:number|null|undefined)=>typeof n==='number'&&Number.isFinite(n)?numberText(n)+'%':'مش متاح';
+/** شكل الباقة بالعربي — مفتاحها (`m30_w2`) كود، والكود مش بيتعرض في شاشة عربية.
+ *  مصدر واحد للشكل ده: شاشة ملخص الشهر وقايمة «محتاجين تقرير» بيكتبوا نفس الحاجة. */
+export function packageText(minutes: number | null | undefined, lessonsPerWeek: number | null | undefined): string | null {
+  if (typeof minutes !== 'number' || typeof lessonsPerWeek !== 'number') return null;
+  return `${numberText(minutes)} دقيقة · ${numberText(lessonsPerWeek)} حصة/أسبوع`;
+}

@@ -9,12 +9,12 @@ import { ListView } from '../../../web/list/ListView';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { CursorPager } from '../../../web/control-panel/CursorPager';
 import { FilterSelect, filterFacets, optionLabel, type FilterOption } from '../../../web/control-panel/FilterControls';
-import { formatInstant } from '../../../web/format';
+import { formatInstant, packageText } from '../../../web/format';
 import { CONTENT_LABEL, SEND_LABEL } from './ProgressReportPage';
 import { useAct, items } from '../../conversations/ui/shared';
 import { CONTENT_TONE, SEND_TONE } from './ProgressReportPage';
 
-interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string }[] }
+interface Pending { month: string; items: { subscription_id: string; child_name: string | null; teacher_name: string; package_key?: string | null; lesson_minutes: number | null; lessons_per_week: number | null; start_date: string | null }[] }
 interface Report { id: string; subscription_id: string; family_id: string; family_name: string | null; child_name: string | null; teacher_name: string; month: string; memorized_from: string | null; memorized_to: string | null; rating: number; surah_completed: number; teacher_notes: string | null; support_points: string | null; next_month_plan: string | null; content_state: 'draft' | 'approved'; send_state: 'not_sent' | 'sent' | 'failed'; version: number; submitted_at: string; sent_to_parent_at: string | null; updated_at: string }
 // فلتر الحالة على الحالتين: محتوى (مسودة/معتمد) أو إرسال (متبعتش/اتبعت/فشل).
 const STATUS_OPTIONS: FilterOption[] = [{ value: 'draft', label: CONTENT_LABEL.draft }, { value: 'approved', label: CONTENT_LABEL.approved }, { value: 'not_sent', label: SEND_LABEL.not_sent }, { value: 'sent', label: SEND_LABEL.sent }, { value: 'failed', label: SEND_LABEL.failed }];
@@ -25,7 +25,7 @@ function monthOptions(now: Date): FilterOption[] {
   return out;
 }
 
-export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: string, month?: string) => void }) {
+export function ProgressReports({ me, onOpen, onOpenMonthly }: { me: Me; onOpen: (reportId: string, month?: string) => void; onOpenMonthly?: () => void }) {
   const pending = useResource<Pending>('progress-pending', s => api('GET', '/progress-reports/pending', undefined, s));
   const pendingMonth = pending.resource.status === 'ready' ? pending.resource.data.month : undefined;
   const [nameInput, setNameInput] = useState(''), [statusFilter, setStatusFilter] = useState(''), [monthFilter, setMonthFilter] = useState(''), [cursors, setCursors] = useState<{ id: string; offset: number }[]>([]);
@@ -61,11 +61,13 @@ export function ProgressReports({ me, onOpen }: { me: Me; onOpen: (reportId: str
   const searchCfg = { label: 'بحث باسم الطالب أو الأسرة أو المدرس', value: nameInput, onChange: setNameInput, placeholder: 'اكتب اسم الطالب أو الأسرة أو المدرس' };
   const registered = useToolbar({ search: searchCfg, filters, facets, actions, cursorPager }, JSON.stringify([nameInput, statusFilter, monthFilter, cursors, list.resource.status, cursorPager?.next ?? null]));
   return <section dir="rtl">
-    <PageHeader><p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
+    <PageHeader>{onOpenMonthly && <LinkButton type="button" onClick={onOpenMonthly}>ملخص الشهر</LinkButton>}<p className="hint">{reviewer ? 'راجع تقارير المدرسين وابعتها لولي الأمر. الإرسال بيحترم قواعد التواصل المسموح بيها (موافقة ولي الأمر والتوقيت).' : 'اكتب تقرير الشهر لكل طالب. المتابعة هي اللي بتراجعه وتبعته للأهل.'}</p></PageHeader>
     {writer && <section><h3>محتاجين تقرير الشهر ده {pending.resource.status === 'ready' && `(${pending.resource.data.month})`}</h3>
       {pending.resource.status === 'loading' && <LoadingState />}{pending.resource.status === 'error' && <ErrorState code={pending.resource.code} read network={pending.resource.network} retry={pending.reload} />}
       {pending.resource.status === 'ready' && (items(pending.resource.data).length === 0 ? <EmptyState message="كل الطلاب ليهم تقرير الشهر ده." /> :
         <ul className="convo-list">{items(pending.resource.data).map(p => <li key={p.subscription_id}><NameText>{p.child_name}</NameText> · {p.teacher_name}
+          {/* الطفل ممكن يكون ليه اشتراكين في نفس الشهر: الصف مفتاحه الاشتراك، والباقة وتاريخ البداية هما اللي بيفرّقوه. */}
+          {(() => { const pkg = packageText(p.lesson_minutes, p.lessons_per_week); return <>{pkg ? <> · <bdi>{pkg}</bdi></> : null}{p.start_date ? <> · من <bdi>{p.start_date}</bdi></> : null}</>; })()}
           {/* الشهر لازم يتبعت مع الاشتراك: صفحة التقرير الجديد مبتعرفش الشهر من غيره، والحفظ كان بيترفض (اختبار القبول 7 ديسمبر). */}
           <LinkButton type="button" disabled={busy} onClick={() => onOpen('new:' + p.subscription_id, pendingMonth)}>اكتب التقرير</LinkButton></li>)}</ul>)}
     </section>}

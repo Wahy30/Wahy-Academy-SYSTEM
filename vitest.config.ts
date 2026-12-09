@@ -34,6 +34,8 @@ export default defineConfig({
     // وهي متسجلة في vitest.web.config.ts. الـinclude 'src/**/*.test.ts' كان بيسحبها للـworker suite كمان،
     // فبتفشل جوه workerd (مفيش readFileSync ولا spawnSync) وهي شغالة في البيئة الصح.
     exclude: [...configDefaults.exclude, 'test/odoo-comparison.test.ts', 'test/no-raw-colors.test.ts',
+      // بيشغّل السكريبت في عملية منفصلة (spawnSync) — مش بيشتغل جوه workerd. مكانه vitest.web.config.ts.
+      'test/layering-update-guard.test.ts',
       'src/**/__tests__/**'],
     setupFiles: ['./test/apply-migrations.ts'],
   },

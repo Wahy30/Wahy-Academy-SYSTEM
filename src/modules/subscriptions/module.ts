@@ -24,6 +24,8 @@ export const def: ModuleDef = {
     { method: 'PATCH', path: '/subscriptions/packages/:id', handler: 'setPackageActive', permission: 'settings.manage' },
     // الساعات الشهرية/المضافة/الواقفة (?month=YYYY-MM) — أرقام مجمعة.
     { method: 'GET', path: '/subscriptions/hours', handler: 'hours', permission: 'subscriptions.aggregate' },
+    // ٢٣٩أ (٩ ديسمبر ٢٠٢٦): كشف المدرس الشهري — قراءة بس، والأرقام بتقفل زي ملخص الشهر.
+    { method: 'GET', path: '/subscriptions/teacher-monthly', handler: 'teacherMonthly', permission: 'teacherReports.read' },
     // ضغط المدرس (?teacher_id=) — تحذير الحجز.
     { method: 'GET', path: '/subscriptions/capacity', handler: 'capacity', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions/booking/price', handler: 'bookingPrice', permission: 'subscriptions.read' },
@@ -57,6 +59,8 @@ export const def: ModuleDef = {
     // مرحلة ٢: تقرير التقدم الشهري — المدرس بيكتب لطلابه، المتابعة بتراجع وتبعت.
     { method: 'GET', path: '/progress-reports', handler: 'progressReports', permission: 'progressReports.read' },
     { method: 'GET', path: '/progress-reports/pending', handler: 'progressPending', permission: 'progressReports.read' },
+    // ملخص الشهر (٩ ديسمبر ٢٠٢٦): قراءة بس — تغطية + توزيع تقييمات + حضور من الsnapshot + قايمة الناقص.
+    { method: 'GET', path: '/progress-reports/monthly', handler: 'progressMonthly', permission: 'progressReports.read' },
     { method: 'GET', path: '/progress-reports/:id', handler: 'progressReportDetail', permission: 'progressReports.read' }, // صفحة الكتابة الكاملة
     { method: 'POST', path: '/progress-reports', handler: 'progressSubmit', permission: 'progressReports.write' },
     // قرار ٩ ديسمبر ٢٠٢٦: الاعتماد صلاحية صريحة (progressReports.approve) لمالك/أدمن بس — قبل كده كان معلن

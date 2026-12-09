@@ -27,6 +27,10 @@ export const PERMISSIONS = [
   'subscriptions.write',
   'subscriptions.attendance',
   'subscriptions.aggregate',
+  // قرار ٩ ديسمبر ٢٠٢٦ (اختيار الأب): كشف المدرس الشهري (حصص/ساعات/تقارير/تقييم لكل مدرس) صلاحية مستقلة.
+  // مش `subscriptions.aggregate` — التسويق شايلها، وكان بيوصل الكشف ويرجّع `teacher_id` لكل صف.
+  // ومش `teachers.hours.read` — دي المدرس شايلها بنطاق own، وكانت هتجاوب «المدرس يشوف كشفه؟» من غير قرار.
+  'teacherReports.read',
   // تقرير التقدم الشهري
   'progressReports.read',
   'progressReports.write',
@@ -240,6 +244,7 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'subscriptions.write': 'all',
     'subscriptions.attendance': 'all',
     'subscriptions.aggregate': 'all',
+    'teacherReports.read': 'all',
     'progressReports.read': 'all',
     'progressReports.review': 'all',
     // قرار 7 ديسمبر 2026: نفس القاعدة — التنسيق عنده قراءة على الأسر والاشتراكات والتجارب، فالشارت لازم يبان له.
@@ -284,6 +289,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'subscriptions.write': 'تعديل الاشتراكات',
   'subscriptions.attendance': 'تسجيل الحضور',
   'subscriptions.aggregate': 'أرقام الاشتراكات المجمعة',
+  'teacherReports.read': 'قراءة كشف المدرس الشهري',
   'progressReports.read': 'قراءة تقارير التقدم',
   'progressReports.write': 'كتابة تقارير التقدم',
   'progressReports.review': 'إرسال تقارير التقدم لولي الأمر',
@@ -347,6 +353,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'subscriptions.write': 'الاشتراكات والحضور',
   'subscriptions.attendance': 'الاشتراكات والحضور',
   'subscriptions.aggregate': 'الاشتراكات والحضور',
+  'teacherReports.read': 'المدرسين',
   'progressReports.read': 'تقارير التقدم',
   'progressReports.write': 'تقارير التقدم',
   'progressReports.review': 'تقارير التقدم',

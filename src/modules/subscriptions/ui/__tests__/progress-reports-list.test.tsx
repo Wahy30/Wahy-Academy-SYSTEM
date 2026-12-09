@@ -76,3 +76,20 @@ it('«اكتب التقرير» بيفتح التقرير الجديد بالا�
   await act(async () => button('اكتب التقرير')!.click());
   expect(onOpen).toHaveBeenCalledWith('new:sub_9', '2026-12');
 });
+
+// ٩ ديسمبر ٢٠٢٦: طفل باشتراكين في نفس الشهر كان بيطلع صفين متطابقين في «محتاجين تقرير» —
+// نفس الطفل ونفس المدرس ومفيش حاجة تفرّقهم. الصف مفتاحه الاشتراك، والباقة وتاريخ البداية هما اللي بيفرّقوه.
+it('اشتراكين لنفس الطفل في «محتاجين تقرير»: الباقة وتاريخ البداية بيفرّقوا الصفين', async () => {
+  const item = (sub: string, minutes: number, since: string) => ({ subscription_id: sub, child_id: 'c1', child_name: 'طفل مكرر', teacher_id: 't1', teacher_name: 'مدرس واحد', package_key: `m${minutes}_w2`, lesson_minutes: minutes, lessons_per_week: 2, start_date: since });
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    const u = new URL(url, 'http://x');
+    if (u.pathname.endsWith('/progress-reports/pending')) return new Response(JSON.stringify({ month: '2026-12', items: [item('s1', 30, '2026-11-01'), item('s2', 45, '2026-10-20')] }), { status: 200, headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ items: [], next_cursor: null }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }));
+  await act(async () => root.render(<ProgressReports me={me('owner')} onOpen={() => {}} />)); await act(async () => {});
+  const text = host.textContent ?? '';
+  expect(text).toContain('حصة/أسبوع');           // الباقة بالعربي مش بكودها
+  expect(text).toContain('2026-11-01');           // تاريخ بداية الاشتراك الأول
+  expect(text).toContain('2026-10-20');           // وتاريخ التاني — الصفين بقوا متفرّقين
+  expect(text).not.toContain('m30_w2');
+});

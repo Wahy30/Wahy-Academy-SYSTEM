@@ -95,13 +95,128 @@ export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
   const mine = await myTeacherId(ctx);
   const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's', mine ? 3 : 2);
   const { results } = await ctx.db.prepare(
-    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name
+    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name,
+            k.key AS package_key, k.lesson_minutes AS lesson_minutes, k.lessons_per_week AS lessons_per_week, s.start_date AS start_date
      FROM subscriptions s JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL JOIN teachers t ON t.id = s.teacher_id
+     LEFT JOIN packages k ON k.id = s.package_id
      WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? 'AND ' + own.sql : ''}
        AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
      ORDER BY t.name, c.name LIMIT 300`,
   ).bind(month, ...(mine ? [mine] : []), ...(own ? own.params : [])).all();
   return { month, items: results };
+}
+
+/** ملخص الشهر (٩ ديسمبر ٢٠٢٦): تغطية التقارير + توزيع التقييمات + الحضور من الsnapshot + قايمة الناقص.
+ *  قراءة بس — مفيش إرسال ومفيش طباعة، والإرسال لولي الأمر مساره sendReport.
+ *  القاعدة اللي أحمد بيفرضها: الأرقام بتقفل — مجموع التوزيع = عدد المعتمد = مقام المتوسط. */
+export async function monthlyProgress(ctx: Omit<Ctx, 'tx'>, q: Record<string, string | undefined>) {
+  const mine = await myTeacherId(ctx);
+  const today = cairoToday(ctx.now);
+  const month = (q.month ?? '').trim() || today.slice(0, 7);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) invalid('month');
+  const fillDay = await readConfig(ctx.db, 'academic.progress_report_fill_day');
+  const due = `${month}-${String(fillDay).padStart(2, '0')}`;
+  const own = salesFamilyScope(ctx.auth, 's', mine ? 3 : 2);
+  const scope = `${mine ? ' AND s.teacher_id = ?2' : ''}${own ? ' AND ' + own.sql : ''}`;
+  const params = [month, ...(mine ? [mine] : []), ...(own ? own.params : [])];
+  // مقام واحد لكل الأرقام: اشتراك نشط والشهر جوه مدته. من غيره التوزيع والمتوسط بيقعدوا على مقام
+  // مختلف عن التغطية، والأرقام ما تقفلش (اللي أحمد رفضه في الموك أب).
+  const inMonth = `s.status = 'active' AND s.deleted_at IS NULL AND substr(s.start_date, 1, 7) <= ?1
+    AND (s.end_date IS NULL OR substr(s.end_date, 1, 7) >= ?1)${scope}`;
+  const live = 'p.month = ?1 AND p.deleted_at IS NULL AND p.superseded_by_id IS NULL';
+
+  const required = (await ctx.db.prepare(`SELECT COUNT(*) AS n FROM subscriptions s WHERE ${inMonth}`)
+    .bind(...params).first<{ n: number }>())?.n ?? 0;
+
+  const agg = await ctx.db.prepare(
+    `SELECT COUNT(*) AS written,
+       SUM(CASE WHEN p.content_state = 'approved' THEN 1 ELSE 0 END) AS approved,
+       SUM(CASE WHEN p.content_state = 'draft' THEN 1 ELSE 0 END) AS draft,
+       SUM(CASE WHEN p.content_state = 'approved' AND p.surah_completed = 1 THEN 1 ELSE 0 END) AS surah_completed,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.held'), 0)) AS held,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.student_absent'), 0)) AS student_absent,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.teacher_absent'), 0)) AS teacher_absent,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.cancelled'), 0)) AS cancelled,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.rescheduled'), 0)) AS rescheduled,
+       SUM(COALESCE(json_extract(p.attendance_json, '$.minutes'), 0)) AS minutes
+     FROM progress_reports p JOIN subscriptions s ON s.id = p.subscription_id AND s.deleted_at IS NULL
+     WHERE ${inMonth} AND ${live}`,
+  ).bind(...params).first<Record<string, number | null>>();
+  const n = (k: string) => agg?.[k] ?? 0;
+
+  const dist = await ctx.db.prepare(
+    `SELECT p.rating AS rating, COUNT(*) AS n
+     FROM progress_reports p JOIN subscriptions s ON s.id = p.subscription_id AND s.deleted_at IS NULL
+     WHERE ${inMonth} AND ${live} AND p.content_state = 'approved'
+     GROUP BY p.rating`,
+  ).bind(...params).all<{ rating: number; n: number }>();
+  const byRating = new Map((dist.results ?? []).map((r) => [r.rating, r.n]));
+  const distribution = [5, 4, 3, 2, 1].map((rating) => ({ rating, count: byRating.get(rating) ?? 0 }));
+  const total = distribution.reduce((sum, d) => sum + d.count, 0);
+  // الشهر من غير معتمد: المتوسط null مش صفر. صفر معناه «اتقيّم وطلع صفر»، وده مش اللي حصل.
+  const average = total === 0 ? null : Math.round((distribution.reduce((sum, d) => sum + d.rating * d.count, 0) / total) * 10) / 10;
+
+  const missingRows = await ctx.db.prepare(
+    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, f.parent_name AS family_name,
+            s.teacher_id, t.name AS teacher_name, p.content_state AS content_state,
+            k.key AS package_key, k.lesson_minutes AS lesson_minutes, k.lessons_per_week AS lessons_per_week,
+            s.start_date AS start_date
+     FROM subscriptions s
+     JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL
+     JOIN teachers t ON t.id = s.teacher_id
+     LEFT JOIN packages k ON k.id = s.package_id
+     LEFT JOIN families f ON f.id = s.family_id AND f.deleted_at IS NULL
+     LEFT JOIN progress_reports p ON p.subscription_id = s.id AND ${live}
+     WHERE ${inMonth} AND (p.id IS NULL OR p.content_state = 'draft')
+     ORDER BY (p.id IS NOT NULL), t.name, c.name LIMIT 300`,
+  ).bind(...params).all<{ subscription_id: string; child_id: string; child_name: string | null; family_name: string | null; teacher_id: string; teacher_name: string | null; content_state: string | null; package_key: string | null; lesson_minutes: number | null; lessons_per_week: number | null; start_date: string | null }>();
+  const lag = Date.parse(`${today}T00:00:00Z`) - Date.parse(`${due}T00:00:00Z`);
+  const daysLate = Number.isFinite(lag) ? Math.max(0, Math.round(lag / 86400000)) : 0;
+  const items = (missingRows.results ?? []).map((r) => ({
+    subscription_id: r.subscription_id,
+    child_id: r.child_id,
+    child_name: r.child_name,
+    family_name: r.family_name,
+    teacher_id: r.teacher_id,
+    teacher_name: r.teacher_name,
+    // الصف مفتاحه الاشتراك مش الطفل: طفل باشتراكين في نفس الشهر بيطلع صفين، والعمودين دول هما اللي بيفرّقوهم.
+    package_key: r.package_key,
+    // المدة وعدد الحصص هما شكل الباقة اللي الشاشة بتكتبه بالعربي — المفتاح (`m30_w2`) كود ومش بيتعرض.
+    lesson_minutes: r.lesson_minutes,
+    lessons_per_week: r.lessons_per_week,
+    start_date: r.start_date,
+    state: r.content_state === 'draft' ? ('draft' as const) : ('missing' as const),
+    // المسودة مستنية اعتماد المشرف الأكاديمي، والناقص خالص مسؤوليته المدرس.
+    owner: r.content_state === 'draft' ? ('supervisor' as const) : ('teacher' as const),
+    days_late: daysLate,
+  }));
+
+  return {
+    month,
+    today,
+    future: month > today.slice(0, 7),
+    due_date: due,
+    fill_day: fillDay,
+    coverage: {
+      required,
+      written: n('written'),
+      approved: n('approved'),
+      draft: n('draft'),
+      missing: Math.max(0, required - n('written')),
+    },
+    rating: { distribution, total, average, surah_completed: n('surah_completed') },
+    attendance: {
+      held: n('held'),
+      student_absent: n('student_absent'),
+      teacher_absent: n('teacher_absent'),
+      cancelled: n('cancelled'),
+      rescheduled: n('rescheduled'),
+      minutes: n('minutes'),
+      from_reports: n('written'),
+    },
+    missing: { count: items.length, items },
+    empty: n('approved') === 0,
+  };
 }
 
 function reportInput(input: Record<string, unknown>) {

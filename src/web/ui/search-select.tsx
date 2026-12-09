@@ -136,7 +136,10 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   useEffect(() => {
     if (!open || !server) return;
     const controller = new AbortController();
-    setLoaded({ status: 'loading', options: [], cursor: null });
+    // ٩ ديسمبر ٢٠٢٦: الطلب الجديد مش بيفضّي اللي معروض. الأسماء اللي الموظف شايفها بتفضل في مكانها
+    // والتحميل بيبان كسطر تحتها؛ قبل كده كانت بتختفي لثانية أو اتنين على نت بطيء والموظف يفتكر إن البحث باظ.
+    // الـcursor بيتشال (التحميل الزيادة بيخص الاستعلام القديم)، والخيارات بتتبدل لما الرد يوصل.
+    setLoaded((old) => ({ status: 'loading', options: old.options, cursor: null }));
     setActive(0);
     loadRef.current!(settled, controller.signal).then(
       (result) => { if (!controller.signal.aborted) setLoaded({ status: 'ready', options: [...result.options], cursor: result.nextCursor ?? null }); },
@@ -249,7 +252,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
       <div className="search-select-listbox" id={listId} role="listbox" aria-label={label}>
         {server && loaded.status === 'loading' && <LoadingState variant="text" label={searchingLabel} />}
         {server && loaded.status === 'error' && loaded.failure && <ErrorState code={loaded.failure.code} read network={loaded.failure.network} retry={() => setRevision((count) => count + 1)} />}
-        {(!server || loaded.status === 'ready') && (visible.length === 0
+        {(!server || loaded.status === 'ready' || (loaded.status === 'loading' && visible.length > 0)) && (visible.length === 0
           ? <EmptyState message={noResultsLabel} />
           : visible.map((option, index) => <div key={option.key} id={optionId(index)} role="option" dir={option.dir} data-key={option.key}
               aria-selected={option.key === value} aria-disabled={option.disabled ? true : undefined}

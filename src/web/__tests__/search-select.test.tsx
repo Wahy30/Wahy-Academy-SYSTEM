@@ -28,6 +28,29 @@ async function mount(element: React.ReactElement) {
   return { host, root, box, close: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 
+// ٩ ديسمبر ٢٠٢٦: البحث بالسيرفر مش بيفضّي القايمة وهو شغال — الأسماء اللي الموظف شايفها بتفضل معروضة
+// والتحميل بيبان كسطر تحتها. قبل الإصلاح كانت بتختفي مع كل طلب، وعلى نت بطيء الموظف يفتكر إن البحث باظ.
+it('البحث بالسيرفر مش بيفضّي الأسماء المعروضة وهو شغال', async () => {
+  let call = 0;
+  const load = vi.fn(async () => {
+    call += 1;
+    if (call === 1) return { options: [{ key: 't1', label: 'مدرس أول' }], nextCursor: null };
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return { options: [{ key: 't2', label: 'مدرس تاني' }], nextCursor: null };
+  });
+  const { host, box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} load={load} />);
+  await act(async () => { box.focus(); });
+  await settle(500);
+  expect(shown(host)).toContain('مدرس أول');
+  await type(box, 'تاني');
+  await settle(450);
+  expect(load).toHaveBeenCalledTimes(2);
+  expect(shown(host)).toContain('مدرس أول');
+  await settle(900);
+  expect(shown(host)).toContain('مدرس تاني');
+  await close();
+});
+
 // ٩ ديسمبر ٢٠٢٦: عيب الستيدج — قايمة المدرس كانت بتختفي لوحدها بعد ثانيتين من الكتابة.
 // القاعدة: القايمة تتقفل بس لما الموظف يختار، أو يدوس Esc، أو يدوس برّه. مفيش إغلاق بالوقت ولا بفقد فوكس عابر.
 it('القايمة بتفضل مفتوحة بعد ما الكتابة تهدى، وفقد الفوكس العابر مش بيقفلها — الضغط برّه بس', async () => {

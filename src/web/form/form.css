@@ -70,7 +70,7 @@
    3) شريط الحالة شريط أبيض بعرض الفورم وتحته خط، والورقة في النص على خلفية رمادي لحد آخر الشاشة.
    4) الشاتر عمود جنب الفورم بطول الشاشة بخط فاصل، مش كارت. */
 /* قرار 7 ديسمبر (مراجعة CSS): الشرط لازم يتقيّد بحالة السجل. الفرع العريض `main` كان بيطبّق الهامش على كل صفحة في النظام. */
-.wahy-form-view[data-record] { min-block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); display: flex; flex-direction: column; background: var(--page); }
+.wahy-form-view[data-record] { min-block-size: calc(100dvh - var(--shell-bar-h) - var(--cp-h, 0px)); display: flex; flex-direction: column; background: var(--page); }
 .wahy-form-view[data-record] > .wahy-form-layout { flex: 1 1 auto; align-items: stretch; }
 .wahy-form-view[data-record] .wahy-form-main { display: flex; flex-direction: column; }
 .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: relative; padding: 6px var(--wahy-form-padding-inline); border-block-end: 1px solid var(--border); background: var(--surface); }
@@ -131,7 +131,7 @@
      من شاشة السجل → شريط فاضي بعرض الشاشة في الآخر. */
   /* مواصفة أحمد 7 ديسمبر 2026 (السكرول المزدوج): شاشة السجل طولها ثابت = الشاشة ناقص الشريط العلوي
      والكنترول بانل، والصفحة نفسها مبتتمررش — scrollHeight === innerHeight. التمرير جوه الشاشة بس. */
-  .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }
+  .wahy-form-view[data-record] { block-size: calc(100dvh - var(--shell-bar-h) - var(--cp-h, 0px)); min-block-size: 0; overflow-y: auto; scrollbar-gutter: auto; }
   .wahy-form-view[data-record] > .wahy-form-layout { min-block-size: 0; }
   /* الشريط بيلزق عند حد الحاوية نفسها (هي حاوية التمرير في العمود الواحد)، مش عند --cp-h: اللوحة برّه الحاوية. */
   .wahy-form-view[data-record] .wahy-form-statusbar-slot { position: sticky; inset-block-start: 0; z-index: 6; }

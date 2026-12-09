@@ -1,6 +1,6 @@
 .wahy-odoo-panel {
   position: sticky;
-  top: var(--shell-bar-h, 0px);
+  top: var(--shell-bar-h);
   z-index: 25;
   container-type: inline-size;
   background: var(--surface);

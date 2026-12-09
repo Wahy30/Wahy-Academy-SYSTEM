@@ -18,7 +18,7 @@
    الحاويات اللي سكرولها مقصود أصلًا (`.billing-scroll` جوه نفسها، و`.reports-desktop-reasons`) تخصيصها أعلى
    فمابتتأثرش. */
 @media (min-width: 901px) {
-  .screen-table-scroll { max-height: calc(100vh - var(--shell-bar-h, 46px) - var(--cp-h, 0px)); overflow: auto; }
+  .screen-table-scroll { max-height: calc(100vh - var(--shell-bar-h) - var(--cp-h, 0px)); overflow: auto; }
   .screen-table-scroll thead th { inset-block-start: 0; }
 }
 
@@ -369,7 +369,7 @@ html[data-layout="list"] main [class*="-screen"] { max-width: none; margin-inlin
    بترجع عادية، والرأس بيلتصق في الشاشة تحت التوب بار وشريط التحكم — نفس المسافة اللي scroll-padding بيستخدمها. */
 @media (min-width: 701px) {
   html[data-layout="list"] .list-view { overflow: visible; }
-  html[data-layout="list"] .list-view .lv-table thead th { top: calc(var(--shell-bar-h, 0px) + var(--cp-h, 0px)); }
+  html[data-layout="list"] .list-view .lv-table thead th { top: calc(var(--shell-bar-h) + var(--cp-h, 0px)); }
 }
 
 /* على الديسكتوب الأعمدة كلها ظاهرة، فخلية «تفاصيل» مش موجودة. */

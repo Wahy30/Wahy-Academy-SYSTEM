@@ -23,7 +23,7 @@ it('ترويسة كارت اللوحة بتلف بدل ما تعدي عرض ال
 });
 
 it('عمود الإجراء في جداول الاشتراكات والتجارب بيتثبت على حد الحاوية في المقاسات المتوسطة', () => {
-  expect(styles).toContain('.coordination-subscriptions .screen-table-scroll th:last-child, .coordination-subscriptions .screen-table-scroll td:last-child, .coordination-trials .screen-table-scroll th:last-child, .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--surface); box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--c-text-strong) 20%, transparent); }');
+  expect(styles).toContain('.coordination-subscriptions .screen-table-scroll th:last-child, .coordination-subscriptions .screen-table-scroll td:last-child, .coordination-trials .screen-table-scroll th:last-child, .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: var(--z-head); background: var(--surface); box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--c-text-strong) 20%, transparent); }');
   // بيتلغي في كروت الموبايل: القاعدة محصورة بين 641 و960.
   expect(styles).toContain('@media (min-width: 641px) and (max-width: 960px) { .coordination-subscriptions .screen-table-scroll th:last-child');
 });

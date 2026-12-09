@@ -42,6 +42,26 @@
   --font: Cairo, Tajawal, system-ui, -apple-system, 'Segoe UI', sans-serif;
   /* أسماء قديمة بتستخدمها شاشات تانية */
   --cream: var(--page);
+
+  /* ---------- سلم طبقات الترتيب (z-index) — تعريف واحد للسيستم كله (قرار ٩ ديسمبر ٢٠٢٦) ----------
+     «وحد جميع الكمبوننتس على مستوى السيستم كله». الرقم مكتوب هنا مرة واحدة، وكل عنصر بياخد مكانه من
+     الاسم مش من رقمه. قبل كده كان فيه ٩ قيم مختلفة (1، 2، 3، 5، 6، 25، 30، 40، 45، 60، 70، 80، 90)
+     في ١٢ ملف، وقيمتين لنفس السلوك (40 للدراپ والمنيو، 60 للمنتقي والدراپ الثابت).
+     الترتيب من تحت لفوق، ومفيش بندين بنفس الوظيفة. التفاصيل والتحويل الكامل في docs/Z-INDEX-SCALE.md. */
+  --z-behind: -1;         /* زخرفة تحت المحتوى (خلفية اللانشر، ووترمارك الفاتورة) */
+  --z-cell: 1;            /* خلية جدول ثابتة (عمود ملزوق) */
+  --z-head: 2;            /* رأس جدول ثابت أو شريط تابات ثابت */
+  --z-corner: 3;          /* تقاطع عمود ثابت مع رأس ثابت (أعلى طبقة جوه الجدول) */
+  --z-row: 5;             /* قايمة صف جوه الجدول (خلية زرار «...») */
+  --z-form-bar: 6;        /* شريط حالة الفورم الثابت جوه شاشة السجل */
+  --z-panel: 25;          /* بانل التحكم اللازق (وشاشته على الموبايل) */
+  --z-shell: 30;          /* شريط الشل العلوي — من هنا وطالع طبقات فوق الصفحة */
+  --z-popover: 40;        /* دراپ داون وقوايم، جوه الشل أو البانل */
+  --z-shell-panel: 45;    /* بانل الشل المنسدل */
+  --z-popover-fixed: 60;  /* popover بـposition:fixed: منتقي التاريخ والدراپ الثابت */
+  --z-assistant: 70;      /* بانل المساعد العائم */
+  --z-statusbar: 80;      /* شريط الحالة السفلي الثابت على الموبايل */
+  --z-alert: 90;          /* تنبيه فوق كل حاجة (بانر البيانات القديمة) */
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { direction: rtl; -webkit-text-size-adjust: 100%; }
@@ -260,7 +280,7 @@ button.kpi:hover:not(:disabled) { background: var(--surface); border-color: var(
   .coordination-subscriptions .screen-table-scroll th:last-child,
   .coordination-subscriptions .screen-table-scroll td:last-child,
   .coordination-trials .screen-table-scroll th:last-child,
-  .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: 2; background: var(--surface); box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--c-text-strong) 20%, transparent); }
+  .coordination-trials .screen-table-scroll td:last-child { position: sticky; inset-inline-end: 0; z-index: var(--z-head); background: var(--surface); box-shadow: 6px 0 8px -6px color-mix(in srgb, var(--c-text-strong) 20%, transparent); }
 }
 .cell-main { display: block; font-weight: 700; color: var(--ink); }
 .cell-sub { display: block; font-size: .74rem; color: var(--c-ghost); }
@@ -317,7 +337,7 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
 .section-tabs button:hover:not(:disabled) { background: var(--surface-2); border-color: var(--border); color: var(--ink); }
 .section-tabs button[aria-pressed=true], .section-tabs button[aria-pressed=true]:hover:not(:disabled) { background: var(--surface); border-color: var(--border-strong); color: var(--ink); font-weight: 700; box-shadow: inset 0 2px 0 var(--brand); }
 .section-tabs button:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; box-shadow: none; }
-.section-tabs[data-sticky] { position: sticky; top: .5rem; z-index: 2; background: var(--surface); }
+.section-tabs[data-sticky] { position: sticky; top: .5rem; z-index: var(--z-head); background: var(--surface); }
 @media (max-width: 600px) { .section-tabs[data-sticky] { position: static; } }
 @media (max-width: 475px) { .section-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .section-tabs button { flex: 0 0 auto; padding-inline: .7rem; } }
 .billing-summary > div { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
@@ -391,7 +411,7 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 @media (max-width: 600px) { .screen-table-scroll .cell-id, .screen-table-scroll button.ref-link { display: block; max-width: 9ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; } }
 
 .family-form-anchor { scroll-margin-top: 12px; }
-@media (max-width: 600px) { table[aria-label="الجدول الأسبوعي"] th:first-child, table[aria-label="الجدول الأسبوعي"] td:first-child { position: sticky; inset-inline-start: 0; z-index: 1; background: var(--surface, var(--c-on-primary)); white-space: nowrap; box-shadow: inset -1px 0 0 var(--border, var(--c-tray)); } }
+@media (max-width: 600px) { table[aria-label="الجدول الأسبوعي"] th:first-child, table[aria-label="الجدول الأسبوعي"] td:first-child { position: sticky; inset-inline-start: 0; z-index: var(--z-cell); background: var(--surface, var(--c-on-primary)); white-space: nowrap; box-shadow: inset -1px 0 0 var(--border, var(--c-tray)); } }
 
 .named-id { display: inline-block; max-width: 12ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; overflow-wrap: normal; margin-top: 0; }
 /* الكود بيفضل في الـDOM (title وaria وقراءة الشاشة) لكن مش بيتعرض: بيظهر بدله النص من data-label */
@@ -454,13 +474,13 @@ th.cell-actions { background: var(--surface-2); }
 .families-table td[data-label="المتابعة (القاهرة)"] { white-space: nowrap; }
 .families-table td[data-label="تاريخ الإضافة"] { white-space: nowrap; }
 .families-table td[data-label="رقم التواصل"] { min-width: 8.5rem; white-space: nowrap; }
-.families-table thead tr::before, .families-table tbody tr::before { position: sticky; inset-inline-start: 0; z-index: 3; background: var(--surface-2); }
+.families-table thead tr::before, .families-table tbody tr::before { position: sticky; inset-inline-start: 0; z-index: var(--z-corner); background: var(--surface-2); }
 /* قرار 7 ديسمبر: «تاريخ الإضافة» بقى أول عمود، فالثابت بقى هو هو — العمودين الاتنين بيتثبتوا:
    الرقم 3rem، التاريخ بعده، والاسم بعده. الرقم واحد في مكان واحد: --families-date-w. */
 .families-table { --families-date-w: 6.5rem; }
-.families-table th.families-created, .families-table td.families-created { position: sticky; inset-inline-start: 3rem; z-index: 2; width: var(--families-date-w); min-width: var(--families-date-w); background: var(--surface); }
+.families-table th.families-created, .families-table td.families-created { position: sticky; inset-inline-start: 3rem; z-index: var(--z-head); width: var(--families-date-w); min-width: var(--families-date-w); background: var(--surface); }
 .families-table thead th.families-created { background: var(--surface-2); }
-.families-table th.families-name, .families-table td.families-name { position: sticky; inset-inline-start: calc(3rem + var(--families-date-w)); z-index: 2; background: var(--surface); }
+.families-table th.families-name, .families-table td.families-name { position: sticky; inset-inline-start: calc(3rem + var(--families-date-w)); z-index: var(--z-head); background: var(--surface); }
 .families-table thead th.families-name { background: var(--surface-2); }
 /* تحت 1100px الجدول أضيق من محتواه: نرجّع أرضية عرض عشان الأعمدة ما تتكسرش حرف حرف، والسكرول الأفقي مع الأعمدة الثابتة */
 @media (max-width: 1100px) {
@@ -477,7 +497,7 @@ th.cell-actions { background: var(--surface-2); }
 .app-shell { display: flex; flex-direction: column; min-height: 100vh; min-width: 0; }
 html, body { overflow-x: clip; max-width: 100%; }
 html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
-.shell-bar { position: sticky; top: 0; z-index: 30; display: flex; flex: none; align-items: center; gap: .7rem; min-height: 46px; padding: 0 16px; background: var(--brand); color: var(--c-on-primary); }
+.shell-bar { position: sticky; top: 0; z-index: var(--z-shell); display: flex; flex: none; align-items: center; gap: .7rem; min-height: 46px; padding: 0 16px; background: var(--brand); color: var(--c-on-primary); }
 /* بند 2 (مراجعة Gemini 5 ديسمبر): مؤشر الفوكس جوّه الشريط كان بلون البراند نفسه (صفر تباين، مش باين خالص).
    إطار أبيض جوّه الزر + توهج أبيض بره، عشان يبان على خلفية الشريط الغامقة. */
 .shell-bar :focus-visible { outline: 2px solid var(--c-on-primary); outline-offset: -3px; }
@@ -492,7 +512,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-bar .shell-menu > button:hover:not(:disabled), .shell-bar .shell-more > button:hover:not(:disabled) { background: color-mix(in srgb, var(--c-on-primary) 13%, transparent); color: var(--c-on-primary); }
 .shell-bar .shell-menu > button.active { background: color-mix(in srgb, var(--c-on-primary) 16%, transparent); color: var(--c-on-primary); font-weight: 700; box-shadow: inset 0 -2px 0 var(--gold); }
 .shell-more { position: relative; flex: none; }
-.shell-drop { position: absolute; inset-inline-start: 0; top: calc(100% + 6px); min-width: 12rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-nav) 12%, transparent)); padding: .35rem; display: grid; gap: .1rem; z-index: 40; }
+.shell-drop { position: absolute; inset-inline-start: 0; top: calc(100% + 6px); min-width: 12rem; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-nav) 12%, transparent)); padding: .35rem; display: grid; gap: .1rem; z-index: var(--z-popover); }
 .shell-drop button { background: transparent; border: 0; box-shadow: none; color: var(--ink); text-align: start; font-weight: 600; font-size: .85rem; padding: .45rem .6rem; min-height: 34px; border-radius: 7px; }
 .shell-drop button:hover:not(:disabled) { background: var(--brand-soft); color: var(--brand-hover); }
 .shell-drop button.active { background: var(--brand-soft); color: var(--brand-hover); }
@@ -501,7 +521,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-drop[hidden] { display: none; }
 /* منسدلة المجموعة في شريط القسم: .shell-menu عليه overflow-x:auto فبيقُص أي منسدلة absolute جوّاه،
    فالمنسدلة بتترسم fixed بموضع محسوب من الزرار (ShellBar.placeMenu). نفس مشكلة قايمة «المزيد». */
-.shell-drop.shell-drop-fixed { position: fixed; inset-inline-start: auto; inset-inline-end: auto; right: auto; bottom: auto; z-index: 60; max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; }
+.shell-drop.shell-drop-fixed { position: fixed; inset-inline-start: auto; inset-inline-end: auto; right: auto; bottom: auto; z-index: var(--z-popover-fixed); max-width: calc(100vw - 16px); max-height: 70vh; overflow-y: auto; }
 /* ديسكتوب: دروداون لكل قسم في نفس الشريط الأخضر (قرار المنسق 5 ديسمبر) */
 .shell-menu.shell-sections { gap: .15rem; }
 .shell-menu.shell-sections > button, .shell-menu.shell-sections .shell-more > button { color: var(--c-paid-border); }
@@ -523,7 +543,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .shell-panel-toggle { flex: none; background: color-mix(in srgb, var(--c-on-primary) 12%, transparent); border: 1px solid color-mix(in srgb, var(--c-on-primary) 18%, transparent); color: var(--c-on-primary); border-radius: 9px; box-shadow: none; font-weight: 700; font-size: .85rem; min-height: 34px; padding: 0 .6rem; white-space: nowrap; }
 .shell-panel-toggle:hover:not(:disabled) { background: color-mix(in srgb, var(--c-on-primary) 20%, transparent); }
 .shell-panel-icon { display: none; }
-.shell-panel { position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-nav) 12%, transparent)); padding: .4rem .6rem; display: grid; gap: .1rem; z-index: 45; max-height: 70vh; overflow-y: auto; }
+.shell-panel { position: absolute; top: 100%; inset-inline: 0; background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-nav) 12%, transparent)); padding: .4rem .6rem; display: grid; gap: .1rem; z-index: var(--z-shell-panel); max-height: 70vh; overflow-y: auto; }
 .shell-panel[hidden] { display: none; }
 .shell-panel > button, .shell-mgroup > button { background: transparent; border: 0; box-shadow: none; color: var(--ink); text-align: start; font-weight: 600; font-size: .92rem; padding: .5rem .6rem; min-height: 44px; border-radius: 8px; }
 .shell-panel > button.active, .shell-mgroup > button.active { background: var(--brand-soft); color: var(--brand-hover); }
@@ -602,14 +622,14 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
   .lv-table tbody td .billing-status, .lv-table tbody td .badge { display: inline-flex; align-items: center; height: 22px; line-height: 1; padding-block: 0; }
 }
 /* «المزيد» قائمة ثابتة على الشاشة: مش جوه القائمة القابلة للسحب فمش بتتقص */
-.shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: 60; max-height: 70vh; overflow-y: auto; }
+.shell-drop.shell-more-menu { position: fixed; inset-inline-start: auto; z-index: var(--z-popover-fixed); max-height: 70vh; overflow-y: auto; }
 /* QA: اسم القسم/الصفحة كان بيتكرر مرتين (مسار شريط التحكم + عنوان الصفحة) — العنوان بقى مخفي بصريًا وبيفضل لقارئ الشاشة */
 .screen-heading > div > h2 { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 /* عيب 8 ديسمبر: العنوان كان مخفي دايمًا بـclip-path لأن الشل بيطبع اسم المسار في شريط التحكم.
    الشاشات اللي مالهاش شريط تحكم (زي إصدار فاتورة) كانت بتفضل من غير أي عنوان ظاهر —
    header.screen-heading كان 1px وx بره الشاشة. دلوقتي PageHeader بيرسم عنوانه لما الشاشة مش في وضع الليست. */
 .screen-heading > div > h2.screen-title { position: static; width: auto; height: auto; margin: 0; padding: 0; overflow: visible; clip-path: none; white-space: normal; border: 0; font-size: 1.35rem; }
-.stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: 90; display: flex; align-items: center; gap: .5rem; background: var(--c-critical-text); color: var(--c-on-primary); padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-text-strong) 20%, transparent)); }
+.stale-banner { position: fixed; inset-block-start: .75rem; inset-inline: 50%; transform: translateX(50%); z-index: var(--z-alert); display: flex; align-items: center; gap: .5rem; background: var(--c-critical-text); color: var(--c-on-primary); padding: .6rem .9rem; border-radius: 10px; font-size: .85rem; box-shadow: var(--shadow-md, 0 10px 24px color-mix(in srgb, var(--c-text-strong) 20%, transparent)); }
 .stale-banner button { background: var(--c-on-primary); color: var(--c-critical-text); border: 0; border-radius: 8px; padding: .3rem .7rem; font-weight: 700; }
 /* قرار أحمد 7 ديسمبر 2026: خلية الأسرة بتلف بدل nowrap — العمود المرن بيلف على 1100 بدل سكرول أفقي.
    باقي أعمدة الجدول (المبالغ والتواريخ) سطر واحد عن طريق `list.css`: `tbody td:not(.lv-grow){white-space:nowrap}`. */
@@ -707,7 +727,7 @@ html { scroll-padding-top: calc(var(--shell-bar-h) + var(--cp-h, 71px)); }
 .launcher-bar .shell-notif-btn { background: transparent; border-color: transparent; color: inherit; }
 .shell-notif-badge { position: absolute; top: -5px; inset-inline-end: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--wahy-gold); color: var(--c-on-primary); font-size: 10.5px; font-weight: 700; line-height: 17px; text-align: center; }
 .shell-notif-btn.has-critical .shell-notif-badge { background: var(--c-critical-text); }
-.shell-notif-panel { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: 70; width: min(380px, calc(100vw - 16px)); max-height: 75vh; display: flex; flex-direction: column; background: var(--c-on-primary); color: var(--c-nav); border: 1px solid var(--c-border); border-radius: 10px; box-shadow: 0 10px 28px color-mix(in srgb, var(--c-text-strong) 15%, transparent); overflow: hidden; text-align: start; }
+.shell-notif-panel { position: absolute; top: calc(100% + 8px); inset-inline-end: 0; z-index: var(--z-popover); width: min(380px, calc(100vw - 16px)); max-height: 75vh; display: flex; flex-direction: column; background: var(--c-on-primary); color: var(--c-nav); border: 1px solid var(--c-border); border-radius: 10px; box-shadow: 0 10px 28px color-mix(in srgb, var(--c-text-strong) 15%, transparent); overflow: hidden; text-align: start; }
 .shell-notif-panel button { box-shadow: none; }
 .notif-head, .notif-foot { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .8rem; }
 .notif-head { border-bottom: 1px solid var(--c-border); }

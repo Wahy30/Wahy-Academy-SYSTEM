@@ -93,7 +93,10 @@
   .topbar-title .crumb { display: none; }
   .screen-heading > * { max-width: 100%; }
   .card { padding: 1rem; }
-  h2 { font-size: 1.3rem; }
+  /* اتشال ٩ ديسمبر ٢٠٢٦: كان `h2 { font-size: 1.3rem }` — قاعدة عنصر (0,0,1) و`styles.css`
+     فيها `h2 { font-size: 1.55rem }` بنفس الخصوصية وبتتحمّل بعده في الباندل، فالقاعدة دي
+     عمرها ما طبقت (كل h2 في الشاشات كان 24.8px على ٣٩٠). اللي محتاج مقاس عنوان بيتحمّله
+     كومبوننت (`SectionTitle` / `.screen-title`)، مش قاعدة موبايل ميتة. */
   .home-hero { padding: 1.2rem; }
   .kpi-value { font-size: 1.45rem; }
   .screen-table-scroll:not(.no-cards) { overflow-x: visible; min-width: 0; max-width: 100%; background: transparent; border: 0; box-shadow: none; }

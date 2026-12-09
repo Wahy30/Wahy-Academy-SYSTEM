@@ -1,5 +1,5 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-import { Panel, ActionButton, LOCAL_ACTION, RefreshButton, LoadingState, EmptyState, ltrIsolate, FileField, SectionTabs, ScreenContainer, LabelSelect } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, RefreshButton, LoadingState, EmptyState, ltrIsolate, FileField, SectionTabs, ScreenContainer, LabelSelect, SectionTitle } from '../../../web/ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, HttpError, type Role } from '../../../web/api';
 import { ARCHIVE_BYTES } from '../old-chat-upload-format';
@@ -49,7 +49,7 @@ export function OldChats({onOpenFamily}:{onOpenFamily?:(id:string)=>void}){
   const saveSettings=()=>void operation(async signal=>{const c=await api<ClassifierSettings>('PATCH','/settings/old-chats',{provider,daily_neurons:limit},signal);if(!signal.aborted){setConfig(c);setProvider(c.provider);setLimit(c.daily_neurons);setMessage('اتحفظت الإعدادات.');}});
   const convert=(id:string)=>void operation(async signal=>{await api('POST',OLD_CHAT_ROOT+'/'+encodeURIComponent(id)+'/convert',{},signal);if(!signal.aborted){setMessage('اتعملت بطاقة أسرة أو اتربطت ببطاقة موجودة.');await refresh(signal);}});
   const staged=progress?.uploaded??0;
-  return <ScreenContainer className="old-chat-screen" data-form-density="compact" width="wide" dir="rtl" label="المحادثات القديمة"><header><h2 className="old-chat-title">استيراد المحادثات القديمة</h2><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
+  return <ScreenContainer className="old-chat-screen" data-form-density="compact" width="wide" dir="rtl" label="المحادثات القديمة"><header><SectionTitle>استيراد المحادثات القديمة</SectionTitle><p className="hint">رفع أرشيف واحد وتصنيف المحادثات على دفعات، ثم مراجعة الحالات قبل تحويلها لبطاقات الأسر.</p></header>
     <Panel variant={['card', 'old-chat']} ><h3>إعدادات التصنيف</h3><p className="hint">اختبار الخدمة الحقيقية معلق لحد تجهيز بيئة الاختبار. نص المحادثات مش بيتبعت للموديل.</p>
       {config&&<><div className="old-chat-grid"><LabelSelect label="مزود التصنيف" ariaLabel="مزود التصنيف" allowEmpty={false} value={provider} disabled={busy} onChange={v=>setProvider(v as Provider)} options={config.available_providers.map(p=>({key:p,label:modes[p]}))}/><TextField label="حد الاستخدام اليومي" ariaLabel="حد التصنيف اليومي" type="number" min={50} max={9000} step={1} value={String(limit)} disabled={busy} reason={busy?BUSY_REASON:null} onChange={v=>setLimit(Number(v))}/></div><p className="hint">الحالة: {config.ready?'جاهز للتصنيف':'التصنيف موقوف أو مش متظبط'} · الموديل <bdi>{config.model}</bdi></p><ActionButton shape="legacy" reasonVisible={false} label="حفظ إعدادات التصنيف" action={{ visible: true, allowed: !(busy||!Number.isSafeInteger(limit)||limit<50||limit>9000||(provider===config.provider&&limit===config.daily_neurons)) }} onClick={saveSettings} /></>}
       {!config&&!error&&<LoadingState variant="text" label="جارٍ تحميل الإعدادات…" />}

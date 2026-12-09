@@ -10,7 +10,7 @@ import { verifyTotp } from '../../shared/totp';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
 import { parseLimit } from '../../shared/limit';
-import { assertNotLocked, ipKey, MFA_REQUIRED_ROLES, mfaStagingExempt, recordFailure, RESET_REQUEST_RATE_LIMIT, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
+import { assertNotLocked, auditFailure, ipKey, MFA_REQUIRED_ROLES, mfaStagingExempt, recordFailure, RESET_REQUEST_RATE_LIMIT, resetIpKey, revokeAllSessions, usernameKey, type UserRow } from './auth';
 import { GmailError } from '../../integrations/gmail';
 import { ROLE_GRANTS } from '../../contracts/permissions';
 import { gmailSender, siteOrigin } from '../email/connection';
@@ -213,7 +213,7 @@ export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Req
   const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
   const keys = [await usernameKey(username || 'unknown'), await ipKey(req)];
   await assertNotLocked(db, keys, now, keys[0]);
-  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', REASON_TEXT.totp_code_invalid, 'totp_code_invalid'); };
+  const fail = async (reason: string): Promise<never> => { auditFailure(tx, keys, reason); await tx.commit(); throw new ApiError('validation', REASON_TEXT.totp_code_invalid, 'totp_code_invalid'); };
   const user = username ? await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL AND active = 1`).bind(username).first<UserRow>() : null;
   if (!user) return fail('bad_reset_code');
   const row = await db

@@ -282,7 +282,9 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
   const now = new Date();
   const keys = [await ipKey(c.req.raw)];
   let accountKey: string | undefined;
-  if (c.req.path.endsWith('/auth/login')) {
+  // ٩ ديسمبر ٢٠٢٦: redeem كمان بيقرا username من الجسم، فمفتاح الحساب بيتحدد منه (وإلا الحجز على الشبكة بس).
+  const readsUsername = c.req.path.endsWith('/auth/login') || c.req.path.endsWith('/auth/password-reset/redeem');
+  if (readsUsername) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // The handler must reject invalid JSON; keep the IP lock check even if no username can be read.
     const body = await readJsonObject(c.req.raw).catch(e=>{if(e instanceof ApiError&&e.code==='validation')return {} as Record<string,unknown>;throw e;});
@@ -299,7 +301,7 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
   // ٩ ديسمبر ٢٠٢٦: كان على `/auth/login` بس. مسار الـ2FA بيزوّد العداد **بعد** الفحص، فقياس ٣٠ طلب متوازي
   // على `/auth/2fa/verify` طلّع ٣٠ تخمين بصفر رفض. دلوقتي الحجز قبل التحقق على كل مسار بيستهلك كود.
   // ‏(enroll/confirm بره الحجز عن قصد: تسجيل جهاز جديد مش تخمين على حساب موجود، وفشل الجلسة مش تخمين كود.)
-  const codeCheck = c.req.path.endsWith('/auth/login') || c.req.path.endsWith('/auth/2fa/verify');
+  const codeCheck = c.req.path.endsWith('/auth/login') || c.req.path.endsWith('/auth/2fa/verify') || c.req.path.endsWith('/auth/password-reset/redeem');
   if (codeCheck) {
     const verdict = await reserveAttempt(c.env.DB, [
       { key: keys[0]!, policy: IP_RATE_LIMIT, account: false },

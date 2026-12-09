@@ -50,6 +50,13 @@ export const PERMISSIONS = [
   'billing.recordPayment',
   // الخيار أ (قرار أحمد، 1:06 ص): إلغاء/إرجاع فاتورة صادرة صلاحية صريحة — المالك والإدارة بس، ومفيش إلغاء مباشر للصادرة.
   'billing.voidInvoice',
+  // قرار ٩ ديسمبر ٢٠٢٦ (طلب أحمد: «شوف أودو بيعمل ايه واعمل زيه»): الرجوع لمسودة صلاحية مستقلة عن الإلغاء،
+  // لأنها بتعكس قيد إصدار مرحّل. المالك والإدارة افتراضيًا، وقابلة للتعديل من شاشة الصلاحيات.
+  // المحاسب مش عليها دلوقتي (وإن كان ده قرار المنسق): قاعدة البيانات بترفض مسودة فاتورة من غير مالك/إدارة —
+  // تريجر billing_draft_discount_role (0036) بيربط صف تاريخ المسودة بالمستخدم وبيفتح لـ role IN ('owner','admin') بس،
+  // وتريجر billing_draft_history_guard (0034) بيشترط نفس الحاجة. المحاسب مخزّن role='coordinator' + role_key='accountant'،
+  // فمش بيدخل. توسيعها للمحاسب محتاج إعادة بناء جدول invoice_draft_history (الـCHECK على actor_role) — شغل منفصل.
+  'billing.returnToDraft',
   // قرار أحمد (٧ ديسمبر ٢٠٢٦): اعتماد الإشعار الدائن صلاحية صريحة للمالك والإدارة بس — قبل كده الراوت كان معلن
   // billing.recordPayment (المحاسب شايلها) والدالة نفسها بتشترط owner/admin، فالإعلان كان مضلّل. الإعلان بقى الحقيقة.
   'billing.creditNoteApprove',
@@ -301,6 +308,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'billing.read': 'قراءة الفواتير',
   'billing.recordPayment': 'تسجيل المدفوعات',
   'billing.voidInvoice': 'إلغاء فاتورة صادرة',
+  'billing.returnToDraft': 'إرجاع مستند صادر لمسودة',
   'billing.creditNoteApprove': 'اعتماد الإشعار الدائن',
   'billing.paymentRequestApprove': 'اعتماد طلبات الدفع',
   'billing.staffAnonymize': 'إخفاء هوية موظف',
@@ -365,6 +373,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'billing.read': 'الفواتير والحسابات',
   'billing.recordPayment': 'الفواتير والحسابات',
   'billing.voidInvoice': 'الفواتير والحسابات',
+  'billing.returnToDraft': 'الفواتير والحسابات',
   'billing.creditNoteApprove': 'الفواتير والحسابات',
   'billing.paymentRequestApprove': 'الفواتير والحسابات',
   'billing.staffAnonymize': 'الفواتير والحسابات',

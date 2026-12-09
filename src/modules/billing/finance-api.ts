@@ -33,7 +33,7 @@ export const voidInvoiceRoute: RouteHandler = async (c) => {
   return c.json(await inv.voidInvoice(ctx, id, payload));
 };
 export const returnToDraftRoute: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'V'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
+  const ctx = await financeCtx(c, 'RD'); noQuery(c); const id = pathId(c), payload = await readJson(c.req.raw);
   return c.json(await inv.returnToDraft(ctx, id, payload));
 };
 // 0140: تعارض الفهرس الفريد على رقم الفاتورة نادر جدًا (كتابة D1 متسلسلة)، لكن لو حصل بيعيد الإصدار كليًا برقم محسوب من جديد.

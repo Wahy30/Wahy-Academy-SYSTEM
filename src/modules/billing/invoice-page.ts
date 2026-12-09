@@ -71,6 +71,9 @@ function grants(ctx: Ctx) {
     // (service.ts record)، فالمصفوفة متسقة مع الكود والزر يختفي بدل ما يفشل بعد الضغط.
     canRecordPayment: scope('billing.read') === 'all' && scope('billing.recordPayment') === 'all' && (ctx.auth.principal.kind !== 'user' || ctx.auth.principal.role === 'owner' || ctx.auth.principal.role === 'admin'),
     voidInvoice: scope('billing.voidInvoice') === 'all',
+    // قرار ٩ ديسمبر ٢٠٢٦: الرجوع لمسودة صلاحية مستقلة عن الإلغاء (مالك/إدارة/محاسب افتراضيًا) — نفس بوابة السيرفر
+    // في finance-invoice/returnToDraft، فالشاشة ما تعرضش إجراءً هيرجع 403 (نفس عيب المحاسب ٧ ديسمبر).
+    returnToDraft: scope('billing.returnToDraft') === 'all',
     // كتابة الدفتر (إشعار دائن/تطبيق رصيد): الخدمة بتستخدم ledgerAuth = المالك والإدارة بس.
     // المحاسب كان بيشوف الزرار ويضغطه فيرجع 403 (QA ٧ ديسمبر) — العلم ده بيخلي الشاشة تتبع البوابة بالحرف.
     ledgerAdmin: user && (role === 'owner' || role === 'admin'),
@@ -100,7 +103,7 @@ export const REASONS = {
   noPermission: 'الإجراء ده مش متاح لحسابك دلوقتي. كلّم المالك أو المحاسب المسؤول، ولو المفروض يكون متاح قول له اسم الإجراء اللي بتحاول تعمله.',
   // ملاحظة القياس 7 ديسمبر 2026: «إرجاع لمسودة» كان بياخد نص «تسجيل دفعة» بالحرف على فاتورة مقفولة.
   // السببين مختلفين منطقيًا: الإرجاع ليه مسار تاني (تصحيح محاسبي) مش مجرد إن الفاتورة مقفولة.
-  returnSettled: 'مش هينفع ترجع الفاتورة لمسودة لأن المتبقي عليها صفر. التعديل في الحالة دي بيتعمل بمسار التصحيح المحاسبي من شاشة التصحيحات.',
+  returnSettled: 'المتبقي على الفاتورة صفر، فمفيش حاجة تتعدّل قبل ما الفلوس ترجع. مسارين: (١) لو عليها دفعة متخصّصة — اعكس تخصيص الدفعة من شاشة التصحيحات، وارجع نفس الفاتورة لمسودة وعدّلها (مسار أودو). (٢) لو اتقفلت بإشعار دائن أو رصيد — التصحيح من شاشة التصحيحات أو بإشعار دائن جديد.',
   moneyLinked: 'فيه دفعة لسه محسوبة على الفاتورة. لو عندك الصلاحية، افتح «التصحيحات» واختار «عكس دفعة». لو مش متاحة لحسابك، راجع المالك.',
   pendingRequest: RETURN_GUARD_MESSAGES.pendingRequest,
   creditLinked: 'عليها إشعار دائن أو رصيد مطبّق؛ لازم يتصلح الأول.',
@@ -204,7 +207,9 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
   }
 
   const review = await readInvoiceReview(ctx, id);
-  const returnBlock = issued && !owesNothing && managed ? (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null) : null;
+  // قرار ٩ ديسمبر ٢٠٢٦: السبب بيتحسب لكل حالة لوحدها — الفاتورة المسددة بالكامل ليها سببها بمساريه (مش زر مخفي)،
+  // واللي عليها دفعة/رصيد/إشعار ليها سببها بخطوة إصلاح. نفس ترتيب السيرفر (firstReturnGuard) فالشاشة ما تكدبش.
+  const returnBlock = issued && managed ? (owesNothing ? REASONS.returnSettled : (await firstReturnGuard(ctx.db, id)) ?? (locked ? REASONS.locked : null)) : null;
   const actions: Actions = {
     edit_draft: hidden,
     confirm_draft: hidden,
@@ -215,7 +220,8 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
     apply_credit: g.finance && g.ledgerAdmin && issued && !owesNothing ? (managed && (balances?.max_apply ?? 0) > 0 ? show(true) : show(false, !managed ? REASONS.notManaged : REASONS.noCredit)) : hidden,
     credit_note: g.finance && g.ledgerAdmin && issued && !(owesNothing && !(typeof paid === 'number' && paid > 0)) ? (managed ? show(true) : show(false, REASONS.notManaged)) : hidden,
     // DEF-2: نفس الحراسات بنفس الترتيب اللي السيرفر بيرفض بيه (firstReturnGuard)، فالسبب المعروض هو السبب اللي هيظهر فعلًا.
-    return_to_draft: g.voidInvoice && issued && !owesNothing ? (managed && returnBlock === null ? show(true) : show(false, !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
+    // قرار ٩ ديسمبر ٢٠٢٦: الزر يختفي بس لو المستخدم مالوش صلاحية؛ لو المشكلة في حالة المستند يظهر مقفول بالسبب وخطوة الإصلاح.
+    return_to_draft: g.returnToDraft && issued ? (managed && returnBlock === null ? show(true) : show(false, !managed ? REASONS.notManaged : returnBlock ?? REASONS.moneyLinked)) : hidden,
     preview: g.read ? show(true) : hidden,
     note: g.notes ? show(true) : hidden,
     ledger: g.ledger ? show(true) : hidden,

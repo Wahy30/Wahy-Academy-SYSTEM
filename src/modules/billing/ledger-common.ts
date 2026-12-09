@@ -81,6 +81,20 @@ export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAut
 export async function creditNoteApproveAuth(ctx:Ctx){return ledgerAuth(ctx,false,false,true);}
 
 /**
+ * الرجوع لمسودة (قرار ٩ ديسمبر ٢٠٢٦): بوابة `billing.returnToDraft` — المالك والإدارة والمحاسب افتراضيًا،
+ * والحارس على **المنح** نفسه مش على اسم الدور، فشاشة الصلاحيات بتحكم بجد (زي أودو: Reset to Draft لأي حد
+ * عنده وصول فواتير). نفس شروط الكتابة في الدفتر: جلسة بشرية، الفاعل = المستخدم، مفيش معاملة مفتوحة، وسجل فاعل موجود.
+ */
+export async function returnToDraftAuth(ctx:Ctx,allowStaged=false){
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||effectiveScope(p,'billing.returnToDraft')!=='all'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','return to draft requires the granted permission','not_permitted');
+  if(!allowStaged&&ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
+  return args;
+}
+
+/**
  * إخفاء هوية موظف (قرار 9 ديسمبر 2026): الإعلان `billing.staffAnonymize` والحارس بيطابقه بالحرف — المالك بس.
  * نفس شروط ledgerAuth القديمة (جلسة بشرية، الفاعل = المستخدم، مفيش معاملة مفتوحة، وسجل فاعل في الدفتر)،
  * بس الصلاحية بقت صريحة عشان الإعلان ما يبقاش أوسع من الحارس.

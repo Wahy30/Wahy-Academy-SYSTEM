@@ -9,6 +9,7 @@
  * الأرقام بأرقام عربية زي باقي الواجهة، والجملة بتنتهي بنقطة.
  */
 import { arabicDigits } from '../../shared/digits';
+import { REASON_TEXT } from '../../shared/reason-text';
 
 export type FormMessageContext = {
   /** ليبل الخانة زي ما الشاشة بترسمه: نفس النص، مش نسخة تانية. */
@@ -90,6 +91,14 @@ export const FORM_MESSAGES = {
   dateInvalid: ({ label }: FormMessageContext) => `${label} لازم يكون يوم موجود في التقويم. اكتب تاريخ صح.`,
   /** تاريخ بعد النهارده في خانة لازم تكون النهارده أو قبله. */
   dateInFuture: ({ label }: FormMessageContext) => `${label} ميكونش بعد النهارده. اكتب تاريخ النهارده أو قبله.`,
+  /**
+   * تلميح خانة النص الحر: تحذير الأرقام + عدّاد الحروف. `params.len` اللي اتكتب، و`params.max` الحد الأقصى.
+   * العدّاد بيتحرك مع الكتابة، فالنص دالة مش ثابت — والعقد هو اللي بيبعته للشاشة (`field().help`)،
+   * عشان الشاشات ما تكتبش عدّادها بنفسها (كانوا مكتوبين بنصين مختلفين في مكانين).
+   */
+  noteHelp: ({ params }: FormMessageContext) => `ممنوع كتابة أسماء أو أرقام تليفونات · ${arabicDigits(params?.len ?? 0)} / ${arabicDigits(params?.max ?? 0)}`,
+  /** رقم تليفون في نص حر: نفس نص السيرفر بالحرف (E-7) — التحذير اللي فوق بيتحوّل لمنع فعلًا. */
+  notePhone: REASON_TEXT.phone_in_note,
   /** مبلغ مصروف: أرقام بالفاصلة العشرية (الصفر مسموح للإجمالي الأساسي). */
   spendAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00.`,
   /** إجمالي أساسي يدوي بعد بدء مزامنة الحساب الإعلاني: ممنوع، والبديل تسوية. */
@@ -134,3 +143,9 @@ export function formMessage(key: FormMessageKey, context: FormMessageContext): s
 /** عدّاد الخانات الناقصة. صفر = `null` (العدّاد بيختفي)، والعدد بيتصرّف على قواعد العربي جوه الكتالوج. */
 export const remainingFieldsText = (remaining: number): string | null =>
   remaining > 0 ? formMessage('remainingFields', { label: '', value: '', params: { n: remaining } }) : null;
+/**
+ * تلميح خانة النص الحر لأي شاشة لسه ما دخلتش العقد (زي `LessonNote`): نفس النص بالحرف، مصدر واحد.
+ * الشاشة اللي على العقد مابتحتاجش دي — `form.field('x').help` بيرجّعها.
+ */
+export const noteHelpText = (length: number, maxLength: number): string =>
+  formMessage('noteHelp', { label: '', value: '', params: { len: length, max: maxLength } });

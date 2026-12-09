@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { focusField } from './focus';
-import { remainingFieldsText } from './messages';
+import { noteHelpText, remainingFieldsText } from './messages';
 import { emptyValidation, errorFor, fieldId, generalMessageAllowed, isBlank, validateFields, type FieldName, type FieldProblems, type FieldSpec, type FieldValues, type ValidationResult } from './validation';
 
 /**
@@ -16,6 +16,10 @@ export type FieldBinding = {
   error: string | undefined;
   /** نفس الرسالة بالاسم القديم اللي `LabelSelect`/`DateField` بياخدوه — نشيلها لما الاسم يتوحّد. */
   message: string | undefined;
+  /** الحد الأقصى للحروف — خانة نص حر بس (`note` في الوصف)، ونفس الرقم اللي القاعدة بتستخدمه. */
+  maxLength?: number;
+  /** تلميح الخانة: عدّاد الحروف وتحذير الأرقام. العقد هو اللي بيكتبه، مش الشاشة. */
+  help?: string;
 };
 
 /** اللي بيتحط على `<FormErrorSummary {...form.summary} />`. */
@@ -53,7 +57,9 @@ export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpe
   const specsByName = useMemo(() => new Map<string, FieldSpec<V>>(specs.map(spec => [spec.name, spec])), [specs]);
   // القواعد اللي بتشتغل قبل أول حفظ: نفس القواعد بس من غير شرط الإجبار، عشان الفورم مايفتحش
   // مليان «مطلوب» وهو لسه فاضي.
-  const liveSpecs = useMemo(() => specs.filter(spec => spec.live).map(spec => ({ ...spec, required: false })), [specs]);
+  // خانات النص الحر بتشتغل قبل أول حفظ برضه (`note`): العدّاد بيتحرك وهو بيكتب، والتحذير من الأرقام
+  // مش حاجة تستنى الضغط على حفظ.
+  const liveSpecs = useMemo(() => specs.filter(spec => spec.live || spec.note).map(spec => ({ ...spec, required: false })), [specs]);
   // قبل أول محاولة حفظ مفيش أخطاء إلا اللي قواعده `live`؛ بعدها النتيجة بتتحسب من القيم الحالية كل مرة،
   // فالرسالة بتختفي أول ما الخانة تتصلّح.
   // مشاكل الحقل المحددة (نطاق تاريخ مثلًا) بتحل محل رسالة العقد لنفس الخانة — والملخص يقول السبب الحقيقي.
@@ -73,8 +79,12 @@ export function useValidatedForm<V extends FieldValues>(specs: readonly FieldSpe
   const field = useCallback((name: FieldName<V>): FieldBinding => {
     const spec = specsByName.get(name);
     const error = result.valid ? undefined : errorFor(result, name)?.message;
-    return { id: spec ? fieldId(spec) : name, name, required: spec?.required ?? false, invalid: error ? true : undefined, error, message: error };
-  }, [specsByName, result]);
+    const note = spec?.note;
+    const current = values[name];
+    const length = typeof current === 'string' ? current.length : 0;
+    return { id: spec ? fieldId(spec) : name, name, required: spec?.required ?? false, invalid: error ? true : undefined, error, message: error,
+      ...(note ? { maxLength: note.maxLength, help: noteHelpText(length, note.maxLength) } : {}) };
+  }, [specsByName, result, values]);
   // العدّاد بيتحسب من الخانات نفسها مش من نتيجة التحقق، عشان يشتغل قبل أول ضغط على الزرار كمان.
   const remaining = useMemo(() => specs.filter(spec => spec.required && isBlank(spec.value ? spec.value(values) : values[spec.name])).length, [specs, values]);
   const reset = useCallback(() => setAttempts(0), []);

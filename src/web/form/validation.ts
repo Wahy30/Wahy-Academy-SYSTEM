@@ -8,6 +8,7 @@
  * الملف ده نقي: مفيش React ولا DOM. الفوكس والسكرول في `focus.ts`، والربط بالشاشة في
  * `useValidatedForm.ts`، والعرض في `FormErrorSummary.tsx`.
  */
+import { hasPhoneLike } from '../../shared/note';
 import { formMessage, type FormMessageKey } from './messages';
 
 /** قيم الفورم: كل خانة بمفتاحها. اللي مش نص بيتحول لنص فاضي في التحقق، والقاعدة بتشوف الأصل في `values`. */
@@ -45,6 +46,13 @@ export interface FieldSpec<V extends FieldValues = Record<string, unknown>> {
    * وهو بيكتب، مش بعد ما يضغط حفظ. الإجبار مابيتحققش هنا — الفورم مايفتحش مليان «مطلوب».
    */
   live?: boolean;
+  /**
+   * خانة نص حر (ملاحظة): `maxLength` الحد الأقصى. العقد بيطبّق عليها قاعدتين من الكتالوج —
+   * الطول (`maxLength`) ومنع أرقام التليفونات (`notePhone`) — وبيبعت للشاشة العدّاد والتحذير في `help`.
+   * الشاشة بتوصف الرقم بس. التحذير اللي بيقول «ممنوع أرقام تليفونات» مستحيل يظهر من غير المنع،
+   * عشان كده المنع جوه العقد مش اختياري في الشاشة. وبتشتغل قبل أول حفظ زي `live`: العدّاد بيتحرك وهو بيكتب.
+   */
+  note?: { maxLength: number };
   /** معرّف DOM لو مختلف عن الاسم — خانة جوه مجموعة أو الشاشة بتبني المعرّف بنفسها. */
   id?: string;
   /** قاعدة إضافية: مفتاح رسالة لو القيمة مرفوضة، و`null` لو مقبولة. مابتشتغلش لو الخانة إجبارية وفاضية. */
@@ -119,6 +127,17 @@ export function validateFields<V extends FieldValues>(specs: readonly FieldSpec<
     if (spec.required && isBlank(value)) {
       errors.push({ ...base, message: formMessage(requiredKey(spec.kind), { label: spec.label, value }) });
       continue;
+    }
+    if (spec.note) {
+      // الطول الأول: الموظف بيكتب كتير، والرسالة بتقول الحد. بعدها الأرقام: القاعدة اللي التحذير بيوعد بيها.
+      if (value.length > spec.note.maxLength) {
+        errors.push({ ...base, message: formMessage('maxLength', { label: spec.label, value, params: { max: spec.note.maxLength } }) });
+        continue;
+      }
+      if (hasPhoneLike(value)) {
+        errors.push({ ...base, message: formMessage('notePhone', { label: spec.label, value }) });
+        continue;
+      }
     }
     const problem = spec.rule?.(value, values);
     if (!problem) continue;

@@ -70,11 +70,9 @@ export const STOP_REASON_LABELS: Record<StopReason, string> = {
 export const NOTE_MAX = 500;
 // E-7: نفس نص القاموس بالظبط — التحذير الفوري أثناء الكتابة لازم يقول الخطوة زي رسالة السيرفر.
 export const PHONE_NOTE_MESSAGE = REASON_TEXT.phone_in_note;
-/** رقم تليفون في ملاحظة: 8 أرقام متتالية أو أكتر بعد شيل المسافات والشرطات والنقط والأقواس و+، بأرقام لاتينية أو عربية هندية أو فارسية. التواريخ بصيغة YYYY-MM-DD مستثناة. الأسماء مش بتتكشف. */
-export function hasPhoneLike(v: string): boolean {
-  const latin = v.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
-  return /\d{8,}/.test(latin.replace(/\b\d{4}-\d{2}-\d{2}\b/g, ' ').replace(/[\s\-.()+\u200f\u200e]/g, ''));
-}
+// ٩ ديسمبر ٢٠٢٦: فحص رقم التليفون في الملاحظات انتقل لـ`shared/note.ts` — بقى قاعدة أي نص حر في
+// السيستم (عقد الفورم بيستخدمه)، مش قاعدة الاشتراكات. الاستيراد من هنا فاضل شغال زي ما هو.
+export { hasPhoneLike } from '../../shared/note';
 
 /** رابط الحصة (0091): https بس، host حقيقي، من غير user:pass ولا مسافات، أقصاه 500 حرف. مشترك بين السيرفر والواجهة. */
 export const JOIN_URL_MAX = 500;

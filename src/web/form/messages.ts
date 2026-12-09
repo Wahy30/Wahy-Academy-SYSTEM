@@ -102,6 +102,17 @@ export const FORM_MESSAGES = {
   summaryTitle: 'فيه خانات لازم تتملى قبل الحفظ',
   /** سطر تحت العنوان بيقول إن أسماء الخانات روابط. */
   summaryHint: 'اضغط على اسم الخانة عشان تروح لها.',
+  /**
+   * عدّاد الخانات الناقصة اللي بيقف جنب الزرار (قرار أحمد، ٩ ديسمبر ٢٠٢٦): «ناقص ٣ حقول» بيتحدّث مع كل خانة،
+   * وبيختفي لما العدد يبقى صفر — مفيش «كل الحقول تمام»، لأن الموظف مش محتاج يتقاله حاجة وهو جاهز يحفظ.
+   * `params.n` عدد الخانات الإجبارية الفاضية، والصياغة على قواعد العربي: حقل واحد / حقلين / ٣ حقول / ١١ حقل.
+   */
+  remainingFields: ({ params }: FormMessageContext) => {
+    const n = Number(params?.n ?? 0);
+    if (n === 1) return 'ناقص حقل واحد';
+    if (n === 2) return 'ناقص حقلين';
+    return n <= 10 ? `ناقص ${arabicDigits(n)} حقول` : `ناقص ${arabicDigits(n)} حقل`;
+  },
   /** الخانات عدّت التحقق بس البيانات نفسها مرفوضة من قاعدة العمل. */
   formRejected: 'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.',
 } as const satisfies Record<string, FormMessage>;
@@ -114,3 +125,7 @@ export function formMessage(key: FormMessageKey, context: FormMessageContext): s
   const entry: FormMessage = FORM_MESSAGES[key];
   return typeof entry === 'function' ? entry(context) : entry;
 }
+
+/** عدّاد الخانات الناقصة. صفر = `null` (العدّاد بيختفي)، والعدد بيتصرّف على قواعد العربي جوه الكتالوج. */
+export const remainingFieldsText = (remaining: number): string | null =>
+  remaining > 0 ? formMessage('remainingFields', { label: '', value: '', params: { n: remaining } }) : null;

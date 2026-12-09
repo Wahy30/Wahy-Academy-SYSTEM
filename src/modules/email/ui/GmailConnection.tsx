@@ -1,5 +1,5 @@
 // المرحلة 4: ربط Gmail للإرسال (OAuth بصلاحية الإرسال بس) من الإعدادات — للمالك. نفس طريقة ربط Google Drive.
-import { Panel, ErrorState, LoadingState, ActionButton } from '../../../web/ui';
+import { Panel, ErrorState, LoadingState, ActionButton, DetailList, DetailItem } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -55,11 +55,11 @@ export function GmailConnection() {
     <h3 id="gmail-h">الإيميل (Gmail)</h3>
     <p className="hint">الإيميلات بتتبعت من حساب Gmail بتاع الأكاديمية (مجاني). السيستم بياخد صلاحية «إرسال» بس، ومبيقراش أي إيميل.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {d && <dl className="backup-status">
-      <dt>الحالة</dt><dd>{d.linked ? `مربوط${d.linked_at ? ' من ' + formatInstant(d.linked_at) : ''} · بيبعت من ${d.from_address}` : d.linking ? 'بنكمل الربط…' : 'مش مربوط'}</dd>
-      <dt>الإيميلات</dt><dd>{Object.entries(d.emails ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
-      {d.test_status !== 'not_tested' && <><dt>آخر اختبار</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة مش معروفة' : ''}</dd></>}
-    </dl>}
+    {d && <DetailList variant="pairs" baseClassName="">
+      <DetailItem label="الحالة">{d.linked ? `مربوط${d.linked_at ? ' من ' + formatInstant(d.linked_at) : ''} · بيبعت من ${d.from_address}` : d.linking ? 'بنكمل الربط…' : 'مش مربوط'}</DetailItem>
+      <DetailItem label="الإيميلات">{Object.entries(d.emails ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</DetailItem>
+      {d.test_status !== 'not_tested' && <DetailItem label="آخر اختبار">{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · مشكلة مش معروفة' : ''}</DetailItem>}
+    </DetailList>}
     {d?.error && <p role="alert" className="config-callout">{d.error}</p>}
     {d && <Panel as="fieldset" variant="config-card" >
       <legend>قايمة السماح (ستيدج)</legend>

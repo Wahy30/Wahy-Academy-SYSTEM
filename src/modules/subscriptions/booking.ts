@@ -66,7 +66,7 @@ export function capacityView(used: number, max: number, warn: number) {
  * - عدّى الحد ← ممنوع إلا للإدارة/المالك بمفتاح سبب ثابت (L-02 — مفيش نص حر في audit).
  * `replacing`: الاشتراك اللي بيتقفل في نفس الـ batch (التغيير) — بيتشال من «بعد» بس لو على نفس المدرس.
  */
-export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: number, replacing: string, input: Input) {
+export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: number, replacing: string, input: Input, interactive = true) {
   const t = (await getTeacher(ctx.db, teacherId))!;
   const [before, used] = await Promise.all([usedWeeklyMinutes(ctx.db, teacherId, ''), usedWeeklyMinutes(ctx.db, teacherId, replacing)]);
   const total = used + addMinutes;
@@ -78,10 +78,13 @@ export async function checkCapacity(ctx: Ctx, teacherId: string, addMinutes: num
   if (exceedsBlockPercent(total, t.max_weekly_minutes, block) && total > before) {
     // ٩ ديسمبر ٢٠٢٦ (قرار المالك): السبب مش اختياري. الحساب اللي يقدر يستثني بياخد 400 مربوط بالخانة
     // (عشان الرسالة تظهر تحتها)، واللي مش من حقه يستثني بيفضل ياخد 409 teacher_at_capacity.
-    if (isAdmin(ctx.auth) && (input.capacity_override_reason_key === undefined || input.capacity_override_reason_key === '')) {
+    // ٩ ديسمبر ٢٠٢٦ (إصلاح): الرسالة المربوطة بالخانة للشاشة بس. مسار الاستيراد مبياخدش استثناء ومبيملاش خانة،
+    // فبيرجع 409 teacher_at_capacity زي ما كان — التستات بتاعة الاستيراد بتعتمد على السبب ده بالظبط.
+    const admin = isAdmin(ctx.auth), keyGiven = input.capacity_override_reason_key !== undefined && input.capacity_override_reason_key !== '';
+    if (interactive && admin && !keyGiven) {
       throw new ApiError('validation', 'capacity_override_reason_key required when the teacher is at the weekly limit', 'field_required', 'capacity_override_reason_key');
     }
-    if (!isAdmin(ctx.auth)) {
+    if (!admin || !keyGiven) {
       throw new BookingError('conflict', `teacher_at_capacity: ${total}/${t.max_weekly_minutes} weekly minutes; only admin can override with capacity_override_reason_key`, 'teacher_at_capacity', 'teacher_at_capacity');
     }
     override = oneOf(input.capacity_override_reason_key, CAPACITY_OVERRIDE_KEYS, 'capacity_override_reason_key');

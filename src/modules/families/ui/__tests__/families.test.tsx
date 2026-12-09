@@ -181,6 +181,32 @@ describe('families sales guards',()=>{
     expect(requests('GET','/api/families/lookup')).toHaveLength(1);expect(requests('POST','/api/families')).toHaveLength(0);
     expect(host.textContent).toContain('الرقم مرتبط بأسرة بالفعل');expect(button('فتح الأسرة الموجودة')).toBeUndefined();
   });
+  // ٩ ديسمبر ٢٠٢٦ (ميوس على البناء 54dd7452a930): متابعة بتاريخ ٠١/١٢/٢٠٢٦ عدّت والحفظ مفعّل.
+  // القاعدة في الكود: موعد المتابعة لازم يكون بعد دلوقتي (تسامح ساعة). التست ده بيثبّتها من الشاشة.
+  it('blocks_a_past_follow_up_date_and_says_why',async()=>{
+    await render('sales');await click('إضافة أسرة');
+    await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');
+    await input('موعد المتابعة','2026-12-01T10:00');
+    await input('رقم التواصل 1',phone);
+    await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    expect(host.textContent).toContain('حدد موعد متابعة بعد دلوقتي.');
+    expect(requests('POST','/api/families')).toHaveLength(0);
+    expect(requests('GET','/api/families/lookup')).toHaveLength(0);
+  });
+  // ٩ ديسمبر ٢٠٢٦ (ميوس): رقم مكرر +1 212 555 0101 عدّى من غير تحذير. الحالة اللي كانت متستّرة:
+  // التكرار على أسرة **ظاهرة** (مش خارج النطاق) — لازم رسالة + زر يفتح الأسرة الموجودة + مفيش POST.
+  it('opens_the_existing_family_when_the_number_belongs_to_a_visible_family',async()=>{
+    duplicate={exists:true,family_id:id,phone_e164:phone};
+    await render('sales');await click('إضافة أسرة');
+    await input('اسم ولي الأمر','اسم تجريبي');await input('المصدر','website');await input('الخطوة التالية','متابعة تجريبية');
+    await input('موعد المتابعة',future());await input('رقم التواصل 1',phone);
+    await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    expect(requests('GET','/api/families/lookup')).toHaveLength(1);
+    expect(requests('POST','/api/families')).toHaveLength(0);
+    expect(host.textContent).toContain('الرقم مرتبط بأسرة بالفعل');
+    await click('فتح الأسرة الموجودة');
+    expect(rec).toBe(id);
+  });
   it('sends_family_expected_updated_at',()=>{
     const original=family(),d={...familyDraft(me('sales'),original),parent_name:'اسم تجريبي جديد'};
     expect(buildFamilyBody(me('sales'),d,labels,[],original)).toEqual({parent_name:'اسم تجريبي جديد',expected_updated_at:stamp});

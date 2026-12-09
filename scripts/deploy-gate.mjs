@@ -17,6 +17,16 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// الهدف إجباري (قرار ٩ ديسمبر ٢٠٢٦): نفس قاعدة predeploy-check — بوابة لازم تقول على أي قاعدة بتشتغل.
+// من غير --env مفيش نشر، لأن فحص الميجريشنز بيفحص قاعدة غلط لو خمّن.
+const VALID_ENVS = ['staging', 'production'];
+const envIndex = process.argv.indexOf('--env');
+const targetEnv = envIndex > -1 ? process.argv[envIndex + 1] : undefined;
+if (!targetEnv || !VALID_ENVS.includes(targetEnv)) {
+  console.error(`--env مطلوب وقيمته واحدة من: ${VALID_ENVS.join(' | ')} — من غيره البوابة مش عارفة تفحص ميجريشنز أي قاعدة. مفيش نشر.`);
+  process.exit(2);
+}
 // نتايج السويت اللي بوابة الفاشل المعروف بتقراها (افتراضيًا مجلد artifacts المنزّل من CI).
 const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'suite-results');
 const receiptFile = join(resultsDir, 'known-failures.receipt.json');
@@ -24,6 +34,17 @@ const receiptFile = join(resultsDir, 'known-failures.receipt.json');
 const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard'];
 
 let failed = 0;
+
+// فحص الميجريشنز قبل أي نشر (قرار ٩ ديسمبر ٢٠٢٦): الحارس الوحيد اللي بيبص على قاعدة البيانات
+// كان الوحيد اللي مش مربوط بحاجة. دلوقتي جوّه البوابة: ميجريشن في الريبو مش مطبّق = مفيش نشر.
+const predeploy = spawnSync(process.execPath, [join(root, 'scripts', 'predeploy-check.mjs'), '--env', targetEnv], { cwd: root, encoding: 'utf8' });
+const predeployCode = predeploy.status === null ? 1 : predeploy.status;
+console.log(`predeploy-check (--env ${targetEnv}) exit=${predeployCode}`);
+if (predeployCode !== 0) {
+  failed++;
+  const out = `${predeploy.stdout ?? ''}${predeploy.stderr ?? ''}`.trim();
+  if (out) console.log(out.split('\n').slice(-14).join('\n'));
+}
 
 for (const guard of GUARDS) {
   const run = spawnSync(process.execPath, [join(root, 'scripts', `${guard}.mjs`)], { cwd: root, encoding: 'utf8' });

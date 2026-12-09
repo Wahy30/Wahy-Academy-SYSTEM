@@ -30,6 +30,7 @@
 - **القاعدة:** ممنوع Worker جديد يقرأ/يكتب عمود مش موجود في البيئة اللي هو رايح لها. لو مش متأكد إن الكود متوافق مع الشكل القديم، الـ migration تسبقه.
 - أوامر الـ CLI: `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages. محتاج `CLOUDFLARE_API_TOKEN`.
 - **بوابة النشر على production (٩ ديسمبر ٢٠٢٦):** `deploy:api:production` و`deploy:pages:production` (مشروع `wahy-ui`) بيشغّلوا `npm run deploy:gate` الأول زي staging بالظبط؛ لو البوابة فشلت مفيش نشر. ممنوع نشر production من غير موافقة أحمد.
+- **`deploy:gate` بقى بيفحص الميجريشنز (٩ ديسمبر ٢٠٢٦):** الأربع أوامر نشر بيمرّروا `--env staging` أو `--env production` للبوابة، والبوابة بتشغّل `predeploy-check --env <الهدف>` قبل الحراس. ميجريشن في الريبو مش مطبّق على الهدف = مفيش نشر. من غير `--env` البوابة بترفض تشتغل (كود ٢) لأنها مش عارفة تفحص أي قاعدة. 
 
 الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. أي migration على production بعد تحقق staging وبموافقة المالك.
 

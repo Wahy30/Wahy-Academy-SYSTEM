@@ -11,9 +11,9 @@ import './DetailList.css';
 /** الشكل بيتحمّل على الكومبوننت: `flat` معناها `dt`/`dd` أولاد مباشرين لـ`dl` (من غير `div` حواليهم)،
  *  للساشات اللي CSS بتاعها بيتوقع الشكل ده فكانت بتكتب قاعدة على مستوى الشاشة. الافتراضي `stacked`
  *  وده سلوك النهاردة بالحرف: `dl > div > dt + dd`. */
-const DetailVariant = createContext<'stacked' | 'flat' | 'pairs'>('stacked');
+const DetailVariant = createContext<'stacked' | 'flat' | 'pairs' | 'boxed'>('stacked');
 
-export function DetailList({ children, className, baseClassName = 'sales-details', variant = 'stacked' }: { children?: ReactNode; className?: string; baseClassName?: string; variant?: 'stacked' | 'flat' | 'pairs' }) {
+export function DetailList({ children, className, baseClassName = 'sales-details', variant = 'stacked' }: { children?: ReactNode; className?: string; baseClassName?: string; variant?: 'stacked' | 'flat' | 'pairs' | 'boxed' }) {
   const cls = [baseClassName, className].filter(Boolean).join(' ');
   return <dl className={cls || undefined} data-detail-variant={variant === 'stacked' ? undefined : variant}>
     <DetailVariant.Provider value={variant}>{children}</DetailVariant.Provider>
@@ -22,7 +22,7 @@ export function DetailList({ children, className, baseClassName = 'sales-details
 
 export function DetailItem({ label, children }: { label: ReactNode; children?: ReactNode }) {
   const variant = useContext(DetailVariant);
-  if (variant === 'flat' || variant === 'pairs') return <><dt>{label}</dt><dd>{children}</dd></>;
+  if (variant === 'flat' || variant === 'pairs' || variant === 'boxed') return <><dt>{label}</dt><dd>{children}</dd></>;
   return (
     <div>
       <dt>{label}</dt>

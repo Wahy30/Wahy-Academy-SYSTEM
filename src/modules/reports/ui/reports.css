@@ -8,7 +8,7 @@
 .reports-panel { display: grid; gap: 1rem; }
 /* عنوان البانل ملك البانل (توحيد ٩ ديسمبر ٢٠٢٦): القيمة كانت متكررة لكل شاشة كـ`.reports-screen h3`،
    وبقت على كلاس البانل نفسه — نفس القيمة بالحرف، والشاشة مابتلمسش عنصر مش بتاعها. */
-.reports-panel h3, .reports-gaps h3, .reports-state h3 { margin: 0; color: var(--ink); font-size: 1.13rem; }
+.reports-panel h3, .reports-gaps h3, .reports-state h3 { margin: 0; color: var(--ink); font-size: var(--heading-panel-size, 1.13rem); }
 /* عرض شريط الفلتر وتكديسه على الموبايل = تخطيط الشاشة على كلاسها (FilterBar بيقبل className)،
    مش إعادة تنسيق لـ`.screen-filters` من برّه. الشكل نفسه (ارتفاع الحقل، لون الليبل، وزن الزرار)
    بقى من الكومبوننت المشترك. */

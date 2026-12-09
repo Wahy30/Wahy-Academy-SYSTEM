@@ -121,12 +121,21 @@ describe('شاشة العاملين', () => {
     const shown = () => searchOptions(host).map((o) => o.textContent ?? '');
     // الحقل بيتعمل من جديد مع كل تغيير في الاختيار، فبنقراه من الشاشة كل مرة (مش بنحتفظ بعقدة قديمة).
     const boxAt = () => { const l = Array.from(host.querySelectorAll('label')).find((x) => (x.textContent ?? '').trim() === 'القسم'); const forId = l?.getAttribute('for'); return (l?.control ?? (forId ? host.querySelector<HTMLInputElement>('[id="' + forId + '"]') : null) ?? l?.querySelector<HTMLInputElement>('input')) as HTMLInputElement | undefined; };
-    const box = boxAt();
-    expect(box, 'فلتر القسم').toBeTruthy();
-    // الطريق اللي الموظف بيسلكه: بيفوكس الحقل، بيكتب جزء من الاسم، وبيدوس Enter على أول نتيجة.
-    await act(async () => { box!.focus(); });
+    // فتح قائمة الفلاتر أولًا: الحقل جوه details، ومينفعش نختبر فوكس عنصر مخفي.
+    const menu = host.querySelector<HTMLDetailsElement>('.control-panel-filter-menu')!;
+    expect(menu).not.toBeNull();
+    await act(async () => { menu.querySelector('summary')!.click(); });
+    expect(menu.open).toBe(true);
+    await vi.waitFor(() => expect(boxAt(), 'فلتر القسم').toBeTruthy());
+    await act(async () => { boxAt()!.focus(); });
+    await vi.waitFor(() => expect(boxAt()?.getAttribute('aria-expanded')).toBe('true'));
     await act(async () => { const b = boxAt()!; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(b, 'المبي'); b.dispatchEvent(new Event('input', { bubbles: true })); });
-    await act(async () => { const b = boxAt()!; b.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await vi.waitFor(() => {
+      expect(shown()).toEqual(['المبيعات']);
+      expect(boxAt()?.getAttribute('aria-activedescendant')).toBe(searchOptions(host)[0]?.id);
+    });
+    await act(async () => { boxAt()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+    await vi.waitFor(() => expect(urls.some(url => url.includes('department=sales'))).toBe(true));
     // الجدول اتغيّر: عامل المبيعات ظهر وعامل الإدارة اختفى.
     await vi.waitFor(async () => { await act(async () => {}); expect(host.textContent).toContain('عامل sales'); });
     expect(host.textContent).not.toContain('عامل administration');

@@ -11,15 +11,19 @@ import { PanelHost } from '../src/web/shell/ControlPanel';
 import { PageTitleProvider } from '../src/web/page-title';
 import { NoticeProvider } from '../src/web/ui';
 import { useFlushChrome } from '../src/web/form/pageChrome';
+import { Staff } from '../src/modules/billing/ui/Staff';
 import { InvoicePageScreen } from '../src/modules/billing/ui/invoice/InvoicePageScreen';
 import { routeLabel } from '../src/web/routes';
 import type { Me } from '../src/web/api';
 
 const INVOICE_ID = '01JABCDEFGHJKMNPQRSTVW1234';
 const FAMILY_ID = '01JFAMABCDEFGHJKMNPQRSTVWX';
-const state = new URLSearchParams(window.location.search).get('state') === 'draft' ? 'draft' : 'issued';
+const params = new URLSearchParams(window.location.search);
+const state = params.get('state') === 'draft' ? 'draft' : 'issued';
+const page = params.get('screen') === 'staff' ? 'staff' : 'billing';
+const familyId = page === 'billing' ? INVOICE_ID : undefined;
 const permissions = [
-  'billing.read', 'billing.recordPayment', 'billing.notes',
+  'billing.read', 'billing.recordPayment', 'billing.notes', 'payroll.read', 'payroll.manage',
   'families.read', 'families.write', 'teachers.read', 'teachers.write',
   'subscriptions.read', 'subscriptions.write', 'trials.read',
   'broadcasts.draft', 'progressReports.read', 'reports.read',
@@ -85,6 +89,12 @@ function json(payload: unknown) {
 window.fetch = (async (input: RequestInfo | URL) => {
   const raw = input instanceof Request ? input.url : String(input);
   const url = new URL(raw, window.location.origin);
+  if (url.pathname.endsWith('/billing/departments')) return json({ departments: [{code:'administration', label_ar:'الإدارة', active:1}, {code:'sales', label_ar:'المبيعات', active:1}] });
+  if (url.pathname.endsWith('/billing/staff-members')) {
+    const sales = url.searchParams.get('department') === 'sales';
+    const code = sales ? 'sales' : 'administration';
+    return json({ members: [{id:'st_'+code,user_id:null,teacher_id:null,display_label:sales?'عامل المبيعات':'عامل الإدارة',department_code:code,department_label:sales?'المبيعات':'الإدارة',active:1,phone:null,job_title:null,hire_date:null,version:1,anonymized_at:null}] });
+  }
   if (url.pathname.endsWith('/billing/invoices/' + INVOICE_ID + '/page')) return json(state === 'draft' ? draftPage : issuedPage);
   if (url.pathname.includes('/chatter/')) return json({ rows: [], next: null });
   if (url.pathname.endsWith('/system/notifications/summary')) return json({ unread: 0, unread_critical: 0, live: [] });
@@ -97,20 +107,20 @@ function VisualApp() {
   const flush = useFlushChrome();
   const navigate = () => {};
   return <div className="shell app-shell">
-    <ShellBar me={me} page="billing" args={{}} familyId={INVOICE_ID} onNavigate={navigate} onLogout={navigate} />
+    <ShellBar me={me} page={page} args={{}} familyId={familyId} onNavigate={navigate} onLogout={navigate} />
     <div className="content" data-chrome={flush ? 'flush' : undefined}>
-      <PanelHost page="billing" args={{}} familyId={INVOICE_ID} onNavigate={navigate} me={me}>
+      <PanelHost page={page} args={{}} familyId={familyId} onNavigate={navigate} me={me}>
         <main data-chrome={flush ? 'flush' : undefined}>
-          <PageTitleProvider route={routeLabel('billing', {})}>
+          <PageTitleProvider route={routeLabel(page, {})}>
             <NoticeProvider>
-              <InvoicePageScreen
+              {page === 'staff' ? <Staff me={me} /> : <InvoicePageScreen
                 me={me}
                 id={INVOICE_ID}
                 onClose={navigate}
                 onEditDraft={navigate}
                 onRecordPayment={navigate}
                 recordNavigation={recordNavigation}
-              />
+              />}
             </NoticeProvider>
           </PageTitleProvider>
         </main>

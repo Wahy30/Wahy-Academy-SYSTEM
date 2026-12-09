@@ -40,7 +40,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
     :view.kind==='profile'&&!own?recordPanel(current?current.teacher.name:null,()=>leave(onBack)):{};
   const registered=useToolbar(panel,JSON.stringify([view,listMode,nameInput,active,busy,current?.teacher.name??null]));
   function leave(go:()=>void){if(busy)return;setNotice('');go();}
-  async function submit(operation:(signal:AbortSignal)=>Promise<Profile>){
+  async function submit(operation:(signal:AbortSignal)=>Promise<Profile>,retainCreateDraft=false){
     if(mutation.uncertain||mutation.pending)return null;
     const result=await mutation.run(operation);
     if(result.status==='success'){
@@ -49,8 +49,8 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       else detail.reload();
       list.reload();
     }else if(result.status==='error'&&result.code==='conflict'){
-      setNotice('');setRevision(r=>r+1);detail.reload();list.reload();
-    }else if(result.status==='uncertain'){setNotice('');setReviewing(false);setRevision(r=>r+1);}else if(result.status==='error'){setRevision(r=>r+1);}
+      setNotice('');if(!retainCreateDraft)setRevision(r=>r+1);detail.reload();list.reload();
+    }else if(result.status==='uncertain'){setNotice('');setReviewing(false);setRevision(r=>r+1);}else if(result.status==='error'&&!retainCreateDraft){setRevision(r=>r+1);}
     return result;
   }
   // 8 ديسمبر 2026: الاسم المكرر بيرجع possible_duplicate والسيرفر بيقبل الإعادة بعلم confirm_duplicate.
@@ -58,17 +58,17 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
   async function save(draft:TeacherDraft,staff:readonly Staff[]){
     if(!writer)return;
     if(view.kind==='create'){
-      const result=await submit(s=>saveTeacher(me,draft,staff,s));
+      const result=await submit(s=>saveTeacher(me,draft,staff,s),true);
       if(result?.status==='error'&&result.reason==='possible_duplicate'){
         setDuplicateName(true);
         if(await ask({title:'فيه سجل بنفس الاسم',body:'فيه مدرّس مسجّل بنفس الاسم. لو ده مدرّس تاني فعلًا، أكّد الإضافة.',confirmLabel:'أضفه'})){
           setDuplicateName(false);
-          await submit(s=>saveTeacher(me,draft,staff,s,undefined,true));
+          await submit(s=>saveTeacher(me,draft,staff,s,undefined,true),true);
         }
       }
       return;
     }
-    if(current)void submit(s=>saveTeacher(me,draft,staff,s,current.teacher));
+    if(current)await submit(s=>saveTeacher(me,draft,staff,s,current.teacher));
   }
   function saveSlot(draft:SlotDraft,slot?:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>saveAvailability(me,current,draft,s,slot));}
   function deleteSlot(slot:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>deleteAvailability(me,current,slot,s));}
@@ -90,7 +90,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       { key:'status', label:'الحالة', render:t=><><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></> },
       { key:'profile', label:'الملف', render:t=><><LinkButton type="button" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</LinkButton></> }
     ]}/>}</>;})()}</>}
-    {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={review}/>}
+    {labels.resource.status==='ready'&&view.kind==='create'&&writer&&<><TeacherForm controlPanel key={revision} me={me} labels={labels.resource.data} busy={busy} onSave={save} onCancel={()=>leave(onBack)}/>{reviewing&&list.resource.status==='loading'&&<LoadingState/>}{reviewing&&list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={review}/>}
     {reviewing&&list.resource.status==='ready'&&<Panel><h3>راجع المدرسين المسجلين</h3>{list.resource.data.length>=500&&<p className="hint">النتائج محدودة. لو الملف ما ظهرش، ده مش معناه إن الحفظ فشل.</p>}{list.resource.data.map(t=><p key={t.id}><NameText>{t.name}</NameText></p>)}</Panel>}</>}
     {(view.kind==='profile'||view.kind==='mine')&&<><RefreshButton onClick={()=>{setRevision(r=>r+1);detail.reload();}} target="الملف" busy={busy} /><UpdatingNotice show={detail.refreshing}/>{detail.resource.status==='loading'&&<LoadingState/>}{detail.resource.status==='error'&&<ErrorState code={detail.resource.code} read network={detail.resource.network} retry={mutation.uncertain?review:detail.reload}/>}
     {current&&labels.resource.status==='ready'&&<TeacherProfile key={current.teacher.id+':'+revision} me={me} profile={current} labels={labels.resource.data} busy={busy} onSave={save} onSlotSave={saveSlot} onSlotDelete={deleteSlot} onSuspend={suspend}/>}</>}

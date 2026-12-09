@@ -4,6 +4,7 @@
     <ControlPanel display="{adaptToScroll: false}">
       <t t-set-slot="control-panel-create-button"><div class="wahy-odoo-action-slot" t-ref="actions"/></t>
       <t t-set-slot="control-panel-additional-actions"><div class="d-contents" t-ref="additionalActions"/></t>
+      <t t-set-slot="control-panel-status-indicator"><div class="d-contents" t-ref="formStatus"/></t>
       <t t-set-slot="layout-actions"><div class="wahy-odoo-search" t-ref="search"/></t>
       <t t-set-slot="control-panel-pager"><div class="wahy-odoo-pager" t-ref="pager"/></t>
     </ControlPanel>

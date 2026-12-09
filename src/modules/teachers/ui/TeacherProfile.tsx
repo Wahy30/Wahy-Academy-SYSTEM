@@ -12,7 +12,7 @@ import { SuspendTeacherDialog } from './SuspendTeacherDialog';
 import { TeacherLinkForm } from './TeacherLinkForm';
 import { SuspensionHistory } from './SuspensionHistory';
 import type { TeacherDraft, SlotDraft } from './validation';
-export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
+export function TeacherProfile({me,profile,labels,busy,onSave,onSlotSave,onSlotDelete,onSuspend}:{me:Me;profile:Profile;labels:TeacherLabels;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>void|Promise<void>;onSlotSave:(draft:SlotDraft,slot?:Slot)=>void;onSlotDelete:(slot:Slot)=>void;onSuspend:(reason:string,note:string)=>void}){
   // 8 ديسمبر 2026: تعديل الملف وحوار تعليق الطوارئ بيدخلوا الهيستوري — الرجوع بيقفلهم ويفضل على الملف،
   // ولو فيه تعديل مش محفوظ في الفورم بيسأل قبل ما يضيّعه.
   const [formDirty,setFormDirty]=useState(false);

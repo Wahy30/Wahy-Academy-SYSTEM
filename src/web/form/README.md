@@ -105,3 +105,12 @@ Wahy's shared RecordCommands contract separates editing and generic record actio
 ### Native Odoo view switcher slot (batch 5)
 
 The view switcher is now supplied as `views` in the Owl host config and rendered by the adapted Odoo 19 `control-panel-navigation` template after the pager. The React `ListBar` is only the result count + pager; it no longer owns a second view-switcher implementation. This preserves Odoo's desktop button group and mobile dropdown behavior, while the controller still owns the available views and `onChange` callback. No CSS overrides were added.
+
+
+### Record form controller — first pilot (after PR #241)
+
+References: [Odoo 19 FormController](https://github.com/odoo/odoo/blob/19.0/addons/web/static/src/views/form/form_controller.js) (save, discard, beforeLeave, onPagerUpdate) and [FormStatusIndicator](https://github.com/odoo/odoo/tree/19.0/addons/web/static/src/views/form/form_status_indicator) (dirty/invalid/saved state and control-panel-status-indicator).
+
+The shared `useRecordForm` composes the existing validation contract, immutable draft state, dirty signal, an immediate submit lock (including asynchronous confirmations), and discard. It does not implement persistence or replace `useMutation`. The explicit hosted editor registration is separate from the parent toolbar and scoped to the current route. The native status-indicator slot hosts an associated HTML submit button (one form submission path, including keyboard submit) and discard; standalone/inline editors retain local controls. The create-teacher route is the pilot. The teacher form's ordinary create rejection keeps its input; uncertain writes retain the existing review protocol. Permissions and server confirmations stay in the feature. No new CSS or auto-save of financial operations.
+
+This is an adaptation of the upstream responsibilities, not a copy of the ORM or a complete FormController port. Wahy keeps invalid Save actionable for existing field feedback. Automatic save on navigation, version-conflict reconciliation, global navigation guard integration, and migration of other screens are follow-up work; the inline teacher editor still uses its existing panel history and discard confirmation.

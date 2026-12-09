@@ -18,3 +18,5 @@ export { validateFields, emptyValidation, errorFor, errorForId, errorMessage, er
 export { focusField, revealElement, FIELD_HIGHLIGHT_ATTRIBUTE, FIELD_HIGHLIGHT_MS, type FocusFieldOptions } from './focus';
 export { FORM_MESSAGES, formMessage, noteHelpText, type FormMessage, type FormMessageContext, type FormMessageKey } from './messages';
 export { messageLines, type MessageSurface } from './message-lines';
+
+export { useRecordForm } from './useRecordForm';

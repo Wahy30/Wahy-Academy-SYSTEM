@@ -25,7 +25,7 @@ describe('teacher form missing fields (B8-16)',()=>{
   // `TextField` بيرسم `.wahy-form-field-error`، و`LabelSelect` بيرسم `.field-error` — الاتنين رسالة الخانة.
   const inlineErrors=()=>[...host.querySelectorAll('.wahy-form-field-error, .field-error')].map(n=>n.textContent);
   it('names only what is still missing, marks each field, and focuses the first one',async()=>{
-    await act(async()=>root.render(<TeacherForm me={me} labels={labels} busy={false} onSave={d=>saved.push(d)} onCancel={()=>{}}/>));
+    await act(async()=>root.render(<TeacherForm me={me} labels={labels} busy={false} onSave={d=>{saved.push(d);}} onCancel={()=>{}}/>));
     expect(button('حفظ').disabled).toBe(false);
     // قبل أي محاولة حفظ مفيش أخطاء معروضة (القواعد المعلّمة live بس هي اللي بتظهر وهي بتتكتب).
     expect(summary()).toBeNull();
@@ -44,7 +44,7 @@ describe('teacher form missing fields (B8-16)',()=>{
     expect(saved).toHaveLength(1);expect(host.querySelector('.field-error')).toBeNull();expect(summary()).toBeNull();
   });
   it('عدد الدقايق برّه النطاق بياخد رسالة النطاق من الكتالوج',async()=>{
-    await act(async()=>root.render(<TeacherForm me={me} labels={labels} busy={false} onSave={d=>saved.push(d)} onCancel={()=>{}}/>));
+    await act(async()=>root.render(<TeacherForm me={me} labels={labels} busy={false} onSave={d=>{saved.push(d);}} onCancel={()=>{}}/>));
     await set('teacher-name','مدرس تجريبي');await set('teacher-gender','female');await set('teacher-max_weekly_minutes','0');
     await click('حفظ');
     expect(summaryLines()).toEqual(['الحد الأسبوعي بالدقائق: اكتب الحد الأسبوعي بالدقائق من ١ إلى ١٠٠٨٠.']);

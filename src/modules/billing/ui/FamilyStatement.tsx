@@ -104,7 +104,7 @@ export function FamilyStatement({ me, familyId, onOpenInvoice, onOpenFull, onLoa
           <ListView label="فواتير الأسرة" rows={d.invoices} rowKey={i => i.id} tableLayout="responsive" tableAdapter={Table} columns={[
             { key: 'reference', label: 'رقم الفاتورة', render: (i) => <>{i.reference && onOpenInvoice ? <LinkButton type="button" onClick={() => onOpenInvoice(i.id)}>{ref(i.reference)}</LinkButton> : ref(i.reference)}</> },
             { key: 'posted_on', label: 'تاريخ الترحيل', render: (i) => <>{i.posted_on ? formatDate(i.posted_on) : <UnavailableInline />}</> },
-            { key: 'period', label: 'الفترة', render: (i) => <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge tone="info">مستقبلي</StatusBadge></>}</> },
+            { key: 'period', label: 'الفترة', render: (i) => i.period_start && i.period_end ? <>{ltrIsolate(formatDate(i.period_start))} إلى {ltrIsolate(formatDate(i.period_end))}{isFuture(i) && <> <StatusBadge tone="info">مستقبلي</StatusBadge></>}</> : '' },
             { key: 'due_date', label: 'الاستحقاق', render: (i) => <>{formatDate(i.due_date)}</> },
             { key: 'total', label: 'الإجمالي', render: (i) => <><Money amount={i.total} currency={i.currency} /></> },
             // عيب قاسه جيميناي 7 ديسمبر 2026: الخانة كانت بتعرض `allocated` (كاش + إشعار + رصيد) وتسميه «المسدد»،

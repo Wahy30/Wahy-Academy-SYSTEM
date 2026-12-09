@@ -66,7 +66,7 @@ async function flushBatch() {
   } catch (e) { for (const [, waiters] of jobs) waiters.forEach(w => w.rej(e)); }
 }
 export function labelFor(labels: readonly Label[], key: string | null | undefined): string {
-  return labels.find(l => l.key === key)?.label ?? 'غير محدد';
+  return labels.find(l => l.key === key)?.label ?? 'مش محدد';
 }
 
 // م216: قيم آلية ومفاتيح خام ممنوع تظهر للمستخدم. المجموعة المعروفة بتتترجم، وأي قيمة تانية تظهر بس لو عربية فعلًا، غير كده عبارة عامة.

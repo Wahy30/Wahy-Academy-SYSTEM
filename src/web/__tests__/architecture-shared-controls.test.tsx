@@ -64,5 +64,5 @@ it('shared wall-clock range preserves midnight, timezone captions and domain emp
   expect(trial).toBe(renderToStaticMarkup(<TimeRange side={side} showZone missing="مش محدد"/>));expect(subscription).toBe(renderToStaticMarkup(<TimeRange side={side} isolated showZone/>));
   expect(trial).toContain('11:30 م – 24:00');expect(trial).toContain('data-tz="Africa/Cairo"');expect(trial).toContain('بتوقيت القاهرة');expect(trial).toContain(' · ');
   expect(renderToStaticMarkup(<TimeRange side={{...side,end_date:side.date}}/>)).not.toContain(' · ');expect(renderToStaticMarkup(<TimeRange side={side}/>)).not.toContain('data-tz');
-  expect(renderToStaticMarkup(<TrialTimeSide side={null}/>)).toBe('مش محدد');expect(renderToStaticMarkup(<SubscriptionTimeSide side={null}/>)).toBe('غير محدد');
+  expect(renderToStaticMarkup(<TrialTimeSide side={null}/>)).toBe('مش محدد');expect(renderToStaticMarkup(<SubscriptionTimeSide side={null}/>)).toBe('مش محدد');
 });

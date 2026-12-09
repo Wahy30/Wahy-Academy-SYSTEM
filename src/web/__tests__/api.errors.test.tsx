@@ -59,7 +59,7 @@ describe('fixed API errors', () => {
     const label = { key: 'new_conversation', label: 'اسم مرحلة تجريبي مخصص', default_label: 'محادثة جديدة', customized: true };
     vi.stubGlobal('fetch', vi.fn(async () => response({ labels: [label] }, 200)));
     const labels = await loadLabels('stages');
-    expect(labelFor(labels, label.key)).toBe(label.label); expect(labelFor(labels, SECRET)).toBe('غير محدد');
+    expect(labelFor(labels, label.key)).toBe(label.label); expect(labelFor(labels, SECRET)).toBe('مش محدد');
   });
   it('rejects_nonexistent_cairo_wall_time', () => {
     expect(cairoInputToUtc('2026-04-24T00:30')).toBeNull();
@@ -71,13 +71,13 @@ describe('fixed API errors', () => {
     // الـ fallback بيظهر بس لما القيمة مش موجودة فعلًا، وقيمة موجودة ما بتتبدلش أبدًا
     expect(formatInstant(null, undefined, 'لسه ما اتدفعتش')).toBe('لسه ما اتدفعتش');
     expect(formatInstant('2027-02-20T10:30:00.000Z', undefined, 'لسه ما اتدفعتش')).toContain('20 فبراير 2027');
-    expect(formatDate(undefined, 'غير محدد')).toBe('غير محدد');
-    expect(formatDate('2027-02-20', 'غير محدد')).toBe('20 فبراير 2027');
+    expect(formatDate(undefined, 'مش محدد')).toBe('مش محدد');
+    expect(formatDate('2027-02-20', 'مش محدد')).toBe('20 فبراير 2027');
     expect(formatDate('2027-02-30', '')).toBe('');
     // Gemini 123: شكل تاريخ واحد في كل مكان — «20 فبراير 2027»
     expect(formatDate('2027-02-20')).toBe('20 فبراير 2027');
     expect(formatInstant('2027-02-20T10:30:00.000Z')).toContain('20 فبراير 2027');
-    expect(formatDate('not-a-date')).toBe('مش متاح');
+    expect(formatDate('not-a-date')).toBe('');
   });
   it('rejects_duplicate_catalog_keys', async () => {
     const label = { key: 'new_conversation', label: 'تجريبي', default_label: 'تجريبي', customized: true };

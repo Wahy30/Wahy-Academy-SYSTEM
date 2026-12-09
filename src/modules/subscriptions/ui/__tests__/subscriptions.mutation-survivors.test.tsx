@@ -80,7 +80,7 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const cells=Array.from(host.querySelectorAll('tbody tr td'));
     expect(cells[1]?.querySelector('[data-id]')?.getAttribute('data-id')).toBe(lesson.id); // «الوقت» بقى أول عمود (7 ديسمبر)
     // عمود «الوقت» فيه سطر القاهرة وسطر توقيت الأسرة (غير محدد لما الأسرة مش محددة).
-    expect(cells[0]?.textContent).toContain('غير محدد');
+    expect(cells[0]?.textContent).toContain('مش محدد');
     expect(host.querySelector('[role=alert]')).toBeNull();
   });
 

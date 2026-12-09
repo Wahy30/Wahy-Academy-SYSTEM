@@ -172,7 +172,7 @@ export async function cancelRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   if(role!=='owner'&&a.created_by!==ctx.tx.actor&&a.requester_actor!==ctx.tx.actor)throw new ApiError('forbidden','only the approver, the named recorder or an owner can cancel','not_permitted');
   if(await ctx.db.prepare('SELECT 1 FROM refund_approval_cancellations WHERE approval_id=?1').bind(approvalId).first())return {approval_id:approvalId,cancelled:true};
   if(await ctx.db.prepare('SELECT 1 FROM refunds WHERE approval_id=?1').bind(approvalId).first())return conflict('refund approval already used','duplicate_record');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE approval_id=?1)',[approvalId]);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE approval_id=?1)',[approvalId], 'invalid_state');
   ctx.tx.run('INSERT INTO refund_approval_cancellations(approval_id,reason,cancelled_by,cancelled_at) VALUES(?1,?2,?3,?4)',[approvalId,reason,ctx.tx.actor,ctx.now.toISOString()],{entity:'refund_approval_cancellations',entityId:approvalId,action:'create',after:{approval_id:approvalId,reason}});
   try{await ctx.tx.commit();}catch(e){if(!knownConflict(e))throw e;return conflict('refund approval already used','duplicate_record');}
   return {approval_id:approvalId,cancelled:true};
@@ -197,7 +197,7 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   if(existing)return replay(existing,a,ctx.tx.actor);
   await checkCreditRefund(ctx,a,p,a.id);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');
-  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0]);
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0], 'record_changed');
   if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount,...(p.account_id?{account_id:p.account_id}:{})}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
   else if(active)await stageNewRefundLedger(ctx,refundId,a);
   ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',

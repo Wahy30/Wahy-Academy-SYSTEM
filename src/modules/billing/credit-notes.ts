@@ -76,7 +76,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const editor=await ctx.db.prepare(draftAuthor).bind(id,n.version).first<{created_by:string}>();
   if(!editor)return conflict('credit note unavailable','invalid_state');
   const soleOwner=await guardDistinctConfirmer(ctx,n.created_by,editor.created_by);
-  ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by]);
+  ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by], 'credit_note_changed');
   await reason(ctx,n.reason_code);await guardReconciledInvoice(ctx,i.id,true);
   if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded','invalid_state');
   const prior=(await ctx.db.prepare(CREDITED).bind(i.id).first<{amount:number}>())?.amount??0;
@@ -85,10 +85,10 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   // Paid surplus requires reconciled original cash allocations, not merely a paid status flag.
   if(credit>0){const ids=(await ctx.db.prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=payment_allocations.payment_id) LIMIT 21').bind(i.id).all<{payment_id:string}>()).results;
     if(ids.length>20)return conflict('credit payment reconciliation requires bounded review');
-    for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id]);}}
+    for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id], 'payment_changed');}}
   guardActor(ctx,actor);guardInvoice(ctx,i);
-  ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior]);
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
+  ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior], 'credit_note_changed');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id], 'credit_note_changed');
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);
   if(credit>0){const lot=ulid();ctx.tx.run("INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,'credit_note',?2,NULL,?3,?4,?5,?6)",[lot,id,n.currency,credit,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:'credit_note',source_id:id,currency:n.currency,amount:credit}});}
   // 0140 (قرار أحمد، رِلي المنسق 10:18:55 م): الإشعار الدائن بياخد رقمه عند التأكيد على تسلسل مستقل RINV/{سنة القاهرة}/{seq} —

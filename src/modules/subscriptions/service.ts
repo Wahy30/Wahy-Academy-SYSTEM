@@ -556,7 +556,7 @@ export async function pause(ctx: Ctx, subId: string, input: Input) {
     ? agreedPauseDates(ctx.now, ret, agreedHold, await readConfig(ctx.db, 'subscription.pause_reminder_days_before'))
     : pauseDates(ctx.now, await pausePolicy(ctx.db));
   const pauseId = ulid();
-  ctx.tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
+  ctx.tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id], 'family_changed');
   ctx.tx.run(
     `UPDATE subscriptions SET status = 'paused', paused_at = ?2, pause_return_date = ?4, lessons_generated_until = ?5, pause_note = ?6,
        pause_id = ?7, pause_hold_until = ?8, pause_warning_on = ?9, pause_warned_at = NULL, pause_released_on = NULL, updated_at = ?2
@@ -584,7 +584,7 @@ export async function resume(ctx: Ctx, subId: string, input: Input) {
   const { s, exp, at } = await loadSub(ctx, subId, input, ['paused']);
   if (!s.pause_id || !s.pause_hold_until || s.pause_hold_until <= cairoToday(now)) throw new ApiError('conflict', 'pause hold is awaiting initialization or release; reload after the scheduled check', 'pause_hold_pending');
   if (has(input, 'teacher_id') || has(input, 'schedules') || has(input, 'tz') || has(input, 'package_id')) fail('schedule changes on resume require a released reservation');
-  tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
+  tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id], 'family_changed');
   const pkg = (await getPackage(db, s.package_id))!;
   const horizon = await horizonDays(db);
   const yesterday = addDays(localDate(now, s.schedule_tz), -1);
@@ -646,7 +646,7 @@ export async function attendance(ctx: Ctx, lessonId: string, input: Input) {
     // المدرس بيسجل حضور حصصه هو بس، والملف نشط ولسه مربوط بحسابه وقت الـ commit.
     const t = await getTeacher(ctx.db, l.teacher_id);
     if (!t || t.active !== 1) throw new ApiError('forbidden', 'teacher profile is inactive', 'teacher_unavailable');
-    ctx.tx.assert(OWN_ACTIVE_TEACHER_SQL, [l.teacher_id, me(ctx.auth)]);
+    ctx.tx.assert(OWN_ACTIVE_TEACHER_SQL, [l.teacher_id, me(ctx.auth)], 'teacher_unavailable');
   }
   ctx.tx.run(`UPDATE lessons SET status = ?4, note = COALESCE(?5, note), updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [l.id, at, exp, status, n], {
     entity: 'lessons', entityId: l.id, action: 'attendance', before: { status: l.status }, after: { status, note: n },
@@ -688,7 +688,7 @@ export async function correctLessonStatus(ctx: Ctx, lessonId: string, input: Inp
   }
   const at = ctx.now.toISOString();
   ctx.tx.expect('lessons', l.id, l.updated_at);
-  ctx.tx.assert(LESSON_UNCHANGED_SQL, [l.id, l.status, l.updated_at]);
+  ctx.tx.assert(LESSON_UNCHANGED_SQL, [l.id, l.status, l.updated_at], 'subscription_changed');
   ctx.tx.run(`UPDATE lessons SET status='scheduled', updated_at=?2 WHERE id=?1 AND status=?3`, [l.id, at, l.status], {
     entity: 'lessons', entityId: l.id, action: 'status_correction',
     before: { status: l.status, note: l.note }, after: { status: 'scheduled', reason_code: reasonCode, note: n, idempotency_key: key },
@@ -778,10 +778,10 @@ export async function rescheduleLesson(ctx: Ctx, lessonId: string, input: Input)
     assertPauseSnapshot(ctx.tx, sub);
   }
   // اختبار (ج): إيقاف/إيقاف مؤقت في نفس اللحظة ← الاشتراك اتغير ← التأجيل بيترفض كله (والعكس: الإيقاف بيشيل الحصة الجديدة بالـ SQL).
-  ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at]);
+  ctx.tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at], 'subscription_changed');
   const familyId = await canonicalFamilyId(ctx.db, l.family_id);
   if (familyId !== l.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
-  ctx.tx.assert(CANONICAL_FAMILY_SQL, [familyId]);
+  ctx.tx.assert(CANONICAL_FAMILY_SQL, [familyId], 'family_changed');
   const teacherId = has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : l.teacher_id;
   const end = new Date(start.getTime() + l.duration_min * 60_000);
   await assertBookable(ctx, teacherId);
@@ -855,10 +855,10 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
   if (action !== 'dismiss') {
     const sub = (await db.prepare('SELECT * FROM subscriptions WHERE id = ?1').bind(c.subscription_id).first<SubscriptionRow>())!;
     if (sub.status !== 'active') throw new ApiError('conflict', `subscription is ${sub.status}`, 'invalid_state');
-    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at]);
+    tx.assert(SUBSCRIPTION_UNCHANGED_SQL, [sub.id, sub.status, sub.updated_at], 'subscription_changed');
     const familyId = await canonicalFamilyId(db, c.family_id);
     if (familyId !== c.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
-    tx.assert(CANONICAL_FAMILY_SQL, [familyId]);
+    tx.assert(CANONICAL_FAMILY_SQL, [familyId], 'family_changed');
     const start = action === 'makeup' ? utcInstant(input.starts_at, 'starts_at') : new Date(c.starts_at);
     if (start.getTime() <= now.getTime()) throw new ApiError(action === 'makeup' ? 'validation' : 'conflict', 'lesson time is in the past', 'invalid_state');
     const teacherId = action === 'makeup' && has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : sub.teacher_id;

@@ -62,11 +62,11 @@ async function correct(ctx:Ctx,input:unknown,copy:boolean,after?:string[],extra?
   const old=(await ctx.db.prepare('SELECT id,account_id,category_version_id,currency,debit,credit FROM journal_lines WHERE entry_id=?1 ORDER BY id').bind(original.id).all<PostedLine>()).results;
   const policy=copy?await discountPolicy(ctx,actor):null;
   const next=policy?normalizeDraft(draftInput(d,await draftLines(ctx.db,id)),policy.cap_bps,cairoToday(ctx.now)):null;
-  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id]);{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args);}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id]);ctx.tx.assert('SELECT 1 FROM invoices WHERE id=?1 AND status=?2 AND deleted_at IS NULL',[d.invoice_id,prior.status]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
+  guardActor(ctx,actor);guardDraft(ctx,d);ctx.tx.assert(LIVE_FAMILY_SQL,[d.family_id], 'family_changed');{const g=unpaidGuard(d.invoice_id,d.family_id,after);ctx.tx.assert(g.sql,g.args, 'invoice_changed');}ctx.tx.assert(CREDIT_CLEAR,[d.invoice_id], 'invoice_changed');ctx.tx.assert('SELECT 1 FROM invoices WHERE id=?1 AND status=?2 AND deleted_at IS NULL',[d.invoice_id,prior.status], 'invoice_changed');
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)], 'period_changed');
   await stageJournal(ctx,{source_type:'journal_reversal',source_id:original.id,posting_kind:'reverse',posting_date:day,currency:original.currency,reversal_of:original.id,lines:old.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   history(ctx,id,3,copy?'returned':'voided',null,why);
-  if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args);
+  if(extra)for(const a of extra)ctx.tx.assert(a.sql,a.args, 'record_changed');
   ctx.tx.run(after?"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status IN ('open','partial','paid')":"UPDATE invoices SET status='void',updated_at=?2 WHERE id=?1 AND status='open'",[d.invoice_id,ctx.now.toISOString()],{entity:'invoices',entityId:d.invoice_id,action:copy?'return_to_draft':'void',before:{status:prior.status},after:reasonText===null?{status:'void',reason_code:why}:{status:'void',reason_code:why,reason_text:reasonText}});
   // قرار محاسبي 4 Dec 2026 (كودكس + ChatGPT + دوت، إجماع 3/3): عند الإرجاع لمسودة وإعادة الإصدار، البديلة بتاخد **رقم جديد**
   // من المسلسل، والأصلية بتتحفظ كمسودة ملغاة برقمها القديم كمرجع للنسخة الملغاة. السبب: كل مستند صادر له رقم فريد للتتبع

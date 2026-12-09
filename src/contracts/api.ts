@@ -94,6 +94,17 @@ export const API_ERROR_REASONS = [
   'lesson_conflict_changed', 'subscription_changed', 'lessons_changed',
   // ٩ ديسمبر ٢٠٢٦ (D4): التوليد الصارم عند الإنشاء — كل تعارض ليه كوده (كان 14 من 15 موقع BookingError معاه publicReason).
   'teacher_busy', 'child_busy', 'both_busy',
+
+  // ٩ ديسمبر ٢٠٢٦: حراس الكتابة — الكود بيقول إيه اللي اتغيّر (قرار الأب).
+  'invoice_changed',
+  'payment_changed',
+  'credit_note_changed',
+  'subscription_changed',
+  'teacher_schedule_changed',
+  'rate_changed',
+  'price_changed',
+  'family_changed',
+  'staff_changed',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

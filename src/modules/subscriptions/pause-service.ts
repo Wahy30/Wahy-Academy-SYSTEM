@@ -19,7 +19,7 @@ export async function autoResume(db: D1Database, tx: HandlerTx, today: string, n
   for (const r of results) {
     tx.expect('subscriptions', r.id, r.updated_at);
     assertPauseSnapshot(tx, r);
-    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [r.family_id]);
+    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [r.family_id], 'family_changed');
     tx.run(`UPDATE subscriptions SET status = 'active', paused_at = NULL, pause_return_date = NULL, pause_id = NULL, pause_hold_until = NULL,
       pause_warning_on = NULL, pause_warned_at = NULL, pause_released_on = NULL, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3 AND status = 'paused'`, [r.id, at, r.updated_at], {
       entity: 'subscriptions', entityId: r.id, action: 'resume', before: { status: 'paused', pause_return_date: r.pause_return_date }, after: { status: 'active', auto: true },
@@ -45,7 +45,7 @@ export async function processPauseHolds(db: D1Database, tx: HandlerTx, now: Date
     if (!legacy && !release && !warn) continue;
     tx.expect('subscriptions', s.id, s.updated_at);
     assertPauseSnapshot(tx, s);
-    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id]);
+    tx.assert(`${CANONICAL_FAMILY_SQL} AND anonymized_at IS NULL`, [s.family_id], 'family_changed');
     tx.run(`UPDATE subscriptions SET pause_id = ?4, pause_hold_until = ?5, pause_warning_on = ?6, pause_warned_at = ?7,
       pause_released_on = ?8, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3 AND status = 'paused' AND pause_released_on IS NULL`,
       [s.id, at, s.updated_at, pauseId, dates.holdUntil, dates.warningOn, warn ? at : s.pause_warned_at, release ? dates.holdUntil : null],

@@ -96,7 +96,7 @@ export const API_ERROR_REASONS = [
   'teacher_busy', 'child_busy', 'both_busy',
   // ٩ ديسمبر ٢٠٢٦ (D4 — مراجعة قاموس الأسباب، توجيه الأب): «المدرس مشغول» في الفحص المشترك (اشتراك أو تجربة)
   // وقايمة معرّفات أطول من المسموح كانوا بياخدوا كود ونص مش بيوصفوا حالتهم.
-  'teacher_slot_taken', 'ids_list_too_long',
+  'teacher_slot_taken', 'ids_list_too_long', 'ids_list_invalid_id',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

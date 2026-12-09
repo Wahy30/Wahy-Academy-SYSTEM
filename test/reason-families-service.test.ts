@@ -18,10 +18,11 @@ it('أكتر من ١٠٠ عائلة في طلب واحد ← ids_list_too_long',
   expect(reason(r)).toBe('ids_list_too_long');
 });
 
-it('معرّف فيه حروف مش مسموحة ← ids_list_too_long (نفس حارس القايمة)', async () => {
+// ٩ ديسمبر ٢٠٢٦: المعرّف غير الصالح ليه كوده، مش كود «القايمة أطول من المسموح».
+it('معرّف فيه حروف مش مسموحة ← ids_list_invalid_id', async () => {
   const r = await hit('GET', '/families/names?ids=' + encodeURIComponent('f_1,!bad'));
   expect(r.status).toBe(400);
-  expect(reason(r)).toBe('ids_list_too_long');
+  expect(reason(r)).toBe('ids_list_invalid_id');
 });
 
 it('بحث أرقام من غير صلاحية الأرقام ← not_permitted', async () => {

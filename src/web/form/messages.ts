@@ -50,6 +50,16 @@ export const FORM_MESSAGES = {
   groupItemInvalid: ({ label, params }: FormMessageContext) => `صحّح ${params?.item ?? ''} الغلط في ${label}.`,
   /** الصف نفسه: قيمة مش مقبولة. */
   groupItemInvalidRow: ({ params }: FormMessageContext) => `${params?.item ?? ''} ده مش صحيح. اكتبه بالأرقام بس، من غير مسافات أو رموز.`,
+  /** مبلغ فلوس: أرقام بالفاصلة العشرية وأكبر من صفر — نص ومسافة وفاصلة وسالب وصفر كلهم بيقفوا هنا. */
+  moneyAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00، وأكبر من صفر.`,
+  /** مبلغ أكبر من المتبقي المسموح. `params.max` جاهز بالتنسيق (مثلاً «500.00 EGP»). */
+  moneyOverMax: ({ label, params }: FormMessageContext) => `${label} أكبر من المتبقي (${params?.max ?? ''}). اكتب مبلغ أقل.`,
+  /** نص أقصر من الحد المطلوب. `params.min` عدد الحروف (من المتغير، مش مكتوب في الرسالة). */
+  minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
+  /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */
+  mustConfirm: ({ label }: FormMessageContext) => `علّم على «${label}» عشان تكمل.`,
+  /** خانة بحث لازم تتملى قبل ما نجيب البيانات. */
+  lookupRequired: ({ label }: FormMessageContext) => `اكتب ${label} الأول.`,
   /** تاريخ في الماضي لميعاد المفروض يكون في المستقبل. */
   dateInPast: 'اختار موعد متابعة بعد دلوقتي.',
   /** منطقة زمنية مش معروفة للنظام. */

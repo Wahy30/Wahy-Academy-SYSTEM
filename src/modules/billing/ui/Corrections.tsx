@@ -3,7 +3,7 @@
 import { Panel, useConfirm, EmptyState, ErrorState, LabelSelect, UnavailablePage, ScreenContainer, ActionButton, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
-import { useEffect, useId, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import type { Currency } from '../../../contracts/types';
 import { api, errorText, MAKER_CHECKER_REASON, REVERSAL_SELF_REASON, RequestError, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
@@ -24,7 +24,8 @@ type Setup = { enabled: boolean; requesters: { id: string; name: string; role: s
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
-import { FormNotices, CheckField, TextArea, TextField } from '../../../web/form';
+import { FormErrorSummary, FormNotices, CheckField, TextArea, TextField, useValidatedForm } from '../../../web/form';
+import { creditNoteFields, reversalFields } from './corrections-fields';
 // QA-I28: plain words for why a payment reversal is refused.
 export const REVERSAL_CONFLICTS: Readonly<Record<string, string>> = {
   [REVERSAL_SELF_REASON]: 'مينفعش تعكس الدفعة دي بنفسك لأنك أنت اللي سجلتها. لازم مسؤول تاني عنده صلاحية العكس ينفذها.',
@@ -121,12 +122,12 @@ function usePaymentLookup() {
   };
   return { id, setId, facts, setFacts, error, busy, load };
 }
-function PaymentLookup({ lookup, inputRef }: { lookup: ReturnType<typeof usePaymentLookup>; inputRef?: Ref<HTMLInputElement> }) {
+function PaymentLookup({ lookup, inputRef, id }: { lookup: ReturnType<typeof usePaymentLookup>; inputRef?: Ref<HTMLInputElement>; id?: string }) {
   // 7 ديسمبر 2026 (حصر جيميناي): الشاشة بترسم الكومبوننت ده في قسمين، و`id` مكتوب بالإيد كان بيتكرر في الصفحة —
   // فالزرارين كانوا بيشاوروا على نفس سطر السبب. المعرّف بيتولد جوه الكومبوننت نفسه (useId) فمستحيل يتكرر.
   const reasonId = useId();
   const f = lookup.facts?.payment;
-  return <><div className="billing-fields"><TextField label="رقم الدفعة" inputRef={inputRef} dir="ltr" value={lookup.id} onChange={(v) => { lookup.setId(v); lookup.setFacts(null); }} placeholder="PAY/2026/00001" />
+  return <><div className="billing-fields"><TextField label="رقم الدفعة" id={id} inputRef={inputRef} dir="ltr" value={lookup.id} onChange={(v) => { lookup.setId(v); lookup.setFacts(null); }} placeholder="PAY/2026/00001" />
     <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(lookup.busy || !payOk(lookup.id)) }} className="billing-secondary" onClick={() => void lookup.load()} {...reasonAttrs(payOk(lookup.id) ? null : PAY_LOOKUP_REASON, reasonId)} label={<>هات بيانات الدفعة</>} /></div></div>
     {!payOk(lookup.id) && <DisabledReason id={reasonId}>{PAY_LOOKUP_REASON}</DisabledReason>}
     {lookup.error && <ErrorState code={lookup.error.code} detail={lookup.error.detail} fixSteps={WRITE_FAIL_STEPS} />}
@@ -137,47 +138,41 @@ function PaymentLookup({ lookup, inputRef }: { lookup: ReturnType<typeof usePaym
 function ReversalSection({ me }: { me: Me }) {
   const lookup = usePaymentLookup(), [mode, setMode] = useState<'cash_correction' | 'to_credit'>('cash_correction'), [reason, setReason] = useState('recording_error'), [written, setWritten] = useState('');
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null), [busy, setBusy] = useState(false), [sure, setSure] = useState(false);
-  // The confirmation belongs to one payment and one choice: loading another payment or changing type/reason clears it.
+  // الزر بيتعطّل لو أي فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق — نفس حارس الخادم (قرار 4:56 ص).
+  // الإقرار بتاع دفعة واحدة وسبب واحد: جلب دفعة تانية أو تغيير النوع/السبب بيلغيه.
   const confirmedFor = useRef<PaymentFacts | null>(null);
   if (confirmedFor.current !== lookup.facts) { confirmedFor.current = lookup.facts; if (sure) setSure(false); }
-  // الزر بيتعطّل لو أي فاتورة عليها إشعار دائن مؤكد أو رصيد مطبّق — نفس حارس الخادم (قرار 4:56 ص).
   const creditBlocked = !!lookup.facts?.allocations.some((a) => !!a.credit_blocked);
-  const p = lookup.facts?.payment, ready = !!p && !p.reversed && p.kind === 'payment' && !creditBlocked && sure && written.trim().length >= 8;
-  // B8-07: أول شرط ناقص بس، بسبب واحد وخطوة واحدة، والمحال إليه اسم المسؤول.
+  const p = lookup.facts?.payment;
   const owner = me.user.role === 'owner';
-  // B8-07 (قاعدة 5 ديسمبر): المانع اللي المستخدم يقدر يصلحه (بيانات/تأكيد/سبب) ميعطّلش الزرار —
-  // الضغط بيودّي على أول خانة ناقصة وينقل التركيز ليها، والنص اللي تحته هو نفسه اللي بيتقال.
-  // خانة رقم الدفعة مش بتتعرف بـid ثابت: الكومبوننت بيولّد معرّفاته بنفسه، فبنمسك الخانة بـref
-  // (كان `paylookup-id` مكرر في الصفحة، فالتركيز كان بيروح لخانة القسم التاني).
-  const payInput = useRef<HTMLInputElement>(null);
-  const fixTarget = !p ? null : !sure ? 'reverse-sure' : written.trim().length < 8 ? 'reverse-written' : null;
   const hardBlocked = !!p && (p.reversed || p.kind !== 'payment' || creditBlocked);
-  const focusMissing = () => { if (!p) { payInput.current?.focus(); return; } if (fixTarget) document.getElementById(fixTarget)?.focus(); };
-  const revReason = !p ? 'هات بيانات الدفعة الأول.'
+  const revReason = !p ? null
     : p.reversed ? (owner ? 'الدفعة دي اتعكست قبل كده فمينفعش تتعكس تاني. راجع حالة الفواتير المتأثرة تحت.' : 'الدفعة دي اتعكست قبل كده. لو محتاج حاجة تانية كلّم المالك.')
     : p.kind !== 'payment' ? (owner ? 'دي مش دفعة عادية فمينفعش تتعكس من هنا. اختار دفعة عادية.' : 'دي مش دفعة عادية، فمينفعش تتعكس من هنا. كلّم المالك.')
     : creditBlocked ? (owner ? 'الدفعة دي محجوبة بسبب إشعار دائن مؤكد أو رصيد مطبّق فمينفعش تتعكس. راجع إشعار الدائن على الفاتورة.' : 'الدفعة دي محجوبة ومش ممكن تتعكس. كلّم المالك.')
-    : !sure ? 'علّم على خانة التأكيد.'
-    : written.trim().length < 8 ? 'اكتب سبب العكس، 8 حروف على الأقل.'
     : null;
+  // الشاشة مابتحددش «إيه الناقص» بنفسها: الحقول موصوفة في `corrections-fields.ts`، والعقد بيقول الناقص ويعمل فوكس عليه.
+  const fields = useMemo(() => reversalFields(), []);
+  const values = useMemo(() => ({ payment_ref: lookup.id, written, sure }), [lookup.id, written, sure]);
   const submit = async () => {
     if (!p) return; setBusy(true); setNotice(null);
     try { await api('POST', '/billing/payment-reversals', { payment_id: p.id, currency: p.currency, mode, reason_code: reason, reversal_reason: written.trim(), idempotency_key: crypto.randomUUID() }, undefined, REVERSAL_CONFLICTS); setNotice({ ok: true, text: mode === 'to_credit' ? 'اتعكست الدفعة: المبلغ بقى رصيد للأسرة، مش مرتجع نقدي. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' : 'اتعكست الدفعة كتصحيح نقدي مسجل في الدفاتر. راجع حالة كل فاتورة متأثرة تحت بعد التحديث.' }); setSure(false); setWritten(''); await lookup.load(); }
     catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
+  const form = useValidatedForm(fields, values, () => void submit());
   return <Panel variant="billing" aria-labelledby="reversal-h"><header className="billing-panel-heading"><div><h3 id="reversal-h">عكس دفعة</h3><p className="hint">لدفعة اتسجلت غلط أو مرتين. الدفعة الأصلية بتفضل في السجل، وبيتعمل قيد عكسي. الفلوس مبتتحركش من هنا.</p></div></header>
-    <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (ready) void submit(); }}><FormSection legend="بيانات العكس">
-      <PaymentLookup lookup={lookup} inputRef={payInput} />
+    <form noValidate className="billing-form" onSubmit={form.onSubmit}><FormErrorSummary {...form.summary} /><FormSection legend="بيانات العكس">
+      <PaymentLookup lookup={lookup} id={form.field('payment_ref').id} />
       <div className="billing-fields">
         <LabelSelect label="نوع العكس" value={mode} allowEmpty={false} options={[{ key: 'cash_correction', label: 'تصحيح: الدفعة متحسبش خالص' }, { key: 'to_credit', label: 'الفلوس تفضل رصيد للأسرة' }]} onChange={(v) => { setMode(v as typeof mode); setSure(false); }} />
         <LabelSelect label="السبب" value={reason} allowEmpty={false} options={REVERSAL_REASONS.map(([k, l]) => ({ key: k, label: l }))} onChange={(v) => { setReason(v); setSure(false); }} />
-        <TextArea label="سبب العكس كتابةً" id="reverse-written" rows={3} value={written} onChange={(v) => { setWritten(v); setSure(false); }} minLength={8} required placeholder="اكتب سبب العكس بالتفصيل (8 أحرف على الأقل)" />
+        <TextArea label="سبب العكس كتابةً" rows={3} value={written} onChange={setWritten} placeholder="اكتب سبب العكس بالتفصيل" {...form.field('written')} />
       </div>
-      <CheckField id="reverse-sure" ariaLabel={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} label={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} checked={sure} onChange={setSure} disabled={!p} />
+      <CheckField ariaLabel={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} label={'متأكد إني عايز أعكس الدفعة دي (' + label(REVERSAL_REASONS, reason) + ')'} checked={sure} onChange={setSure} disabled={!p} {...form.field('sure')} />
       {creditBlocked && <FormNotices items={[{ key: 'credit-blocked', tone: 'neutral', role: 'alert', content: REVERSAL_CONFLICTS[REVERSAL_CREDIT_BLOCK] }]} />}
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-      {revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
-      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || hardBlocked) }} type="submit" className="billing-danger" {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} onClick={(e) => { if (fixTarget) { e.preventDefault(); focusMissing(); } }} label={<>اعكس الدفعة</>} /></div>
+      {hardBlocked && revReason && <DisabledReason id="reverse-reason">{revReason}</DisabledReason>}
+      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || hardBlocked) }} type="submit" className="billing-danger" {...reasonAttrs(hardBlocked ? revReason : null, 'reverse-reason')} label={<>اعكس الدفعة</>} /></div>
     </FormSection></form></Panel>;
 }
 
@@ -228,22 +223,23 @@ function CreditNoteSection({ me }: { me: Me }) {
     setBusy(true); setNotice(null);
     try { await fn(); setNotice({ ok: true, text: ok }); await load(data!.invoice.id); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } finally { setBusy(false); }
   };
-  const i = data?.invoice, amount = parseMinor(amountText), canCreate = !!i && i.managed && !!reason && amount !== null && amount > 0 && amount <= (data?.creditable ?? 0);
-  // B8: سبب واضح للزرار المعطّل، أول شرط ناقص بس.
-  const createReason = !i ? 'هات بيانات الفاتورة الأول.'
+  const i = data?.invoice;
+  // حقول الإشعار (رقم الفاتورة/المبلغ/السبب) موصوفة في `corrections-fields.ts`؛ العقد بيقول الناقص ويعمل فوكس عليه.
+  const fields = useMemo(() => creditNoteFields(data?.creditable ?? 0, i?.currency ?? 'EGP', data?.reasons ?? null), [data, i]);
+  const values = useMemo(() => ({ invoice_ref: id, amount: amountText, reason }), [id, amountText, reason]);
+  // الحجب الحقيقي (مش ناقص خانة): فاتورة قديمة مش متأكدة، أو أسباب الإشعار مش صالحة في الإعدادات.
+  const createReason = !i ? null
     : !i.managed ? 'الفاتورة دي مش متأكدة في الحسابات، فالإشعار عليها بيتعمل من قسم المرتجعات.'
     : data!.reasons === null ? 'أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.'
-    : !reason ? 'اختار سبب الإشعار.'
-    : amount === null ? 'اكتب مبلغ صحيح، رقمين عشريين على الأكثر.'
-    : amount <= 0 ? 'المبلغ لازم يكون أكبر من صفر.'
-    : amount > (data?.creditable ?? 0) ? 'المبلغ أكبر من الفاضل على الفاتورة.'
     : null;
-  const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount, currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'اتعملت مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
+  const create = () => act(() => api('POST', '/billing/credit-notes', { invoice_id: i!.id, amount: parseMinor(amountText), currency: i!.currency, reason_code: reason, idempotency_key: crypto.randomUUID() }, undefined, CREDIT_CONFLICTS).then(() => setAmount('')), 'اتعملت مسودة الإشعار الدائن. لازم حد تاني من الإدارة أو المالك يأكّدها.');
+  const form = useValidatedForm(fields, values, () => void create());
+  const reasonField = form.field('reason');
   const confirm = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/confirm', {}, undefined, CREDIT_CONFLICTS), 'اتأكد الإشعار الدائن. لو الفاتورة كانت مسددة، المبلغ بقى رصيد للأسرة وتقدر تعمل منه مرتجع تحت.');
   const cancel = (n: NoteRow) => act(() => api('POST', '/billing/credit-notes/' + n.id + '/cancel', {}, undefined, CREDIT_CONFLICTS), 'اتلغت مسودة الإشعار الدائن.');
   return <Panel variant="billing" aria-labelledby="credit-h"><header className="billing-panel-heading"><div><h3 id="credit-h">إشعار دائن على فاتورة</h3><p className="hint">بيقلل مستحق فاتورة متأكدة. الجزء اللي مكانش لسه مسدد بيتشال من الدين، والجزء المسدد بيبقى رصيد للأسرة، ومنه بس يتعمل مرتجع فلوس. محتاج شخصين: واحد يعمل المسودة والتاني يأكّدها.</p></div></header>
-    <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (canCreate) void create(); }}><FormSection legend="الفاتورة">
-      <div className="billing-fields"><TextField label="رقم الفاتورة" dir="ltr" value={id} onChange={(v) => { setId(v); setData(null); setNotice(null); }} placeholder="INV/2026/00161" />
+    <form noValidate className="billing-form" onSubmit={form.onSubmit}><FormErrorSummary {...form.summary} /><FormSection legend="الفاتورة">
+      <div className="billing-fields"><TextField label="رقم الفاتورة" dir="ltr" value={id} onChange={(v) => { setId(v); setData(null); setNotice(null); }} placeholder="INV/2026/00161" {...form.field('invoice_ref')} />
         <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !id.trim()) }} className="billing-secondary" onClick={() => void load()} {...reasonAttrs(id.trim() ? null : 'اكتب رقم الفاتورة.', 'invoice-lookup-reason')} label={<>هات بيانات الفاتورة</>} /></div></div>
       {!id.trim() && <DisabledReason id="invoice-lookup-reason">اكتب رقم الفاتورة.</DisabledReason>}
       {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
@@ -258,12 +254,12 @@ function CreditNoteSection({ me }: { me: Me }) {
           {key:'action',label:'إجراء',headerScope:'col',render:n=>{const mine=n.created_by==='user:'+me.user.id;return <>{n.status === 'draft' ? <><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || mine) }} title={mine ? 'اللي عمل المسودة ميأكدهاش' : undefined} onClick={() => void confirm(n)} label={<>أكّد</>} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>الغي</>} onClick={() => void cancel(n)} />{mine && <span className="hint"> لازم حد تاني يأكّدها</span>}</> : ''}</>;}}
         ]}/>}
       {i?.managed && <><div className="billing-fields">
-        <TextField label={'مبلغ الإشعار (' + i.currency + ')'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} invalid={amountText !== '' && !canCreate} />
-        <LabelSelect label="السبب" value={reason} allowEmpty={false} options={(data!.reasons ?? []).map((r) => ({ key: r, label: CREDIT_REASONS[r] ?? r }))} onChange={setReason} />
+        <TextField label={'مبلغ الإشعار (' + i.currency + ')'} dir="ltr" inputMode="decimal" value={amountText} onChange={setAmount} {...form.field('amount')} />
+        <LabelSelect label="السبب" value={reason} allowEmpty={false} options={(data!.reasons ?? []).map((r) => ({ key: r, label: CREDIT_REASONS[r] ?? r }))} onChange={setReason} id={reasonField.id} message={reasonField.error} invalid={reasonField.invalid} />
       </div>
       {data!.reasons === null && <FormNotices items={[{ key: 'reasons-invalid', tone: 'neutral', role: 'alert', content: 'أسباب الإشعار الدائن في الإعدادات مش صالحة. المالك يصلحها الأول.' }]} />}
       {createReason && <DisabledReason id="credit-create-reason">{createReason}</DisabledReason>}
-      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !canCreate) }} type="submit" {...reasonAttrs(createReason, 'credit-create-reason')} label={<>اعمل مسودة إشعار دائن</>} /></div></>}
+      <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !!createReason) }} type="submit" {...reasonAttrs(createReason, 'credit-create-reason')} label={<>اعمل مسودة إشعار دائن</>} /></div></>}
             {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     </FormSection></form></Panel>;
 }

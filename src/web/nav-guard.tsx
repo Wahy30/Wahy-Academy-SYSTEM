@@ -129,6 +129,6 @@ export function NavGuardProvider({ children }: { children: ReactNode }) {
         close();
         pending.run();
       }}
-      onStay={() => { if (!isBusy()) close(); }} />}
+      onStay={() => { if (!inFlight.current) close(); }} />}
   </Ctx.Provider>;
 }

@@ -5,6 +5,8 @@ import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import type { Me } from '../../../../web/api';
 import { TeacherForm } from '../TeacherForm';
 import { PanelHost } from '../../../../web/shell/ControlPanel';
+import { NavGuardProvider, useNavGuard } from '../../../../web/nav-guard';
+import type { RecordSaveResult } from '../../../../web/form';
 import type { TeacherLabels } from '../client';
 const me:Me={user:{id:'fictional-owner',name:'موظف تجريبي',username:'fictional',role:'owner',totp_enabled:true,mfa_required:true},permissions:Object.keys(ROLE_GRANTS.owner)};
 const labels={teacher_genders:[{key:'male',label:'ذكر'},{key:'female',label:'أنثى'}],teacher_subjects:[{key:'tajweed',label:'تجويد'}],teacher_languages:[{key:'ar',label:'عربي'}]} as unknown as TeacherLabels;
@@ -94,5 +96,56 @@ describe('teacher form missing fields (B8-16)',()=>{
     await click('إلغاء');
     expect(discard).toHaveBeenCalledTimes(1);
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it('protects a new teacher draft and follows the requested destination only on acknowledged save',async()=>{
+    const go=vi.fn(), ordinary=vi.fn();
+    let receipt:RecordSaveResult={saved:false};
+    const save=vi.fn(async()=>receipt);
+    function Fixture(){
+      const nav=useNavGuard();
+      return <PanelHost page="teachers" args={{}} familyId="new" onNavigate={()=>{}}>
+        <TeacherForm controlPanel me={me} labels={labels} busy={false} onSave={save} onCancel={()=>nav.ask(go)}/>
+        <button type="button" onClick={()=>nav.ask(go)}>انتقل</button>
+      </PanelHost>;
+    }
+    await act(async()=>root.render(<NavGuardProvider><Fixture/></NavGuardProvider>));
+    await vi.waitFor(()=>expect(host.querySelector('.control-panel-fallback')).toBeNull());
+    await set('teacher-name','مدرس تجريبي');
+    await click('انتقل');
+    expect(save).not.toHaveBeenCalled(); // new records do not auto-create
+    expect(go).not.toHaveBeenCalled();
+    await click('حفظ وانتقال');
+    expect(save).not.toHaveBeenCalled(); // missing fields
+    expect(go).not.toHaveBeenCalled();
+    await click('فضل هنا');
+    await set('teacher-gender','female');await set('teacher-max_weekly_minutes','600');
+    await click('انتقل');await click('حفظ وانتقال');
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(go).not.toHaveBeenCalled();
+    expect((host.querySelector('#teacher-name') as HTMLInputElement).value).toBe('مدرس تجريبي');
+    receipt={saved:true,afterSave:ordinary};
+    await click('حفظ وانتقال');
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(go).toHaveBeenCalledTimes(1);
+    expect(ordinary).not.toHaveBeenCalled();
+    expect(host.querySelector('.unsaved-prompt')).toBeNull();
+  });
+
+  it('manual acknowledged save releases the guard before opening the saved record',async()=>{
+    const go=vi.fn();
+    function Fixture(){
+      const nav=useNavGuard();
+      return <PanelHost page="teachers" args={{}} familyId="new" onNavigate={()=>{}}>
+        <TeacherForm controlPanel me={me} labels={labels} busy={false}
+          onSave={async()=>({saved:true as const,afterSave:()=>nav.ask(go)})} onCancel={()=>{}}/>
+      </PanelHost>;
+    }
+    await act(async()=>root.render(<NavGuardProvider><Fixture/></NavGuardProvider>));
+    await vi.waitFor(()=>expect(host.querySelector('.control-panel-fallback')).toBeNull());
+    await set('teacher-name','مدرس تجريبي');await set('teacher-gender','female');await set('teacher-max_weekly_minutes','600');
+    await click('حفظ');
+    await vi.waitFor(()=>expect(go).toHaveBeenCalledTimes(1));
+    expect(host.querySelector('.unsaved-prompt')).toBeNull();
   });
 });

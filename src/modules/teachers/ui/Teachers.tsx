@@ -73,7 +73,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       }
       return {saved:false as const};
     }
-    if(current){const result=await submit(s=>saveTeacher(me,draft,staff,s,current.teacher));return {saved:result?.status==='success'} as {saved:true}|{saved:false};}
+    if(current){const result=await submit(s=>saveTeacher(me,draft,staff,s,current.teacher));return result?.status==='success'?{saved:true as const}:{saved:false as const};}
   }
   function saveSlot(draft:SlotDraft,slot?:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>saveAvailability(me,current,draft,s,slot));}
   function deleteSlot(slot:Slot){if(!current||!writeAvailability(me,current.teacher) )return;void submit(s=>deleteAvailability(me,current,slot,s));}

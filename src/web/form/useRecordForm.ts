@@ -32,12 +32,21 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
   const [submitting, setSubmitting] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const lock = useRef(false);
+  const afterSaveRef = useRef<(() => void) | null>(null);
   const formId = useId();
   const dirty = JSON.stringify(draft) !== JSON.stringify(baseline);
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => { onDirtyChange?.(dirty); }, [dirty, onDirtyChange]);
   const blocked = busy || submitting;
+  // Navigation after a manual acknowledgement waits for the parent mutation's
+  // pending state to clear; otherwise the live guard could reject its own route.
+  useEffect(() => {
+    if (blocked || dirty || !afterSaveRef.current) return;
+    const run = afterSaveRef.current;
+    afterSaveRef.current = null;
+    run();
+  }, [blocked, dirty]);
   const form = useValidatedForm(fields(draft), draft, () => {}, problems);
   async function save(leave: boolean) {
     if (busy || lock.current || !form.validateSubmit()) return false;
@@ -51,6 +60,7 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
         dirtyRef.current = false;
         setAcknowledged(draft);
         form.reset();
+        if (!leave && receipt.afterSave) afterSaveRef.current = receipt.afterSave;
       }
     } catch {
       setSaveFailed(true);
@@ -60,8 +70,7 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
       setSubmitting(false);
     }
     if (receipt?.saved) {
-      // The requested destination wins over the ordinary post-save route.
-      if (!leave) receipt.afterSave?.();
+      // Save-and-leave follows the requested route, not the manual callback.
       return true;
     }
     return false;
@@ -72,6 +81,7 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
   };
   const reset = () => {
     dirtyRef.current = false;
+    afterSaveRef.current = null;
     setDraft(baseline);
     setSaveFailed(false);
     form.reset();

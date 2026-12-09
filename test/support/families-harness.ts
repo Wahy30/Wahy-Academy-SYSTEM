@@ -18,6 +18,9 @@ const STAFF: [string, Role][] = [
 // `prep` بيتنفّذ بين شيل الحراس والحذف — للتخلص من مراجع داخلية (زي journal_entries.reversal_of)
 // اللي بتخلي الحذف في مرة واحدة يكسر FK. resetFamilies لازم تشتغل أكتر من مرة في نفس الملف (عزل كل تست).
 async function clearAppendOnly(table: string, prep: string[] = []) {
+  // الجدول الفاضي مش محتاج شيل حراس ولا حذف — ده بيوفر معظم تكلفة التنضيف المتكرر (عزل كل تست).
+  const n = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first<{ n: number }>())!.n;
+  if (n === 0) return;
   const rows = (
     await env.DB
       .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ?1 AND sql IS NOT NULL ORDER BY name")
@@ -68,27 +71,49 @@ export async function resetFamilies() {
   ]);
   // مهمة ٦: التجارب بتشاور على الأطفال والكروت والمدرسين ← تتمسح الأول (الـ FK لنفسها: rescheduled_from_id).
   await env.DB.batch([env.DB.prepare('UPDATE trials SET rescheduled_from_id = NULL'), env.DB.prepare('DELETE FROM trials')]);
-  // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول.
-  await clearTeacherSuspensions();
-  await env.DB.prepare('DELETE FROM assistant_chats').run();
-  await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   // سجل تأجيل ترحيل الفواتير append-only وبيمسك على invoices ← يتشال قبل الفواتير.
   await clearAppendOnly('invoice_posting_deferrals');
   // سلسلة الفلوس كلها بتمسك على invoices/families ← بتتشال قبلهم بالترتيب (الأبناء الأول).
   await clearAppendOnly('payment_posting_deferrals');
   await clearAppendOnly('refund_posting_deferrals');
+  // سلسلة الفلوس كلها append-only ومرتبة **أبناء → آباء**، وبتتمسح قبل القيود وقبل الكروت والمدرسين
+  // (٩ ديسمبر ٢٠٢٦: اتوسّعت تشمل المرتجعات وأوراق الدائن والمصروفات والرواتب وإعلانات الميتا — كانت بتفضل
+  // في الداتابيز لما التنضيف يتكرر في نفس الملف، وتكسر FK على `period_lock_actions` و`teachers`).
+  await clearAppendOnly('refund_cancellation_receipts');
+  await clearAppendOnly('refund_cancellations');
+  await clearAppendOnly('refund_approval_cancellations');
+  await clearAppendOnly('payment_request_allocations');
+  await clearAppendOnly('payment_requests');
+  await clearAppendOnly('credit_note_history');
+  await clearAppendOnly('credit_notes');
+  await clearAppendOnly('credit_lot_restores');
+  await clearAppendOnly('refunds');
+  await clearAppendOnly('refund_approvals');
+  await clearAppendOnly('credit_applications');
+  await clearAppendOnly('credit_ledger', ['UPDATE credit_ledger SET origin_id = NULL']);
+  await clearAppendOnly('payment_reversal_receipts');
+  await clearAppendOnly('payment_allocation_reversals');
+  await clearAppendOnly('payment_reversals');
+  await clearAppendOnly('payment_allocations');
+  await clearAppendOnly('payments');
+  await clearAppendOnly('payroll_history');
+  await clearAppendOnly('payroll_payments');
+  await clearAppendOnly('payroll_documents');
+  await clearAppendOnly('expense_history');
+  await clearAppendOnly('expense_payments');
+  await clearAppendOnly('expenses');
+  await clearAppendOnly('ad_spend_postings');
+  await clearAppendOnly('ad_spend_entries');
   // الدفاتر كمان append-only: القيود والأقفال بتتفضّى بنفس الطريقة عشان كل تست يبدأ بدفاتر نضيفة
   // (قيد من تست قديم من غير مستنده بيطلع «orphan» ويمنع إقفال الشهر في التست اللي بعده).
-  // ٩ ديسمبر ٢٠٢٦: سلسلة الفلوس بتتمسح **قبل** القيود — `credit_notes`/`credit_ledger` بيمسكوا على
-  // `journal_entries` بـFK، فحذف القيود الأول كان بيكسر لما التنضيف يتكرر في نفس الملف (عزل كل تست).
-  await env.DB.batch(['payment_allocation_reversals', 'payment_reversal_receipts', 'payment_reversals', 'credit_applications',
-    'credit_lot_restores', 'credit_note_history', 'credit_notes', 'credit_ledger', 'payment_request_allocations',
-    'refund_approval_cancellations', 'refund_cancellation_receipts', 'refund_cancellations', 'refund_approvals', 'refunds',
-    'payment_allocations', 'payments', 'payment_requests'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await clearAppendOnly('journal_lines');
   await clearAppendOnly('journal_entries', ['UPDATE journal_entries SET reversal_of = NULL']);
   await clearAppendOnly('period_lock_actions');
   await clearAppendOnly('period_locks');
+  // مهمة ٥: جداول المدرسين بتشاور على users ← تتمسح الأول — وبعد سلسلة الفلوس، لأن `payroll_history` بيمسك على `teachers`.
+  await clearTeacherSuspensions();
+  await env.DB.prepare('DELETE FROM assistant_chats').run();
+  await env.DB.batch(['teacher_rates', 'teacher_availability', 'teachers'].map((t) => env.DB.prepare(`DELETE FROM ${t}`)));
   await env.DB.batch(
     // الفواتير بتشاور على الكروت (FK) — بتتمسح قبل الأسر، والأبناء قبلها بالترتيب.
     ['invoices', 'referrals', 'ads_attribution', 'preapproved_map', 'family_objections', 'qualification_answers', 'children', 'family_contacts', 'opt_out_suppression']

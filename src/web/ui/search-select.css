@@ -4,10 +4,9 @@
 }
 
 .search-select-menu {
-  position: absolute;
-  inset-inline: 0;
-  top: calc(100% + 4px);
-  z-index: 40;
+  /* ٩ ديسمبر ٢٠٢٦: portal + ثابت + طبقة أعلى من الشريط — القايمة كانت بتقع تحت الهيدر الثابت. */
+  position: fixed;
+  z-index: var(--z-popover-fixed);
   max-height: 320px;
   overflow-y: auto;
   padding: 4px;

@@ -3,8 +3,9 @@
 // الهيلبر بيتصرف بس — التأكيدات مكانها ملف التست.
 import { act } from 'react';
 
+// ٩ ديسمبر ٢٠٢٦: القايمة بقت portal على `document.body`، فبنقراها من المستند مش من حاوية الشاشة.
 export const searchOptions = (host: ParentNode): HTMLElement[] =>
-  [...host.querySelectorAll<HTMLElement>('[role="option"]')];
+  [...(host.querySelector('.search-select-menu') ? host : document).querySelectorAll<HTMLElement>('[role="option"]')];
 
 export async function chooseSearchOption(host: ParentNode, box: HTMLElement, key: string): Promise<void> {
   await act(async () => { box.focus(); });

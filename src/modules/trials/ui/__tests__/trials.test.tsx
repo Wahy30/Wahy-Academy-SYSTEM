@@ -86,7 +86,8 @@ describe('trial screens',()=>{
     // بنستنى ظهور الخيار (البحث بيستنى الكتابة تهدى) بدل انتظار ثابت — أسرع ولما يظهر بندوس فورًا.
     let option:HTMLElement|undefined;
     for(let i=0;i<60&&!option;i++){
-      option=[...host.querySelectorAll<HTMLElement>('[role="option"]')].find(o=>o.dataset.key===value);
+      // ٩ ديسمبر ٢٠٢٦: القايمة portal على body — بنختار من القايمة المفتوحة في المستند.
+      option=[...document.querySelectorAll<HTMLElement>('.search-select-menu [role="option"]')].find(o=>o.dataset.key===value);
       if(!option)await act(async()=>{await new Promise(r=>setTimeout(r,25));});
     }
     expect(option,'خيار '+name+' بالقيمة '+value).toBeDefined();

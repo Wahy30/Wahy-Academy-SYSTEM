@@ -15,7 +15,8 @@ it('family options show names only, never ids, and number equal names', async ()
   expect(box).not.toBeNull();
   await act(async()=>{box!.focus();});
   await act(async()=>{await new Promise(r=>setTimeout(r,450));});
-  const labels=[...host.querySelectorAll('[role="option"]')].map(o=>o.textContent??'');
+  // ٩ ديسمبر ٢٠٢٦: قايمة الاختيار بقت portal على body — بنقرا الخيارات من القايمة المفتوحة في المستند.
+  const labels=[...document.querySelectorAll('.search-select-menu [role="option"]')].map(o=>o.textContent??'');
   expect(labels.length).toBe(3);
   expect(labels.join('|')).not.toMatch(/01M8W90N/);
   expect(labels).toContain('QA-E2E-US1');

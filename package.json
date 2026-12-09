@@ -9,7 +9,7 @@
     "build:web": "vite build",
     "db:migrate:local": "wrangler d1 migrations apply DB --local",
     "db:migrate:staging": "wrangler d1 migrations apply DB --remote --env staging",
-    "db:migrate:production": "wrangler d1 migrations apply DB --remote --env production",
+    "db:migrate:production": "npm run deploy:gate && wrangler d1 migrations apply DB --remote --env production",
     "db:seed:staging": "wrangler d1 execute DB --remote --env staging --file seeds/staging-prices.sql",
     "deploy:api:staging": "npm run deploy:gate && wrangler deploy --env staging --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",
     "deploy:api:production": "npm run deploy:gate && wrangler deploy --env production --var BUILD_SHA:$(git rev-parse --short=12 HEAD)",

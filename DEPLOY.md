@@ -112,3 +112,29 @@ npx wrangler d1 execute wahy-staging --env staging --remote --file owner.sql
 - Gmail (الحساب: admin@wahyacademy.online): نفس مشروع Google Cloud بتاع النسخ الاحتياطي ← فعّل Gmail API ← OAuth client (Web) بنفس redirect URI ← الإعدادات ← «الإيميل» ← اربط Gmail ← «ابعت إيميل تجربة».
 - كل الأتمتة مقفولة افتراضيًا (الإعدادات ← المحادثات والمتابعة / التكاملات). **بوابة ولي الأمر متتفتحش قبل المراجعة القانونية** لسياسة الخصوصية.
 - الصفحات العامة `/unsubscribe` و `/portal` بتشتغل من نفس الـ SPA (Pages بيرجّع index.html).
+
+## بوابة النشر — أي مسار متبوّب وأي مفتوح (٩ ديسمبر ٢٠٢٦)
+
+الجدول ده مش وصفي، ده اللي الكود بيعمله فعلًا. البوابة هي `scripts/deploy-gate.mjs`.
+
+**متبوّب** (البوابة بتمنع لو أي حارس فشل، أو `typecheck` فشل، أو الشجرة مش نضيفة، أو `node_modules` مش متثبت، أو فيه سويت `vitest` شغالة، أو إيصال الفاشل المعروف مش مطابق للكوميت والشجرة):
+
+| المسار | الأمر |
+|---|---|
+| API إنتاج | `npm run deploy:api:production` |
+| واجهة إنتاج | `npm run deploy:pages:production` |
+| API ستيدج | `npm run deploy:api:staging` |
+| واجهة ستيدج | `npm run deploy:pages:staging` |
+| migrations إنتاج | `npm run db:migrate:production` |
+
+**مفتوح — وممنوع بالسياسة، مش متبوّب:**
+
+| الأمر | ليه مفتوح |
+|---|---|
+| `wrangler deploy --env production` مباشر | أمر Cloudflare مباشر، مش مربوط بـnpm |
+| `wrangler pages deploy dist --project-name wahy-ui` مباشر | نفس الحكاية — **وهو المسار المكتوب فوق في القسم القديم، فخد بالك: الطريقة الموثّقة دي بتتخطى البوابة** |
+| `wrangler d1 migrations apply DB --remote --env production` مباشر | نفس الحكاية |
+
+**القاعدة:** النشر بأوامر `npm run` بس. أي `wrangler` مباشر على الإنتاج خرق للسياسة حتى لو نجح.
+
+**اللي لسه ناقص في البوابة:** مابيستعلمش عن حالة الـCI على الكوميت المطلوب نشره. الإيصال اللي بتقراه ملف على القرص، مش إثبات إن الـCI عدّى.

@@ -21,7 +21,9 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'suite-results');
 const receiptFile = join(resultsDir, 'known-failures.receipt.json');
 
-const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard'];
+// ٩ ديسمبر ٢٠٢٦: `mfa-exempt-guard` هنا مش في guards.yml — التوكن مالوش `workflow` scope، والمكان الصح
+// أصلًا هو بوابة النشر: هدفها منع نشر فيه إعفاء تحقق بخطوتين برّه الستيدجنج، مش تزيين الـCI.
+const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard', 'mfa-exempt-guard'];
 
 let failed = 0;
 

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { MFA_REQUIRED_ROLES, needsMfa } from '../auth';
+import { MFA_REQUIRED_ROLES, isProductionEnv, mfaExemptMisconfigured, mfaStagingExempt, needsMfa } from '../auth';
 
 /**
  * حارس بند ٨ ديسمبر ٢٠٢٦ (قرار أحمد: التحقق بخطوتين يرجع قبل النشر):
@@ -40,4 +40,26 @@ it('الأدوار الإجبارية: المالك والإدارة والمح�
 
 it('أي حساب مفعّل عليه سر بيتطلب منه كود حتى لو دوره مش إجباري', () => {
   expect(needsMfa({ role: 'teacher', totp_secret_enc: 'sealed', username: 'teacher1' }, 'production')).toBe(true);
+});
+
+// ٩ ديسمبر ٢٠٢٦: الشرط في الكود صريح `APP_ENV === 'staging' && !isProduction`، والبوابة المستقلة دي بتثبت
+// إن أي قيمة غير "staging" بالحرف (غلطة كتابة، مسافة، حالة حروف، أو "prod") مش بتفتح الإعفاء.
+it('أي APP_ENV غير "staging" بالحرف مش بيفتح الإعفاء — حتى لو الإعداد موجود', () => {
+  for (const appEnv of ['production', 'Production', 'production ', 'prod', 'PROD', 'local', '', undefined]) {
+    expect({ appEnv, exempt: mfaStagingExempt('qa_acct1', appEnv, STAGING) }).toEqual({ appEnv, exempt: false });
+  }
+  expect(mfaStagingExempt('qa_acct1', 'staging', STAGING)).toBe(true);
+});
+
+it('isProductionEnv: إنتاج بالحرف بس، وأي حاجة تانية مش إنتاج', () => {
+  expect(isProductionEnv('production')).toBe(true);
+  for (const appEnv of ['staging', 'local', 'Production', 'prod', '', undefined]) expect(isProductionEnv(appEnv)).toBe(false);
+});
+
+it('إعفاء متظبط في بيئة إنتاج = إعداد غلط باين (ده اللي الحارس بيفشل البناء عليه)', () => {
+  expect(mfaExemptMisconfigured('production', STAGING)).toBe(true);
+  expect(mfaExemptMisconfigured('production', '  ')).toBe(false);
+  expect(mfaExemptMisconfigured('production', undefined)).toBe(false);
+  expect(mfaExemptMisconfigured('staging', STAGING)).toBe(false);
+  expect(mfaExemptMisconfigured('local', STAGING)).toBe(false);
 });

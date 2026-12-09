@@ -64,6 +64,18 @@ describe('family pay links recovery', () => {
     expect(button(host, 'إنهاء يدوي')).toBeUndefined();
   });
 
+  it('المحاسب بيشوف القسم وينهي يدوي، ومفيش عنده إنشاء رابط ولا إلغاء ولا إعادة محاولة (قرار ٩ ديسمبر)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json({ enabled: true, links: [link()], invoices: [{ id: 'inv_1', due_date: null, period_start: null, period_end: null, balance: 12000 }] })));
+    const ownerMe = me('owner');
+    const acc = { ...ownerMe, user: { ...ownerMe.user, id: 'fictional-accountant', role: 'accountant' as const } } as Me;
+    await act(async () => root.render(<FamilyPayLinks me={acc} familyId={FAMILY_ID} />));
+    expect(host.textContent).toContain('روابط الدفع');
+    expect(button(host, 'إنهاء يدوي')).toBeDefined();
+    expect(button(host, 'اعمل رابط دفع')).toBeUndefined();
+    expect(button(host, 'إعادة محاولة الإلغاء')).toBeUndefined();
+    expect(button(host, 'إلغاء')).toBeUndefined();
+  });
+
   it('القسم مابيختفيش بصمت: بيتحمّل، وبيفشل برسالة وإعادة محاولة، وبيقفل ربط PayPal برسالة واضحة', async () => {
     let resolve!: (r: Response) => void;
     const slow = new Promise<Response>((res) => { resolve = res; });

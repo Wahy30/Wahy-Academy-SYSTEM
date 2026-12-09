@@ -13,11 +13,14 @@ const STATUS: Record<string, string> = { creating: 'بيتعمل…', open: 'م�
 const usd = (minor: number) => '$' + (minor / 100).toFixed(2);
 
 export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
-  const allowed = me.permissions.includes('billing.recordPayment') && ['owner', 'admin', 'sales'].includes(me.user.role);
+  // قرار ٩ ديسمبر ٢٠٢٦: المحاسب بيشوف القسم للقراءة والإنهاء اليدوي بس — مفيش إنشاء رابط ولا إلغاء ولا إعادة محاولة.
+  const accountant = me.user.role === 'accountant';
+  const allowed = me.permissions.includes('billing.recordPayment') && (['owner', 'admin', 'sales'].includes(me.user.role) || accountant);
   const { resource, reload } = useResource(allowed ? 'paylinks:' + familyId : null, (s) => api<View>('GET', '/paylinks/families/' + familyId, undefined, s));
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null), [closing, setClosing] = useState<string | null>(null), [why, setWhy] = useState('');
   // قرار ٩ ديسمبر ٢٠٢٦: الإنهاء اليدوي صلاحية صريحة (billing.paylinkForceClose) — مالك/أدمن/محاسب، مش كل من بيسجّل دفعة.
   const canForceClose = me.permissions.includes('billing.paylinkForceClose');
+  const canManageLinks = !accountant;
   const d = resource.status === 'ready' ? resource.data : null;
   const pending = !!d?.links?.some((l) => l.status === 'creating' || l.status === 'cancelling');
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);
@@ -31,11 +34,11 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   const copy = (u: string) => { void navigator.clipboard?.writeText(u); setNotice('الرابط اتنسخ. ابعته لولي الأمر.'); };
   return <Panel variant={['card', 'billing']} aria-labelledby={'paylinks-' + familyId}>
     <h3 id={'paylinks-' + familyId}>روابط الدفع</h3>
-    {d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <ActionButton shape="legacy" reasonVisible={false} label="اعمل رابط دفع" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))} /></li>)}</ul>}
+    {canManageLinks && d.enabled && (d.invoices ?? []).length > 0 && <ul className="plain-list">{d.invoices.map((i) => <li key={i.id}>فاتورة {i.period_start ?? ''} · متبقي {usd(i.balance)} <ActionButton shape="legacy" reasonVisible={false} label="اعمل رابط دفع" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks', { invoice_id: i.id }))} /></li>)}</ul>}
     {d.links.length > 0 && <ul className="plain-list">{d.links.map((l) => <li key={l.id}>
       {usd(l.amount)} · {STATUS[l.status] ?? 'مش معروف'}{l.error && l.status !== 'open' ? ` (${ERR[l.error] ?? 'حصلت مشكلة في الرابط'})` : ''} · {formatInstant(l.created_at)}
-      {l.status === 'open' && l.url && <> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>انسخ الرابط</>} onClick={() => copy(l.url!)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} /></>}
-      {l.status === 'cancelling' && <> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة محاولة الإلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} />
+      {l.status === 'open' && l.url && <> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label={<>انسخ الرابط</>} onClick={() => copy(l.url!)} /> {canManageLinks && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} />} </>}
+      {l.status === 'cancelling' && <> {canManageLinks && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" label="إعادة محاولة الإلغاء" action={{ visible: true, allowed: !(busy) }} onClick={() => void act(() => api('POST', '/paylinks/' + l.id + '/cancel', {}))} />}
         {canForceClose && closing !== l.id && <> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إنهاء يدوي</>} onClick={() => { setClosing(l.id); setWhy(''); }} /></>}
         {canForceClose && closing === l.id && <form noValidate onSubmit={(e) => { e.preventDefault(); void act(async () => { await api('POST', '/paylinks/' + l.id + '/force-close', { reason: why.trim() }); setClosing(null); }); }}>
           <p className="hint">الإنهاء اليدوي بيفك الفاتورة من الرابط، بس مفيش تأكيد إن PayPal ألغاه. افتح PayPal وتأكد إن الرابط مش شغال قبل ما تكمّل.</p>

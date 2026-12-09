@@ -31,9 +31,12 @@ export const GATES = {
   /** CN: تأكيد الإشعار الدائن — قرار 9 ديسمبر 2026: المحاسب يأكد الإشعار، والمنشئ مايأكدش بنفسه
    *  (guardDistinctConfirmer في credit-notes.ts). بوابة C مشتركة مع إلغاء الفاتورة الصادرة فمتوسّعتش. */
   CN: { route: ['billing.creditNoteApprove'], grants: ['billing.recordPayment'], roles: ['owner', 'admin', 'accountant'], ownerOnly: false, anyRole: true },
-  /** E: تعديل/اعتماد/دفع/إلغاء/إبطال مصروف مرحّل — مالك وأدمن بس (قرار 9 ديسمبر 2026). المحاسب بيسجّل المصروف
-   *  ببوابة EW؛ الحركة على مصروف مرحّل مش شغله، وledgerAuth جوه الخدمة كان بيرفضه أصلًا فالإعلان كان بيكدب. */
+  /** E: اعتماد/دفع/إلغاء/إبطال مصروف — مالك وأدمن بس (قرار 9 ديسمبر 2026). الحركة على مصروف مرحّل مش شغل المحاسب،
+   *  وledgerAuth جوه الخدمة بيرفضه أصلًا. تعديل **المسودة** مش هنا — بقى بوابة ED (قرار 9 ديسمبر 2026، خلية ٧). */
   E: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: ['owner', 'admin'], ownerOnly: false },
+  /** ED: تعديل **مسودة** مصروف — نفس سياسة كتابة المصروف (`EXPENSE_ACCESS.write`)، فالمحاسب بيعدّل مسودته زي أودو.
+   *  المصروف المرحّل بيتقفل: `reviseExpense` بيرجّع 409 لأي حالة غير المسودة، والباقي بياخد 403 من نفس البوابة. */
+  ED: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false, expense: true, deniedReason: 'expense_writer_not_permitted' },
   /** EW: **إنشاء** مصروف بسياسة `EXPENSE_ACCESS.write` (قرار ٧ ديسمبر ٢٠٢٦: المحاسب بيسجّل المصروف).
    *  باقي العمليات (تعديل/تأكيد/دفع/إلغاء/إبطال) لسه على Gate E + `ledgerAuth` جوه الخدمة. */
   EW: { route: ['billing.recordPayment'], grants: [...EXPENSE_ACCESS.write.grants], roles: [...EXPENSE_ACCESS.write.roles], ownerOnly: false, expense: true, deniedReason: 'expense_writer_not_permitted' },

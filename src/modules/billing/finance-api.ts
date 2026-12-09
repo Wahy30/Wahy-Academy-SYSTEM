@@ -64,12 +64,12 @@ export const listExpenseDraftsRoute: RouteHandler = async (c) => {
 };
 export const listExpenseDocumentsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); const q = noQuery(c, ['q','status','currency','category','from','to','limit','offset','payee','description']); return c.json(await exp.listExpenseDocuments(ctx, Object.fromEntries(Object.entries(q).map(([k,v]) => [k,v?.[0]])))); };
 export const readExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ER'); noQuery(c); return c.json(await exp.readExpenseRoute(ctx, pathId(c))); };
-export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
+export const reviseExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ED'); noQuery(c); const id = pathId(c); return c.json(await exp.reviseExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const confirmExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.confirmExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // بلاغ QA ٧ ديسمبر ٢٠٢٦: دفع المصروف — نفس بوابة المصروفات (E) ونفس نمط دفعات المرتبات.
 export const payExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.payExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 export const voidExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.voidExpenseRoute(ctx, id, await readJson(c.req.raw))); };
-export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'E'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
+export const cancelExpenseRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'ED'); noQuery(c); const id = pathId(c); return c.json(await exp.cancelExpenseRoute(ctx, id, await readJson(c.req.raw))); };
 // ── Manual ad spend (gate A: owner only; ledgerAuth is NOT widened to marketing/admin) ──
 export const adSpendAccountsRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'AR'); noQuery(c); return c.json(await exp.adSpendAccounts(ctx)); };
 export const createManualAdSpendAccountRoute: RouteHandler = async c => {

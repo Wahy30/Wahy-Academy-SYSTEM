@@ -1,5 +1,6 @@
 // 9 ديسمبر 2026 (قرار الأب): إعلان الراوت لازم يوصف الحارس الحقيقي.
-// (أ) المحاسب يقرا الإشعار الدائن اللي بيأكده. (ب) بوابة E للمصروفات مالك/أدمن بس.
+// (أ) المحاسب يقرا الإشعار الدائن اللي بيأكده. (ب) اعتماد/دفع/إبطال المصروف على بوابة E (مالك/أدمن)،
+// وتعديل/إلغاء **المسودة** على بوابة ED (قرار ٩ ديسمبر ٢٠٢٦، خلية ٧).
 // (ج) إعلانات: anonymize → billing.staffAnonymize · ledger/health → billing.ledgerHealth · اعتماد/رفض طلب الدفع → billing.paymentRequestApprove.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { active, invoice, late, run } from './support/accounting-review-2';
@@ -38,15 +39,28 @@ describe('(أ) المحاسب يقرا الإشعار الدائن', () => {
   });
 });
 
-describe('(ب) حركة المصروف المرحّل مالك/أدمن بس', () => {
+describe('(ب) حركة المصروف المرحّل مالك/أدمن بس — وتعديل/إلغاء المسودة على ED', () => {
   it.each([
-    ['PATCH', `/billing/expenses/${MISSING}`],
     ['POST', `/billing/expenses/${MISSING}/confirm`],
     ['POST', `/billing/expenses/${MISSING}/payments`],
-    ['POST', `/billing/expenses/${MISSING}/cancel`],
     ['POST', `/billing/expenses/${MISSING}/void`],
   ] as const)('المحاسب ممنوع: %s %s → 403', async (m, p) => {
     expect((await req(m, p, 'accountant', {})).status).toBe(403);
+  });
+  // قرار ٩ ديسمبر ٢٠٢٦: المسارين دول بقوا بوابة ED، فالمحاسب بيعدّي البوابة ويوصل لفحص الصف (404 مش 403).
+  // الفصل الحقيقي بقى في الخدمة: مسودة → 200، مرحّل → 409 (تعديل) / 403 (إلغاء). مغطّى في finance-routes-expense.test.ts.
+  it.each([
+    ['PATCH', `/billing/expenses/${MISSING}`],
+    ['POST', `/billing/expenses/${MISSING}/cancel`],
+  ] as const)('المحاسب بيدخل بوابة ED: %s %s → 400/404 (مش 403)', async (m, p) => {
+    expect([400, 404]).toContain((await req(m, p, 'accountant', {})).status);
+  });
+  it.each([
+    ['PATCH', `/billing/expenses/${MISSING}`],
+    ['POST', `/billing/expenses/${MISSING}/cancel`],
+  ] as const)('والتسويق والمدرس لسه ممنوعين: %s %s → 403', async (m, p) => {
+    for (const role of ['marketing', 'teacher'] as const)
+      expect((await req(m, p, role, {})).status, role).toBe(403);
   });
   it('المالك بيدخل البوابة (مصروف مش موجود → 404/409 مش 403)', async () => {
     const r = await req('POST', `/billing/expenses/${MISSING}/confirm`, 'owner', {});

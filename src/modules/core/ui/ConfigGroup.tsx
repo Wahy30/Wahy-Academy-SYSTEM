@@ -1,4 +1,4 @@
-import { Panel, ActionButton, ResourceResult, LabelSelect } from '../../../web/ui';
+import { Panel, ActionButton, ResourceResult, LabelSelect, FormSection } from '../../../web/ui';
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -80,10 +80,10 @@ function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, re
     ? <LabelSelect label="القيمة الجديدة" allowEmpty={false} value={text} onChange={setText} options={choices(m.kind).map(([k, l]) => ({key:k,label:l}))}/>
     : <TextField label={'القيمة الجديدة' + (m.kind === 'bps' ? ' (%)' : '')} dir="ltr" inputMode="decimal" value={text} invalid={v === null || v < item.min || v > item.max} onChange={setText} />;
   return <Panel as="form" variant="config" noValidate className="config-form" aria-label={m.label} onSubmit={async (e) => { e.preventDefault(); setTried(true); if (!valid) return; setTried(false); setBusy(true); try { await onSave(v!, reason.trim()); } finally { setBusy(false); } }}>
-    <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
+    <FormSection legend={m.label}>{m.hint && <p className="hint">{m.hint}</p>}
       <p className="hint">الحالي: <bdi dir="ltr">{shown(m.kind, item.value)}</bdi>{item.customized ? '' : ' (الافتراضي)'}</p>
       <div className="config-fields">{input}<TextField label="السبب" value={reason} maxLength={200} onChange={setReason} /></div>
       <div className="config-footer">{tried && problem && <FormNotices items={[{ key: 'problem', tone: 'config', role: 'alert', content: problem }]} />}<ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ</>} /></div>
-    </fieldset>
+    </FormSection>
   </Panel>;
 }

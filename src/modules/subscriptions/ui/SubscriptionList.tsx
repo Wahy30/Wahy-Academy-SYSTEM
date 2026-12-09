@@ -73,9 +73,13 @@ export function PagedSubscriptions({me,base,query,labels,onOpen}:{me:Me;base:Lim
     }catch{if(mine===run.current)setSt({...cur,busy:false,error:true});}
   };
   const rows=cur.rows??[],last=cur.pages[cur.pages.length-1]!;
+  // ٩ ديسمبر ٢٠٢٦ (QA): آخر صفحة بتبقى مليانة بالظبط (ليميت ١ على «متوقف»، أو إجمالي من مضاعفات الليميت)،
+  // فالسيرفر بيرجّع مؤشر لصفحة تالية فاضية — «التالي» بيفضل شغال وبعدها جدول فاضي. الإجمالي هو اللي
+  // بيقول الحقيقة: مفيش صف بعد آخر صف، مهما كان المؤشر شايل.
+  const more=!!cur.next&&(cur.base.total===undefined||last.offset+rows.length<cur.base.total);
   // آخر القايمة بيتقال بالكلام مش بس بتعطيل السهم (قاعدة ٤، ٨ ديسمبر ٢٠٢٦).
-  const note=!cur.next?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
+  const note=!more?(cur.pages.length>1||cur.base.total===undefined?'دي آخر صفحة':undefined):undefined;
   return <><SubscriptionList me={me} data={{...cur.base,rows}} labels={labels} onOpen={onOpen}/>
-    <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={!!cur.next} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
+    <Pager label={rangeText(rows.length?last.offset+1:0,last.offset+rows.length,cur.base.total)} canPrev={cur.pages.length>1} canNext={more} prevReason={cur.busy?'بيتم تحميل الصفحة':null} nextReason={cur.busy?'بيتم تحميل الصفحة':null} note={note} onPrev={()=>{if(cur.pages.length>1)void go(cur.pages.slice(0,-1));}} onNext={()=>{if(cur.next)void go([...cur.pages,{after:cur.next,offset:last.offset+rows.length}]);}}/>
     {cur.error&&<p role="alert" className="hint">تعذر تحميل الصفحة. اضغط نفس السهم تاني — الصفحة اللي انت عليها ما اتغيرتش.</p>}</>;
 }

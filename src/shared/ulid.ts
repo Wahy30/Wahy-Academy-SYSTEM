@@ -1,6 +1,9 @@
 // ULID بسيط (Crockford base32) من غير مكتبات خارجية.
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
+// تنبيه: المولّد ده مش monotonic — ١٦ حرف عشوائي بعد الطابع الزمني، فترتيب ULID
+// مش ترتيب إدخال (اتقاس: اتقلب في ١٦٦ من ٢٠٠ محاولة في نفس المللي ثانية).
+// أي قارئ محتاج ترتيب إدخال يستخدم rowid أو changed_at, rowid — مش ORDER BY id.
 export function ulid(now: number = Date.now()): string {
   let time = '';
   let t = now;

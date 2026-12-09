@@ -30,7 +30,11 @@ export const PERMISSIONS = [
   // تقرير التقدم الشهري
   'progressReports.read',
   'progressReports.write',
-  'progressReports.review',
+  'progressReports.review', // الإرسال لولي الأمر — للسيلز والمنسق
+  // قرار ٩ ديسمبر ٢٠٢٦ (تصويت الوكلاء ٢-٠): الاعتماد صلاحية صريحة للمالك والإدارة بس.
+  // قبل كده `approve` و`review` كانوا معلنين progressReports.review (السيلز والمنسق شايلينها للإرسال)
+  // والدالة نفسها بتشترط مالك/أدمن، فالإعلان كان أوسع من الحارس. الإعلان بقى الحقيقة.
+  'progressReports.approve',
   // موافقات آراء الأهالي
   'consents.read',
   'consents.record',
@@ -277,7 +281,8 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'subscriptions.aggregate': 'أرقام الاشتراكات المجمعة',
   'progressReports.read': 'قراءة تقارير التقدم',
   'progressReports.write': 'كتابة تقارير التقدم',
-  'progressReports.review': 'اعتماد تقارير التقدم',
+  'progressReports.review': 'إرسال تقارير التقدم لولي الأمر',
+  'progressReports.approve': 'اعتماد تقارير التقدم',
   'consents.read': 'قراءة موافقات الآراء',
   'consents.record': 'تسجيل موافقات الآراء',
   'broadcasts.draft': 'إعداد الإرسال لشريحة',
@@ -339,6 +344,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'progressReports.read': 'تقارير التقدم',
   'progressReports.write': 'تقارير التقدم',
   'progressReports.review': 'تقارير التقدم',
+  'progressReports.approve': 'تقارير التقدم',
   'consents.read': 'موافقات الآراء',
   'consents.record': 'موافقات الآراء',
   'broadcasts.draft': 'الإرسال لشريحة',

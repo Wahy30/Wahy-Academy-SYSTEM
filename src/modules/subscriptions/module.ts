@@ -58,8 +58,10 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/progress-reports/pending', handler: 'progressPending', permission: 'progressReports.read' },
     { method: 'GET', path: '/progress-reports/:id', handler: 'progressReportDetail', permission: 'progressReports.read' }, // صفحة الكتابة الكاملة
     { method: 'POST', path: '/progress-reports', handler: 'progressSubmit', permission: 'progressReports.write' },
-    { method: 'POST', path: '/progress-reports/:id/approve', handler: 'progressReview', permission: 'progressReports.review' }, // الاعتماد = المشرف الأكاديمي
-    { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.review' }, // نفس المعالج (اسم قديم)
+    // قرار ٩ ديسمبر ٢٠٢٦: الاعتماد صلاحية صريحة (progressReports.approve) لمالك/أدمن بس — قبل كده كان معلن
+    // progressReports.review اللي السيلز والمنسق شايلينها للإرسال، والدالة نفسها بتشترط الدور. الإعلان بقى الحارس.
+    { method: 'POST', path: '/progress-reports/:id/approve', handler: 'progressReview', permission: 'progressReports.approve' }, // الاعتماد = المشرف الأكاديمي
+    { method: 'POST', path: '/progress-reports/:id/review', handler: 'progressReview', permission: 'progressReports.approve' }, // نفس المعالج (اسم قديم)
     { method: 'POST', path: '/progress-reports/:id/correct', handler: 'progressCorrect', permission: 'progressReports.write' },
     { method: 'POST', path: '/progress-reports/:id/send', handler: 'progressSend', permission: 'progressReports.review' },
   ],

@@ -240,11 +240,13 @@ export async function cancelLink(ctx: Ctx, id: string) {
   return ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE id = ?1`).bind(id).first<LinkView>();
 }
 
-/** DEF-4: إنهاء يدوي للينك عالق في «بيتلغي». للمالك أو أمين الحسابات، بسبب مكتوب. اللينك بيتحول لـ«محتاج مراجعة» (external)،
- *  يعني الفاتورة تتفك، بس عندنا مفيش تأكيد إنه اتلغى عند PayPal: المسؤول لازم يتأكد من PayPal نفسه إن اللينك مش شغال. */
+/** DEF-4: إنهاء يدوي للينك عالق في «بيتلغي». للمالك أو الإدارة أو المحاسب (قرار ٩ ديسمبر ٢٠٢٦: تصويت الوكلاء —
+ *  الدالة مش بتقفل اللينك، بتحوّله لـ«محتاج مراجعة» external، فمافيش تحصيل بيتوقف من ورا ضهر المحاسب)، بسبب مكتوب.
+ *  اللينك بيتحول لـ«محتاج مراجعة» (external)، يعني الفاتورة تتفك، بس عندنا مفيش تأكيد إنه اتلغى عند PayPal:
+ *  المسؤول لازم يتأكد من PayPal نفسه إن اللينك مش شغال. */
 export async function forceCloseLink(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const p = ctx.auth.principal;
-  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'not permitted', 'not_permitted');
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin' && p.role !== 'accountant')) throw new ApiError('forbidden', 'not permitted', 'not_permitted');
   if (Object.keys(input).some((k) => k !== 'reason')) invalid('unexpected fields', 'field_unknown');
   const why = input.reason;
   if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'reason required', 'field_invalid_format', 'reason');

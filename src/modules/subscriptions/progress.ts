@@ -206,13 +206,14 @@ async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) 
   return r;
 }
 
-/** الاعتماد = المشرف الأكاديمي (progressReports.review: مالك/أدمن). ممنوع يعتمد تقرير كتبه هو،
- *  وممنوع الاعتماد قبل ما «نقاط تحتاج دعم» و«خطة الشهر الجاي» يتكتبوا. */
+/** الاعتماد = المشرف الأكاديمي. الإعلان بقى صلاحية صريحة `progressReports.approve` (مالك/أدمن بس، قرار ٩ ديسمبر ٢٠٢٦)،
+ *  وفحص الدور تحت سايب كخط تاني: أي منح مستقبلي من شاشة الصلاحيات مايعدّيش الاعتماد لدور تاني.
+ *  ممنوع يعتمد تقرير كتبه هو، وممنوع الاعتماد قبل ما «نقاط تحتاج دعم» و«خطة الشهر الجاي» يتكتبوا. */
 export async function approveReport(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const r = await reviewable(ctx, id, input);
   const me = userOf(ctx.auth);
-  // المشرف الأكاديمي = مالك أو أدمن (قرار الأب 06/12/2026). الصلاحية progressReports.review موجودة كمان
-  // للسيلز والمنسق، فالاعتماد بيتقفل على الدور نفسه — مفيش توسيع ومفيش دور جديد.
+  // المشرف الأكاديمي = مالك أو أدمن (قرار الأب 06/12/2026). من ٩ ديسمبر الراوت نفسه معلن progressReports.approve
+  // (مالك/أدمن)، فالفحص ده بقى حزام تاني مش الحارس الوحيد — والإرسال لسه على progressReports.review للسيلز والمنسق.
   const role = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.role : null;
   if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', REASON_TEXT.report_approver_role, 'report_approver_role');
   if (r.send_state === 'sent') throw new ApiError('conflict', REASON_TEXT.report_already_sent, 'report_already_sent');

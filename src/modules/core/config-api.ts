@@ -6,6 +6,7 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { CONFIG_GROUPS, CONFIG_REGISTRY, type ConfigGroup } from '../../config/registry';
 import { resolveConfigValue } from '../../config/read';
+import { isConfigValue } from '../../config/registry';
 import { ulid } from '../../shared/ulid';
 import { stageConfigChange } from './settings-history';
 
@@ -24,9 +25,24 @@ export async function listConfig(db: D1Database, auth: Authorization | null | un
   const defs = EDITABLE.filter((d) => group === undefined || d.group === (group as ConfigGroup));
   const stored = defs.length ? (await db.prepare('SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(defs.map((d) => d.key))).all<{ key: string; value_json: string }>()).results : [];
   const raw = new Map(stored.map((r) => [r.key, r.value_json]));
+  // ٩ ديسمبر ٢٠٢٦ — عيب الستيدج: صف واحد `value_json` بتاعته مش قابلة للتحليل كان بيوقّع الجروب كله،
+  // ومفتاح bool واحد كان بيوقّع الشاشة لأن الرد مكانش بيقول نوعه. القاعدة الجديدة:
+  // **صف بايظ ميكسرش المجموعة** — بيرجع على الافتراضي واسمه بيتسجل في `invalid_keys` (تحذير، مش خطأ).
+  const invalid_keys: string[] = [];
+  const readOne = (d: (typeof defs)[number]) => {
+    const rawValue = raw.get(d.key) ?? null;
+    if (rawValue !== null) {
+      try { if (isConfigValue(d, JSON.parse(rawValue))) return { value: resolveConfigValue(d, rawValue), invalid: false }; }
+      catch { /* قيمة مش JSON أو نوع غلط — تحت */ }
+      invalid_keys.push(d.key);
+    }
+    return { value: resolveConfigValue(d, null), invalid: rawValue !== null };
+  };
   return {
     // حدود int بس؛ bool/enum/string_list ملهاش min/max (7 ديسمبر 2026: أول مفتاح bool في finance).
-    settings: defs.map((d) => ({ key: d.key, group: d.group, ...(d.type === 'int' ? { min: d.min, max: d.max } : {}), default: d.default, value: resolveConfigValue(d, raw.get(d.key) ?? null), customized: raw.has(d.key) })),
+    // النوع بيتبعت مع كل بند عشان العميل يفرّق بدل ما يفترض إن كله أرقام.
+    settings: defs.map((d) => { const r = readOne(d); return { key: d.key, group: d.group, type: d.type, ...(d.type === 'int' ? { min: d.min, max: d.max } : {}), default: d.default, value: r.value, customized: raw.has(d.key) }; }),
+    invalid_keys,
   };
 }
 /** PATCH body: { value, expected_value, reason }. expected_value is the value the screen showed (optimistic check). */

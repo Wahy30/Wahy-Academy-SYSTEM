@@ -73,7 +73,10 @@ describe('pure configuration history builder',()=>{
     const tx=coreTx(),staged=await stageConfigChange(env.DB,tx,{id:ulid(),key:def.key,newValue:true,reason,now});
     await tx.commit();
     expect(await readConfig(env.DB,def.key)).toBe(true);
-    expect((await rows(table)).filter(r=>r.setting_key===def.key).map(r=>r.new_value_json)).toEqual(['true','false','true']);
+    // rowid = insertion order. ORDER BY id (the rows() helper) is NOT insertion order:
+    // ulid() appends 16 random chars, so two ids minted in the same millisecond sort arbitrarily.
+    const history=await env.DB.prepare('SELECT new_value_json FROM '+table+' WHERE setting_key=?1 ORDER BY rowid').bind(def.key).all<{new_value_json:string}>();
+    expect(history.results.map(r=>r.new_value_json)).toEqual(['true','false','true']);
     expect(staged.old_value_json).toBe('false');
   });
   it('rejects unregistered keys, missing/invalid reasons, nonhuman actors and invalid IDs/times',()=>{

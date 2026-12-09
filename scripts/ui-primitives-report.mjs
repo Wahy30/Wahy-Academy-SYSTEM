@@ -17,13 +17,16 @@
 //   node scripts/ui-primitives-report.mjs --json
 //   node scripts/ui-primitives-report.mjs --update   // يكتب السقف من الشجرة — مسموح بس لو كل رقم نزل أو ثابت
 import { readdirSync, readFileSync, statSync, writeFileSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseSync } from 'vite';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// ٩ ديسمبر ٢٠٢٦: `--root <dir>` عشان الحارس يتجرّب على شجرة مؤقتة في التستات.
+const argv = process.argv.slice(2);
+const rootIdx = argv.indexOf('--root');
+const root = rootIdx > -1 && argv[rootIdx + 1] ? resolve(argv[rootIdx + 1]) : join(dirname(fileURLToPath(import.meta.url)), '..');
 const baselinePath = join(root, 'scripts', 'ui-primitives-baseline.json');
-const args = new Set(process.argv.slice(2));
+const args = new Set(argv);
 
 function walk(dir, out = []) {
   for (const name of readdirSync(join(root, dir))) {

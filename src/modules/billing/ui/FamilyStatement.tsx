@@ -8,7 +8,7 @@ import { csvFilename, downloadCsv, toCsv, type CsvColumn } from '../../../web/li
 import { ListView } from '../../../web/list/ListView';
 import { useResource } from '../../../web/useResource';
 import { familyStatement, readBilling, validId, type StatementInvoice, type StatementSubscription } from './client';
-import { PACKAGE_LABELS } from '../../subscriptions/keys';
+import { PACKAGE_LABELS } from '../../../shared/package-labels';
 import { moneyText } from './money';
 import { Table, Unavailable, UnavailableInline, currencyName } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';

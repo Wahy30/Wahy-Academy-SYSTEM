@@ -1,15 +1,15 @@
 // قرار الأب ٧ ديسمبر ٢٠٢٦: سجل «بنود مقبولة» اللي بيظهر جوه بانل الشهر لازم يكون **بتاع الشهر ده**.
 // العيب على الستيدج: ٧ قبولات (٠٥:٥٢–٠٦:٠١Z) ظهرت تحت كل شهر من ٢٤ شهر، حتى ٢٠٢٥-٠١ اللي مفيهاش حركة.
 // الرقم فوق البانل بيقول «٠» والجدول تحته فيه ٧ — وده يخالف قاعدة أحمد: الرقم لازم يطابق تفاصيله.
-import { beforeAll, it } from 'vitest';
+import { it } from 'vitest';
 import { env, expect, resetFamilies, ctx, active, invoice, stmt, run, owner, ulid, close } from './support/accounting-review-2';
-import { createCard } from './support/families-harness';
+import { createCard, isolateFamilies, nextPhone } from './support/families-harness';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
-beforeAll(resetFamilies, 120000);
+isolateFamilies();
 /** فاتورة مستندها ٢٠٢٦-٠١ (الـhelper بيثبت `jan`) — يوم المستند مقروء من `created_at` اللي الفاتورة اتولدت بيه. */
 async function openInvoice() {
-  const f = (await createCard('+1202555' + String(7000 + Math.floor(Math.random() * 900)))).family.id;
+  const f = (await createCard(nextPhone())).family.id;
   return (await invoice(f, 'USD', false, '2026-09-01', '2026-10-01', false)).id;
 }
 async function accept(acceptanceId: string, id: string, at: string) {

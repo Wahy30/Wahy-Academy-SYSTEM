@@ -11,7 +11,7 @@ import { record, type Ctx } from '../src/modules/billing/service';
 import { createRefundApproval, recordRefund, REFUND_ENABLE_KEY } from '../src/modules/billing/refunds';
 import { setFinancialSourceActive } from '../src/modules/billing/ledger-catalog';
 import { ulid } from '../src/shared/ulid';
-import { createCard, resetFamilies } from './support/families-harness';
+import { createCard, resetFamilies, nextPhone } from './support/families-harness';
 
 const at = '2026-01-15T12:00:00.000Z', now = new Date(at);
 type U = Principal & { kind: 'user' };
@@ -34,7 +34,7 @@ async function setup() {
 }
 /** دفعة مسجّلة بموظف معيّن على فاتورة واحدة، عشان نشوف مين يقدر يعتمد ردّها. */
 async function paymentRecordedBy(p: U) {
-  const f = (await createCard('+1214556' + String(Math.floor(Math.random() * 9000) + 1000))).family.id, invoice = ulid();
+  const f = (await createCard(nextPhone())).family.id, invoice = ulid();
   await stmt("INSERT INTO invoices(id,family_id,period_start,period_end,due_date,currency,subtotal,discount_total,total,status,created_at,updated_at) VALUES(?1,?2,'2026-01-01','2026-02-01','2026-01-05','USD',1000,0,1000,'open',?3,?3)", invoice, f, at).run();
   const pay = await record(ctx(p), { family_id: f, amount: 1000, currency: 'USD', paid_at: at, idempotency_key: crypto.randomUUID(), allocations: [{ invoice_id: invoice, amount: 1000 }] });
   const a = await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1', pay.payment_id).first<{ id: string }>();

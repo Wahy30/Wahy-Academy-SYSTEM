@@ -1,18 +1,18 @@
 // قرار الأب ٧ ديسمبر ٢٠٢٦: القبول مفتاحه الكود بالحرف. قبول `amount_mismatch` القديم (قبل تقسيمه في 0192)
 // مينفعش يتحوّل لكود دقيق محددش حد — ده إخفاء بند مش قبوله. الميجريشن 0196 بتشيل الصفوف اللي الـbackfill
 // بتاع 0193 كتبها، والبند يرجع مفتوح. التست ده بيشغّل **نص الحذف الحقيقي** من ملف الميجريشن.
-import { beforeAll, it } from 'vitest';
+import { it } from 'vitest';
 import { env, expect, resetFamilies, ctx, active, invoice, stmt, run, owner, ulid } from './support/accounting-review-2';
-import { createCard } from './support/families-harness';
+import { createCard, isolateFamilies, nextPhone } from './support/families-harness';
 import { recomputeAll } from '../src/modules/billing/reconciliation-issues-store';
 import { readPeriodCloseChecklist } from '../src/modules/billing/ledger-close-checklist';
 const sqlText = import.meta.glob('../migrations/0196_*.sql', { query: '?raw', import: 'default', eager: true }) as Record<string, string>;
 const migration = Object.values(sqlText)[0]!;
 const deleteStmt = migration.match(/DELETE FROM ledger_reconciliation_acceptance_codes[\s\S]*?;/)?.[0];
-beforeAll(resetFamilies, 120000);
+isolateFamilies();
 /** فاتورة بقيد مرحّل تاريخه في شهر تاني = `posting_date_mismatch` حقيقي (مش صف مزروع). */
 async function mismatchedInvoice(at: string) {
-  const f = (await createCard('+1202555' + String(8000 + Math.floor(Math.random() * 999)))).family.id;
+  const f = (await createCard(nextPhone())).family.id;
   const id = (await invoice(f, 'USD', false, '2026-09-01', '2026-10-01', true)).id;
   const trig = (await stmt("SELECT name FROM sqlite_master WHERE type='trigger' AND tbl_name='journal_entries'").all<{ name: string }>()).results ?? [];
   for (const t of trig) await run('DROP TRIGGER IF EXISTS ' + t.name);
@@ -91,7 +91,7 @@ it('نطاق حذف 0196: القديم بيتشال، الجديد بيفضل، 
 // مش تحذير في اللوج محدش بيشوفه. العدّاد على مستوى المستند (صف القبول بيحمل كود العيلة).
 it('قبول لمستند مالوش بند مطابقة بيظهر في عدّاد الـchecklist', async () => {
   await active('invoice', 'payment');
-  const f = (await createCard('+12025558888')).family.id;
+  const f = (await createCard(nextPhone())).family.id;
   const clean = (await invoice(f, 'USD', false, '2026-09-01', '2026-10-01', true)).id;
   await recomputeAll(env.DB);
   const before = await readPeriodCloseChecklist(ctx(owner), { period: '2026-01', limit: 50, after: null });

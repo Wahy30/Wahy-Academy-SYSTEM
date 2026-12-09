@@ -129,6 +129,9 @@ export async function checkPlan(ctx: Ctx, p: Plan) {
   if (!family || family.merged_into_id) throw new BookingError('conflict', 'family was merged; reload', 'family_or_child_invalid', 'family_merged');
   if (family.anonymized_at) throw new BookingError('conflict', 'family was anonymized', 'family_or_child_invalid', 'family_anonymized');
   if ((await computeStage(db, p.familyId)).stage_key === 'disqualified') throw new BookingError('conflict', 'family is disqualified', 'family_or_child_invalid', 'family_disqualified');
+  // أسرة طلبت وقف التواصل مش بتتحوّل لاشتراك مدفوع. الفحص على السيرفر مش على الشاشة بس،
+  // لأن نفس المسار بيتنادى من الاستيراد ومن أي عميل تاني.
+  if (family.contact_opt_out === 1) throw new BookingError('conflict', 'family opted out of contact', 'family_or_child_invalid', 'family_contact_stopped');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId], 'family_not_canonical');
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId], 'child_not_in_family');
   tx.assert(NOT_DISQUALIFIED_SQL, [p.familyId], 'family_disqualified');

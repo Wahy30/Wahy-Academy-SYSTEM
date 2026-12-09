@@ -9,7 +9,8 @@
     "deep_ui_import": 0,
     "raw_form_control": 0,
     "raw_date_input": 0,
-    "raw_fieldset": 18
+    "raw_fieldset": 18,
+    "raw_table": 4
   },
   "files": {
     "raw_button": 0,
@@ -20,7 +21,8 @@
     "deep_ui_import": 0,
     "raw_form_control": 0,
     "raw_date_input": 0,
-    "raw_fieldset": 15
+    "raw_fieldset": 15,
+    "raw_table": 3
   },
   "max_state_text_exceptions": 12,
   "state_text_exceptions": [

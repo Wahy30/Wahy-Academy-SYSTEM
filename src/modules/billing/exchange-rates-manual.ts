@@ -32,12 +32,12 @@ export async function recordManualRate(ctx:Ctx,input:unknown):Promise<ManualRate
   const far=(o:{rate_scaled:number}|null)=>!!o&&Math.abs(rate-o.rate_scaled)*100/o.rate_scaled>JUMP_PCT;
   if((far(last)||far(next))&&v.confirm_large_change!==true)return conflict('rate differs from the neighbouring rate by more than 3%: explicit confirmation required');
   // تدقيق ٣٠ M3: إعادة فحص عند الـ commit — سعر آلي مقبول أو آخر-سعر جديد ظهر أثناء الكتابة يلغيها (نفس نمط fx-rates-daily).
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[day]);
-  if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[day,last.id]);
-  else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
-  if(next)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(NEXT)})=?2`,[day,next.id]);
-  else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date>?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND source=?2 AND status='manual' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[day,'manual_'+v.source]);
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[day], 'exchange_rate_changed');
+  if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[day,last.id], 'exchange_rate_changed');
+  else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date<=?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day], 'exchange_rate_changed');
+  if(next)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(NEXT)})=?2`,[day,next.id], 'exchange_rate_changed');
+  else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND status<>'held' AND effective_date>?1 AND rate_scaled BETWEEN ${DIRECTION_BOUNDS['USD:EGP']![0]} AND ${DIRECTION_BOUNDS['USD:EGP']![1]})`,[day], 'exchange_rate_changed');
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND source=?2 AND status='manual' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[day,'manual_'+v.source], 'exchange_rate_changed');
   guardActor(ctx,actor);
   const id=ulid(),at=ctx.now.toISOString(),source='manual_'+v.source;
   ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,reference) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,?6,?7,'manual',NULL,?8)",

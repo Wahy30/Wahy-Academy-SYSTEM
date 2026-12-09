@@ -9,5 +9,5 @@ export async function guardRejectionReason(ctx:Ctx,reason:string|null,note:strin
   const catalog=await ctx.db.prepare(ACTIVE_REASON_SQL).bind(reason).first<{requires_note:number}>();
   // قرار 8 ديسمبر 2026: المفتاح مش في الكتالوج أو محتاج ملاحظة = خطأ في المدخل (400 field_required)، مش تعارض بيانات.
   if(!catalog||catalog.requires_note===1&&note===null)return invalid(REJECTION_CONFLICT,'field_required','note');
-  ctx.tx.assert(ACTIVE_REASON_SQL+' AND requires_note=?2',[reason,catalog.requires_note]);
+  ctx.tx.assert(ACTIVE_REASON_SQL+' AND requires_note=?2',[reason,catalog.requires_note], 'rejection_reason_changed');
 }

@@ -124,7 +124,7 @@ export async function expenseWriteAuth(ctx:Ctx){
   if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','expense write requires owner, admin or accountant','expense_writer_not_permitted');
   return args;
 }
-export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args);}
+export function guardActor(ctx:Ctx,args:string[]){ctx.tx.assert(ACTOR,args, 'actor_changed');}
 /** الأدوار اللي بتسجّل دفعة مباشرة — مصدر واحد للسيرفر (record) وللبوابة (paymentWriteAuth). */
 export const DIRECT_PAYMENT_ROLES: readonly Role[]=['owner','admin','accountant'];
 /**
@@ -154,7 +154,7 @@ export async function guardDistinctConfirmer(ctx:Ctx,createdBy:string,lastEditor
   if(scope!=='payroll'&&!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
   const p=ctx.auth.principal;
   if(p.kind!=='user'||p.role!=='owner'||!await ctx.db.prepare(SOLE_OWNER).bind(p.userId).first())throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
-  ctx.tx.assert(SOLE_OWNER,[p.userId]);return true;
+  ctx.tx.assert(SOLE_OWNER,[p.userId], 'actor_changed');return true;
 }
 export async function commitCatalog(ctx:Ctx){
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger catalog conflict');throw e;}

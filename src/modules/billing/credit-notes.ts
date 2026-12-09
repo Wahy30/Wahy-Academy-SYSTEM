@@ -5,7 +5,7 @@ import { cairoToday } from '../../shared/time';
 import type { Currency } from '../../contracts/types';
 import { fields,sourceId,ledgerAuth,ledgerReadAuth,creditNoteApproveAuth,guardActor,guardDistinctConfirmer } from './ledger-common';
 import { conflict,invalid } from './validation';
-import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
+import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE, assertFamilyLive } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import type { Ctx } from './service';
 import { currency,amount,correctionKey,correctionConflict,isCreditNoteNumberRace,stageCorrection } from './correction-common';
@@ -28,7 +28,7 @@ async function reason(ctx:Ctx,v:unknown){
   let codes:unknown=DEFAULT_REASONS;if(raw!==null){try{codes=JSON.parse(raw);}catch{return conflict('invalid credit reason setting');}}
   if(!Array.isArray(codes)||codes.length<1||codes.length>20||codes.some(c=>typeof c!=='string'||!/^[a-z0-9_]{1,64}$/.test(c))||new Set(codes).size!==codes.length)return conflict('invalid credit reason setting');
   if(typeof v!=='string'||!codes.includes(v))return invalid('credit note reason unavailable','field_invalid_format','reason_code');
-  ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[CREDIT_REASON_KEY,raw]);return v;
+  ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[CREDIT_REASON_KEY,raw], 'settings_changed');return v;
 }
 async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
   const i=(await invoiceRows(ctx.db,[id]))[0];
@@ -38,7 +38,7 @@ async function liveInvoice(ctx:Ctx,id:string,cur:Currency){
   return i;
 }
 function guardInvoice(ctx:Ctx,i:Awaited<ReturnType<typeof liveInvoice>>){
-  ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);
+  assertFamilyLive(ctx.tx,i.family_id);ctx.tx.assert(MANAGED,[i.id], 'invoice_changed');ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated], 'invoice_changed');
 }
 function history(ctx:Ctx,id:string,status:Note['status'],debt=0,credit=0,journal:string|null=null,soleOwner=false){
   const h=ulid(),version=status==='draft'?1:2;
@@ -76,7 +76,7 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   const editor=await ctx.db.prepare(draftAuthor).bind(id,n.version).first<{created_by:string}>();
   if(!editor)return conflict('credit note unavailable','invalid_state');
   const soleOwner=await guardDistinctConfirmer(ctx,n.created_by,editor.created_by);
-  ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by]);
+  ctx.tx.assert("SELECT 1 FROM credit_note_history WHERE note_id=?1 AND version=?2 AND status='draft' AND created_by=?3 AND version=(SELECT MAX(version) FROM credit_note_history WHERE note_id=?1)",[id,n.version,editor.created_by], 'credit_note_changed');
   await reason(ctx,n.reason_code);await guardReconciledInvoice(ctx,i.id,true);
   if(await ctx.db.prepare(REFUNDED).bind(i.id).first())return conflict('invoice already refunded','invalid_state');
   const prior=(await ctx.db.prepare(CREDITED).bind(i.id).first<{amount:number}>())?.amount??0;
@@ -85,10 +85,10 @@ export async function confirmCreditNote(ctx:Ctx,input:unknown){
   // Paid surplus requires reconciled original cash allocations, not merely a paid status flag.
   if(credit>0){const ids=(await ctx.db.prepare('SELECT DISTINCT payment_id FROM payment_allocations WHERE invoice_id=?1 AND deleted_at IS NULL AND NOT EXISTS(SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id WHERE r.payment_id=payment_allocations.payment_id) LIMIT 21').bind(i.id).all<{payment_id:string}>()).results;
     if(ids.length>20)return conflict('credit payment reconciliation requires bounded review');
-    for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id]);}}
+    for(const p of ids){const q="SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)";if(!await ctx.db.prepare(q).bind(p.payment_id).first())return conflict('payment must reconcile before credit');ctx.tx.assert(q,[p.payment_id], 'ledger_entry_changed');}}
   guardActor(ctx,actor);guardInvoice(ctx,i);
-  ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior]);
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id]);
+  ctx.tx.assert('SELECT 1 WHERE ('+CREDITED.replace(' AS amount','')+')=?2',[i.id,prior], 'credit_note_changed');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+REFUNDED+')',[i.id], 'refund_changed');
   const j=await stageCorrection(ctx,'credit_note',id,'confirm',n.currency,[{role:'returns',debit:n.amount,credit:0},{role:'receivable',debit:0,credit:debt},{role:'family_credit',debit:0,credit}]);
   if(credit>0){const lot=ulid();ctx.tx.run("INSERT INTO credit_ledger(id,source_type,source_id,origin_id,currency,amount,created_at,created_by) VALUES(?1,'credit_note',?2,NULL,?3,?4,?5,?6)",[lot,id,n.currency,credit,ctx.now.toISOString(),ctx.tx.actor],{entity:'credit_ledger',entityId:lot,action:'create',after:{source_type:'credit_note',source_id:id,currency:n.currency,amount:credit}});}
   // 0140 (قرار أحمد، رِلي المنسق 10:18:55 م): الإشعار الدائن بياخد رقمه عند التأكيد على تسلسل مستقل RINV/{سنة القاهرة}/{seq} —

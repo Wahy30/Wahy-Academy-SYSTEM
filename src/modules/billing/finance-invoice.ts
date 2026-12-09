@@ -7,7 +7,7 @@ import { ApiError } from '../../contracts/api';
 import { scopeFor } from '../../contracts/permissions';
 import type { Role } from '../../contracts/types';
 import type { Ctx } from './service';
-import { LIVE_FAMILY_SQL } from './queries';
+import { LIVE_FAMILY_SQL, assertFamilyLive } from './queries';
 import { conflict, sha256 } from './validation';
 import { cairoToday } from '../../shared/time';
 import { correctionKey } from './correction-common';
@@ -88,7 +88,7 @@ export async function reviseDraft(ctx: Ctx, id: string, input: unknown) {
 }
 export async function cancelDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);ownerOverrideGuard(ctx, d);
-  ctx.tx.assert(LIVE_FAMILY_SQL, [d.family_id]); // I04: family liveness re-checked inside the cancel batch
+  assertFamilyLive(ctx.tx,d.family_id); // I04: family liveness re-checked inside the cancel batch
   return { draft_id: (await cancelInvoiceDraft(ctx, v)).draft_id };
 }
 /** بند 7 (أودو 19 «Delete»): حذف مسودة مااتأكدتش ولا مرة — غير «إلغاء المسودة» اللي بيسيب السجل. */

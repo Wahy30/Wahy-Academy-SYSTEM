@@ -53,7 +53,7 @@ export async function guardPossibleDuplicate(ctx:Ctx,v:PaymentFacts,ack:boolean,
     return conflict(DUPLICATE_PREFIX+(d.matched_summary??''),'duplicate_record',undefined,d);
   }
   // Guard even an empty result, and bind an acknowledgment to the exact observed set.
-  ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))]);
+  ctx.tx.assert('SELECT 1 WHERE (SELECT json_group_array(json_array(kind,id,created_by)) FROM ('+sql+'))=?7',[...params,JSON.stringify(results.map(x=>[x.kind,x.id,x.created_by]))], 'record_changed');
   return results.filter(x=>x.kind==='request');
 }
 

@@ -38,7 +38,7 @@ export async function setOpeningBalance(ctx:Ctx,input:unknown){
   const net=(await ctx.db.prepare(OPENING_NET).bind(a.id,c).first<{net:number}>())!.net,delta=amount-net;
   if(delta===0)return {journal_id:null,changed:false,amount};
   guardActor(ctx,args);
-  ctx.tx.assert('SELECT 1 WHERE ('+OPENING_NET.replace('AS net','')+')=?3',[a.id,c,net]);
+  ctx.tx.assert('SELECT 1 WHERE ('+OPENING_NET.replace('AS net','')+')=?3',[a.id,c,net], 'ledger_entry_changed');
   const up=delta>0,m=Math.abs(delta);
   const r=await stageJournal(ctx,{source_type:'opening_balance',source_id:ulid(),posting_kind:'opening',posting_date:OPENING_DATE,currency:c,reversal_of:null,
     lines:[line(a.id,c,up?m:0,up?0:m),line('la_opening_equity',c,up?0:m,up?m:0)]});
@@ -96,7 +96,7 @@ export async function reconcileAccount(ctx:Ctx,input:unknown){
   const st=typeof v.statement_balance==='number'&&Number.isSafeInteger(v.statement_balance)?v.statement_balance:invalid('integer minor units required');
   const ledger=(await ctx.db.prepare(LEDGER_BAL).bind(a.id,c,v.period).first<{b:number}>())!.b,diff=st-ledger,id=ulid(),at=ctx.now.toISOString();
   guardActor(ctx,args);
-  ctx.tx.assert('SELECT 1 WHERE ('+LEDGER_BAL+')=?4',[a.id,c,v.period,ledger]);
+  ctx.tx.assert('SELECT 1 WHERE ('+LEDGER_BAL+')=?4',[a.id,c,v.period,ledger], 'ledger_entry_changed');
   ctx.tx.run('INSERT INTO account_reconciliations(id,account_id,currency,period,statement_balance,ledger_balance,difference,reconciled,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)',
     [id,a.id,c,v.period,st,ledger,diff,diff===0?1:0,at,ctx.tx.actor],{entity:'account_reconciliations',entityId:id,action:'create',after:{account_id:a.id,currency:c,period:v.period,statement_balance:st,ledger_balance:ledger,difference:diff}});
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger changed while reconciling; retry');throw e;}

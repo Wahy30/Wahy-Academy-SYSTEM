@@ -6,7 +6,7 @@ import { CURRENCIES, type Currency } from '../../contracts/types';
 import { cairoToday, isIsoDate } from '../../shared/time';
 import { ulid } from '../../shared/ulid';
 import { FAMILY_AND_MERGED_SQL, familyNameStates } from '../families/queries';
-import { LIVE_FAMILY_SQL } from './queries';
+import { LIVE_FAMILY_SQL, assertFamilyLive } from './queries';
 import { invalid, conflict, isId, sha256 } from './validation';
 import { requireScope, type Ctx } from './service';
 import { discountPolicy,discountDecision } from './invoice-drafts';
@@ -120,7 +120,7 @@ export async function guardReconciledInvoice(ctx:Ctx,id:string,requireSinglePost
     "SELECT 1 FROM journal_entries WHERE source_type='invoice' AND source_id=?1 AND posting_kind='issue' AND status='posted'",
   ];
   if(requireSinglePosting)checks.push("SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='invoice' AND source_id=?1)=1");
-  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,[id]);}
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(id).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,[id], 'invoice_changed');}
 }
 // AUD-010: the same two reconciliation predicates as guardReconciledInvoice(false),
 // checked over the complete, bounded ancestor set without one D1 round trip/guard per ancestor.
@@ -130,7 +130,7 @@ async function guardReconciledAncestors(ctx:Ctx,ids:string[]){
     "SELECT COUNT(DISTINCT source_id) FROM ledger_legacy_invoice_facts WHERE source_id IN (SELECT value FROM json_each(?1)) AND valid=1 HAVING COUNT(DISTINCT source_id)=json_array_length(?1)",
     "SELECT COUNT(DISTINCT source_id) FROM journal_entries WHERE source_type='invoice' AND posting_kind='issue' AND status='posted' AND source_id IN (SELECT value FROM json_each(?1)) HAVING COUNT(DISTINCT source_id)=json_array_length(?1)",
   ];
-  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(...args).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,args);}
+  for(const sql of checks){if(!await ctx.db.prepare(sql).bind(...args).first())return conflict('invoice must reconcile before correction','invalid_state');ctx.tx.assert(sql,args, 'invoice_changed');}
 }
 async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs:string[],draftId?:string):Promise<Receipt>{
   const family=v.family_id,actor=ctx.tx.actor;
@@ -149,9 +149,9 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   if(billed)return conflict('الاشتراك ده متفوتر بالفعل في فاتورة ('+(billed.reference??'من غير رقم')+') بفترة متداخلة. راجع الفاتورة دي بدل ما تعمل فاتورة تانية.','duplicate_record','subscription_id',{existing_id:billed.subscription_id,...(billed.reference===null?{}:{existing_reference:billed.reference})});
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardConfirmedInvoicePrices(ctx,v.lines.map(l=>l.subscription_id));
-  ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
-  for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
-  ctx.tx.assert(SUB_LINE_NO_OVERLAP_SQL,subArgs);
+  ctx.tx.assert(ACTOR_SQL,actorArgs, 'actor_changed');assertFamilyLive(ctx.tx,family);ctx.tx.assert(overlapSql,periodArgs, 'invoice_changed');
+  for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args, 'invoice_changed');
+  ctx.tx.assert(SUB_LINE_NO_OVERLAP_SQL,subArgs, 'invoice_changed');
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
   // الرقم واحد في كل مكان (أحمد 6:54 م): إعادة الإصدار بتوارث مرجع المسودة البديلة (= مرجع الأصلية). الإصدار الجديد (رِلي المنسق 8:03 م): مرجع تسلسلي فريد بيتخزن وقت الإصدار — ممنوع الاشتقاق من المعرف. التحقق من عدم التصادم جوه نفس المعاملة.
   const draftRef=draftId===undefined?null:(await ctx.db.prepare('SELECT reference FROM invoice_drafts WHERE id=?1').bind(draftId).first<{reference:string|null}>())?.reference??null;
@@ -215,7 +215,7 @@ export async function stageDraftInvoiceIssuance(ctx:Ctx,draftId:string,input:unk
   if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const actorArgs=[p.userId,p.role],v=normalize(input,cairoToday(ctx.now)),family=v.family_id;
   if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable','invalid_state');
-  ctx.tx.assert("SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND d.currency=?3 AND d.period_start=?4 AND d.period_end=?5 AND d.due_date=?6 AND d.subtotal=?7 AND d.discount_total=?8 AND d.total=?9 AND h.status='draft'",[id(draftId),family,v.currency,v.period_start,v.period_end,v.due_date,v.subtotal,v.discount_total,v.total]);
+  ctx.tx.assert("SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND d.currency=?3 AND d.period_start=?4 AND d.period_end=?5 AND d.due_date=?6 AND d.subtotal=?7 AND d.discount_total=?8 AND d.total=?9 AND h.status='draft'",[id(draftId),family,v.currency,v.period_start,v.period_end,v.due_date,v.subtotal,v.discount_total,v.total], 'invoice_draft_changed');
   const key=await sha256('invoice:draft:'+draftId),hash=await sha256(JSON.stringify([family,v.period_start,v.period_end,v.due_date,v.currency,v.subtotal,v.discount_total,v.total,v.lines]));
   return stageInvoiceRows(ctx,v,key,hash,actorArgs,draftId);
 }

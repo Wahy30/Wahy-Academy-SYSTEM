@@ -29,10 +29,10 @@ export const fxRatesDaily:DailyHook=async ctx=>{
     const keyed=await db.prepare(`SELECT id,rate_scaled FROM exchange_rates WHERE idempotency_key_hash=?1`).bind(key).first<{id:string;rate_scaled:number}>();
     if(keyed&&(keyed.rate_scaled<DIRECTION_BOUNDS['USD:EGP']![0]||keyed.rate_scaled>DIRECTION_BOUNDS['USD:EGP']![1]))key=await sha256(`fx_auto:${today}:${status}:replaces:${keyed.id}`);
     // A manual rate recorded while the fetch was in flight must win: recheck at commit, never supersede it.
-    if(status!=='held')ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='manual' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[today]);
+    if(status!=='held')ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='manual' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[today], 'exchange_rate_changed');
     // تدقيق ٣٢ M5: أساس المقارنة (آخر صف سليم) لازم يفضل نفسه وقت الـ commit — سعر يدوي بتاريخ رجعي ظهر أثناء الجلب يبطل القرار (الكرون بيفشل مغلق ويتعاد في الدورة الجاية).
-    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[today,last.id]);
-    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[today]);
+    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[today,last.id], 'exchange_rate_changed');
+    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[today], 'exchange_rate_changed');
     ctx.tx.run("INSERT INTO exchange_rates(id,from_currency,to_currency,effective_date,rate_scaled,rate_scale,idempotency_key_hash,created_at,created_by,source,status,fetched_at,raw,carried_from_date) VALUES(?1,'USD','EGP',?2,?3,1000000,?4,?5,'cron:daily',?6,?7,?5,?8,?9)",
       [ulid(),today,rate,key,at,source,status,raw,carried],{entity:'exchange_rates',entityId:'auto:'+today,action:'create',after:{effective_date:today,status,source}});
   };

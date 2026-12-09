@@ -33,9 +33,9 @@ export const EXPENSE_CATEGORY_LIST_SQL="SELECT c.code,h.label,a.number AS number
 export async function expenseCategory(ctx:Ctx,key:string){
   const c=await ctx.db.prepare(CATEGORY).bind(key).first<{version_id:string;account_id:string}>();
   if(!c)return conflict('expense category unavailable','invalid_state');
-  ctx.tx.assert('SELECT 1 FROM ('+CATEGORY+') WHERE version_id=?2 AND account_id=?3',[key,c.version_id,c.account_id]);return c;
+  ctx.tx.assert('SELECT 1 FROM ('+CATEGORY+') WHERE version_id=?2 AND account_id=?3',[key,c.version_id,c.account_id], 'expense_changed');return c;
 }
-export function guardExpense(ctx:Ctx,e:ExpenseState){ctx.tx.assert('SELECT 1 FROM expense_state WHERE expense_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.expense_id,e.id,e.version,e.status]);}
+export function guardExpense(ctx:Ctx,e:ExpenseState){ctx.tx.assert('SELECT 1 FROM expense_state WHERE expense_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.expense_id,e.id,e.version,e.status], 'expense_changed');}
 /** حقول المصروف اللي بتتسجل «قبل» — نفس الحقول اللي بتتسجل «بعد»، فالفرق في الساتر بيبان كامل. */
 export function expenseSnapshot(e:ExpenseState){
   return {status:e.status,category_code:e.category_code,currency:e.currency,amount:e.amount,expense_date:e.expense_date,payee_label:e.payee_label,description:e.description,receipt_ref:e.receipt_ref,journal_id:e.journal_id,posting_date:e.posting_date,reason_code:e.reason_code};
@@ -88,7 +88,7 @@ export async function expensePaid(db:D1Database,id:string){
   const p=await db.prepare('SELECT COALESCE(SUM(amount),0) AS amount FROM expense_payments WHERE expense_id=?1').bind(id).first<{amount:number}>();
   const n=p?.amount??0;if(!Number.isSafeInteger(n)||n<0)return conflict('invalid expense payment total','invalid_state');return n;
 }
-export function guardExpensePaid(ctx:Ctx,id:string,n:number){ctx.tx.assert('SELECT 1 WHERE (SELECT COALESCE(SUM(amount),0) FROM expense_payments WHERE expense_id=?1)=?2',[id,n]);}
+export function guardExpensePaid(ctx:Ctx,id:string,n:number){ctx.tx.assert('SELECT 1 WHERE (SELECT COALESCE(SUM(amount),0) FROM expense_payments WHERE expense_id=?1)=?2',[id,n], 'expense_changed');}
 export function expensePaymentInput(ctx:Ctx,input:unknown){
   const v=fields(input,['expense_id','currency','amount','payment_date','idempotency_key']);
   return {expense_id:sourceId(v.expense_id),currency:currency(v.currency),amount:amount(v.amount),payment_date:expenseDay(ctx,v.payment_date),idempotency_key:v.idempotency_key};

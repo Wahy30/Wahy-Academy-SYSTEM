@@ -33,8 +33,8 @@ async function guardOriginal(ctx:Ctx,e:ExpenseState,unreversed=true){
   if(!e.journal_id||!e.posting_date||!e.category_version_id)return conflict('expense posting unavailable','invalid_state');
   const args=[e.journal_id,e.expense_id,e.currency,e.posting_date];
   if(!await ctx.db.prepare(ORIGINAL).bind(...args).first()||!await ctx.db.prepare(VALID).bind(e.expense_id).first())return conflict('expense does not reconcile','invalid_state');
-  ctx.tx.assert(ORIGINAL,args);ctx.tx.assert(VALID,[e.expense_id]);
-  if(unreversed){if(!await ctx.db.prepare(NO_REVERSE).bind(e.journal_id).first())return conflict('expense already reversed','duplicate_record');ctx.tx.assert(NO_REVERSE,[e.journal_id]);}
+  ctx.tx.assert(ORIGINAL,args, 'ledger_entry_changed');ctx.tx.assert(VALID,[e.expense_id], 'ledger_entry_changed');
+  if(unreversed){if(!await ctx.db.prepare(NO_REVERSE).bind(e.journal_id).first())return conflict('expense already reversed','duplicate_record');ctx.tx.assert(NO_REVERSE,[e.journal_id], 'ledger_entry_changed');}
 }
 async function readReplay(ctx:Ctx,e:ExpenseState){if(!await ctx.db.prepare(VALID).bind(e.expense_id).first())return conflict('expense does not reconcile','invalid_state');return expenseResult(e);}
 export async function confirmExpense(ctx:Ctx,input:unknown){
@@ -51,8 +51,8 @@ export async function confirmExpense(ctx:Ctx,input:unknown){
     if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المنشئ لا يعتمد بنفسه','maker_checker');
     soleOwner=await guardDistinctConfirmer(ctx,creator.created_by,editor.created_by);
   }
-  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft' AND created_by=?3",[id,version,editor.created_by]);
-  ctx.tx.assert("SELECT 1 FROM expenses WHERE id=?1 AND created_by=?2",[id,creator.created_by]);
+  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='draft' AND created_by=?3",[id,version,editor.created_by], 'expense_changed');
+  ctx.tx.assert("SELECT 1 FROM expenses WHERE id=?1 AND created_by=?2",[id,creator.created_by], 'expense_changed');
   if(reason!==null)requireAccountingReason('expense_defer',reason);
   await enabledSource(ctx,'expense');const today=cairoToday(ctx.now);
   if(e.expense_date>today)return conflict('expense date is in the future','field_invalid_format');
@@ -105,7 +105,7 @@ export async function voidExpense(ctx:Ctx,input:unknown){
     if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden', REASON_TEXT.maker_checker, 'maker_checker');
     await guardDistinctConfirmer(ctx,confirmer.created_by,confirmer.created_by);
   }
-  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed' AND created_by=?3",[id,version,confirmer.created_by]);
+  ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed' AND created_by=?3",[id,version,confirmer.created_by], 'expense_changed');
   guardActor(ctx,actor);guardExpense(ctx,e);guardExpensePaid(ctx,id,0);
   const j=await stageJournal(ctx,{source_type:'journal_reversal',source_id:e.journal_id,posting_kind:'reverse',posting_date:day,currency:e.currency,reversal_of:e.journal_id,lines:originals.map(l=>({account_id:l.account_id,category_version_id:l.category_version_id,currency:l.currency,debit:l.credit,credit:l.debit,reverses_line_id:l.id}))});
   stageExpenseHistory(ctx,id,version+1,'voided',e,j.journal_id,e.category_version_id,day,reason,false,e);

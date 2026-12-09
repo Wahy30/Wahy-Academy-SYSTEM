@@ -37,7 +37,7 @@ export async function create(ctx:Ctx,input:unknown){
   requireReasonAdmin(ctx);const b=body(input,['code','label','requires_note','sort_order']),key=code(b.code),name=label(b.label),note=flag(b.requires_note),sort=order(b.sort_order);
   checkOther(key,note);if(await byCode(ctx.db,key))return conflict('rejection reason code already exists','duplicate_record');
   const at=ctx.now.toISOString(),r:Row={id:ulid(),code:key,label:name,active:1,sort_order:sort,requires_note:note,created_at:at,created_by:ctx.tx.actor,updated_at:at};
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payment_rejection_reasons WHERE code=?1)',[key]);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payment_rejection_reasons WHERE code=?1)',[key], 'rejection_reason_changed');
   ctx.tx.run('INSERT INTO payment_rejection_reasons(id,code,label,active,sort_order,requires_note,created_at,created_by,updated_at) VALUES(?1,?2,?3,1,?4,?5,?6,?7,?6)',[r.id,key,name,sort,note,at,r.created_by],{entity:'payment_rejection_reasons',entityId:r.id,action:'create',before:null,after:view(r)});
   try{await ctx.tx.commit();}catch(e){
     if(e instanceof ApiError&&e.code==='conflict'||/billing_rejection_reason_append_only|UNIQUE constraint failed: payment_rejection_reasons\./i.test(String(e)))return conflict('rejection reason code already exists or changed','duplicate_record');
@@ -56,10 +56,10 @@ export async function patch(ctx:Ctx,keyInput:unknown,input:unknown){
   const next:Row={...old,...fields,updated_at:ctx.now.toISOString()};checkOther(key,next.requires_note);
   // Compare all mutable fields as well as the timestamp (two edits can share a millisecond).
   const expected=[old.id,old.code,old.label,old.active,old.sort_order,old.requires_note,old.updated_at];
-  ctx.tx.assert(sameRow,expected);
+  ctx.tx.assert(sameRow,expected, 'rejection_reason_changed');
   if(next.active===0){
     if(!await ctx.db.prepare(otherActive).bind(key).first())return conflict('at least one rejection reason must remain active','invalid_state');
-    ctx.tx.assert(otherActive,[key]);
+    ctx.tx.assert(otherActive,[key], 'rejection_reason_changed');
   }
   ctx.tx.run('UPDATE payment_rejection_reasons SET label=?8,active=?9,sort_order=?10,requires_note=?11,updated_at=?12 WHERE id=?1 AND code=?2 AND label=?3 AND active=?4 AND sort_order=?5 AND requires_note=?6 AND updated_at=?7 AND deleted_at IS NULL',
     [...expected,next.label,next.active,next.sort_order,next.requires_note,next.updated_at],{entity:'payment_rejection_reasons',entityId:old.id,action:'update',before:view(old),after:view(next)});

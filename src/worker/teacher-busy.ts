@@ -5,7 +5,7 @@
 // الحجز (أي وحدة) بيسأل هنا بس — قبل الكتابة (409 واضح)، وتاني جوه نفس الـ batch بـ tx.assert (حجزين متزامنين ← التاني يترفض).
 // فحص في الاتجاهين: التجربة بتشوف الحصص والجداول، والحصة بتشوف التجارب — من غير تعديل كود التجارب.
 // كل المقارنات بلحظات UTC `[start, end)` (CLAUDE.md §٦ schedules «بعد تحويلهم لنفس التوقيت لكل تاريخ»).
-import { ApiError } from '../contracts/api';
+import { ApiError, type ApiErrorReason } from '../contracts/api';
 import type { HandlerTx } from '../contracts/module';
 import { TRIALS_BUSY } from '../modules/trials/queries';
 import { LESSONS_BUSY, SCHEDULES_BUSY, type BusyWho } from '../modules/subscriptions/queries';
@@ -49,6 +49,13 @@ function params(id: string, start: Date, end: Date, excludeId: string) {
 }
 const sqlOf = (s: BusySource, who: BusyWho) => ('teacherId' in who ? s.overlapSql : s.childOverlapSql);
 const idOf = (who: BusyWho) => ('teacherId' in who ? who.teacherId : who.childId);
+/** سبب مستقل لكل مصدر ولكل طرف (D4، ٩ ديسمبر ٢٠٢٦): «البيانات اتغيّرت» مكانش بيقول أي تعارض ولا مع مين. */
+function clashCode(s: BusySource, who: BusyWho): ApiErrorReason {
+  const teacher = 'teacherId' in who;
+  if (s.name === 'trials') return teacher ? 'teacher_trial_clash' : 'child_trial_clash';
+  return teacher ? 'teacher_lesson_clash' : 'child_lesson_clash';
+}
+const reservingCode = (who: BusyWho): ApiErrorReason => ('teacherId' in who ? 'teacher_reservations_changed' : 'child_reservations_changed');
 
 interface Opts {
   exclude?: Exclude;
@@ -82,9 +89,9 @@ async function assertFree(db: D1Database, tx: Pick<HandlerTx, 'assert'>, who: Bu
   const { busy, sources, guards } = await collect(db, who, start, end, o);
   if (busy.length) throw new ApiError('conflict', `${label} is busy in this period (${[...new Set(busy.map((b) => b.source))].join(', ')})`, 'teacher_unavailable');
   for (const s of sources) {
-    tx.assert(`SELECT 1 WHERE NOT EXISTS (${sqlOf(s, who)})`, params(idOf(who), start, end, o.exclude?.source === s.name ? o.exclude.id : ''));
+    tx.assert(`SELECT 1 WHERE NOT EXISTS (${sqlOf(s, who)})`, params(idOf(who), start, end, o.exclude?.source === s.name ? o.exclude.id : ''), clashCode(s, who));
   }
-  for (const g of guards) tx.assert(g.sql, g.params);
+  for (const g of guards) tx.assert(g.sql, g.params, reservingCode(who));
 }
 
 /**
@@ -117,7 +124,7 @@ export function assertFreeAtCommit(tx: Pick<HandlerTx, 'assert'>, who: BusyWho, 
     if (!sql) continue;
     const p = params(idOf(who), start, end, exclude?.source === s.name ? exclude.id : '');
     if (ignoreIds?.length) {
-      tx.assert(`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM (${sql}) WHERE id NOT IN (SELECT value FROM json_each(?6)))`, [...p, JSON.stringify(ignoreIds)]);
-    } else tx.assert(`SELECT 1 WHERE NOT EXISTS (${sql})`, p);
+      tx.assert(`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM (${sql}) WHERE id NOT IN (SELECT value FROM json_each(?6)))`, [...p, JSON.stringify(ignoreIds)], clashCode(s, who));
+    } else tx.assert(`SELECT 1 WHERE NOT EXISTS (${sql})`, p, clashCode(s, who));
   }
 }

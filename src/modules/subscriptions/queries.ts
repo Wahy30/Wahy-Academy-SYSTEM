@@ -208,9 +208,34 @@ interface ProjectionSub {
 }
 
 const RESERVING = `(status = 'active' OR (status = 'paused' AND pause_released_on IS NULL)) AND deleted_at IS NULL`;
-/** لقطة الاشتراكات اللي بتحجز وقت (للمدرس أو الطفل ?1) — id@updated_at@generated_until. ?2 = اللقطة. */
-const reservingSnapshotSql = (col: string) => `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || updated_at || '@' || COALESCE(lessons_generated_until, ''), ',')
+/**
+ * لقطة الاشتراكات اللي بتحجز وقت (للمدرس أو الطفل ?1) — id@updated_at@generated_until. ?2 = اللقطة.
+ *
+ * **مصدر واحد للطرفين (D4، ٩ ديسمبر ٢٠٢٦):** الصفوف من `subscriptions` لوحدها — من غير JOIN على `packages`
+ * أو `schedules`. قبل كده الـSQL كان بيقرا `subscriptions` والـJS كان بيقرا INNER JOIN مع الجدول والباقة،
+ * فأي اشتراك بيحجز وقت ومفيهوش صف جدول حيّ (أو باقة) كان موجود في لقطة الـSQL وغايب من لقطة الـJS،
+ * والشرط كان بيرفض **كل** محاولة إنشاء للمدرس/الطفل ده للأبد برسالة «البيانات اتغيّرت».
+ * كمان `updated_at` الفاضي بقى '' في الطرفين: قبل كده الـSQL كان بيرمي الصف (NULL في group_concat) والـJS بيكتب "null".
+ */
+const reservingSnapshotSql = (col: string) => `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || COALESCE(updated_at, '') || '@' || COALESCE(lessons_generated_until, ''), ',')
   FROM (SELECT id, updated_at, lessons_generated_until FROM subscriptions WHERE ${col} = ?1 AND ${RESERVING} ORDER BY id)), '') = ?2`;
+
+export interface ReservingSnapshotRow { id: string; updated_at: string | null; lessons_generated_until: string | null }
+
+/** نص اللقطة من صفوفها — نفس الترتيب ونفس تعامل الفاضي اللي في `reservingSnapshotSql` بالحرف. */
+export const reservingSnapshot = (rows: readonly ReservingSnapshotRow[]) =>
+  rows.map((r) => `${r.id}@${r.updated_at ?? ''}@${r.lessons_generated_until ?? ''}`).join(',');
+
+/** صفوف اللقطة: `subscriptions` لوحدها — نفس مصدر شرط الـcommit، مش صفوف الـJOIN. */
+export async function reservingSnapshotRows(db: D1Database, who: BusyWho): Promise<ReservingSnapshotRow[]> {
+  const [col, id] = whoCol(who);
+  return (
+    await db
+      .prepare(`SELECT id, updated_at, lessons_generated_until FROM subscriptions WHERE ${col} = ?1 AND ${RESERVING} ORDER BY id`)
+      .bind(id)
+      .all<ReservingSnapshotRow>()
+  ).results;
+}
 export const TEACHER_RESERVING_SNAPSHOT_SQL = reservingSnapshotSql('teacher_id');
 export const CHILD_RESERVING_SNAPSHOT_SQL = reservingSnapshotSql('child_id');
 
@@ -231,14 +256,8 @@ export async function reservingRows(db: D1Database, who: BusyWho): Promise<{ row
       .bind(id)
       .all<ProjectionSub & { updated_at: string }>()
   ).results;
-  const seen = new Set<string>();
-  const parts: string[] = [];
-  for (const r of rows) {
-    if (seen.has(r.sub_id)) continue;
-    seen.add(r.sub_id);
-    parts.push(`${r.sub_id}@${r.updated_at}@${r.lessons_generated_until ?? ''}`);
-  }
-  return { rows, snapshot: parts.join(',') };
+  // اللقطة من صفوف `subscriptions` لوحدها (D4): صفوف الـJOIN دي للفحص بس، مش للقطعة.
+  return { rows, snapshot: reservingSnapshot(await reservingSnapshotRows(db, who)) };
 }
 
 /** التاريخ ده (بتوقيت الجدول) لسه متولدش وجوه فترة الاشتراك (ومش في فترة الإيقاف المؤقت)؟ */

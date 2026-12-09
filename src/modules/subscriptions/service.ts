@@ -398,7 +398,7 @@ export async function create(ctx: Ctx, input: Input) {
   };
   const price = await currentPrice(db, pkg.id, currency, startDate);
   if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
-  tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, currency, startDate, price.amount]);
+  tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, currency, startDate, price.amount], 'price_not_current');
   await checkPlan(ctx, p);
   const { subId, capacity: cap } = await insertSubscription(ctx, p, { priceId: price.id, amount: price.amount, currency }, input);
   tx.emit('subscription.created', { subscriptionId: subId, familyId, childId: child.id });
@@ -510,7 +510,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
   else {
     const price = await currentPrice(db, pkg.id, old.currency, effective);
     if (!price) throw new ApiError('conflict', REASON_TEXT.price_missing, 'price_missing');
-    tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, old.currency, effective, price.amount]);
+    tx.assert(PRICE_CURRENT_SQL, [price.id, pkg.id, old.currency, effective, price.amount], 'price_not_current');
     money = { priceId: price.id, amount: price.amount, currency: old.currency };
   }
   await checkPlan(ctx, p);
@@ -527,7 +527,7 @@ export async function change(ctx: Ctx, subId: string, input: Input, returningRel
     .all<{ id: string }>()).results.map((r) => r.id);
   dropFutureLessons(tx, old.id, now, 'subscription_changed', { generatedOnly: true });
   // H-04: الحصص المستثناة من فحص الجديد = بالظبط اللي الـ UPDATE فوق هيشيلها (لو حصة اتأجلت/اتضافت في النص ← الطلب بيتعاد).
-  tx.assert(DROP_SET_SQL, [old.id, now.toISOString(), JSON.stringify(dropped), dropped.length]);
+  tx.assert(DROP_SET_SQL, [old.id, now.toISOString(), JSON.stringify(dropped), dropped.length], 'lessons_changed');
   await cancelConflicts(db, tx, old, now, false);
   const { subId: newId, capacity: cap } = await insertSubscription(ctx, p, money, input, dropped);
   if (returningReleased) tx.emit('subscription.resumed', { subscriptionId: newId, familyId, replacesSubscriptionId: old.id });

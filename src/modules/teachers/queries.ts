@@ -121,11 +121,12 @@ export const TEACHER_IDS_OF_USER_SQL = 'SELECT id FROM teachers WHERE user_id = 
  * لقطة كل فترات إتاحة المدرس ?1 (id@updated_at مرتبة بالـ id) — مراجعة ChatGPT M-02: تعديلين إتاحة متزامنين
  * (كل واحد لوحده آمن، الاتنين مع بعض يطلّعوا تجربة برّا) ← التاني بيترفض لأن اللقطة اتغيرت (?2 = اللقطة وقت الفحص).
  */
-export const AVAILABILITY_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || updated_at, ',')
+export const AVAILABILITY_SNAPSHOT_SQL = `SELECT 1 WHERE COALESCE((SELECT group_concat(id || '@' || COALESCE(updated_at, ''), ',')
   FROM (SELECT id, updated_at FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL ORDER BY id)), '') = ?2`;
 
-export const availabilitySnapshot = (rows: readonly { id: string; updated_at: string }[]) =>
-  [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((r) => `${r.id}@${r.updated_at}`).join(',');
+/** نفس تعامل `updated_at` الفاضي في الطرفين (COALESCE في SQL و?? '' هنا) — D4، ٩ ديسمبر ٢٠٢٦. */
+export const availabilitySnapshot = (rows: readonly { id: string; updated_at: string | null }[]) =>
+  [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)).map((r) => `${r.id}@${r.updated_at ?? ''}`).join(',');
 
 export async function availabilityOf(db: D1Database, teacherId: string): Promise<AvailabilityRow[]> {
   const { results } = await db

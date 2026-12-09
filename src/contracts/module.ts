@@ -1,7 +1,7 @@
 // عقد الوحدة (CLAUDE.md §٤ «شكل كل وحدة»). أي وحدة جاهزة لازم تطابق ده حرفيًا.
 import type { Context } from 'hono';
 import type { Env } from '../worker/env';
-import type { Authorization, Principal } from './api';
+import type { ApiErrorReason, Authorization, Principal } from './api';
 import type { EventEnvelope, EventName, EventPayloads } from './events';
 import type { RoutePermission } from './permissions';
 
@@ -95,7 +95,7 @@ export interface Tx {
    * شرط قراءة بس (SELECT واحد) بيتفحص جوه نفس الـ batch: لو مرجعش صفوف وقت الـ commit ← الـ batch كله يترفض.
    * مسموح على جداول وحدات تانية (قراءة). مثال: `tx.assert(CANONICAL_FAMILY_SQL, [id])` قبل نقل صفوف لكارت.
    */
-  assert(selectSql: string, params: readonly unknown[]): Tx;
+  assert(selectSql: string, params: readonly unknown[], code?: ApiErrorReason): Tx;
   /** زي assert بس بيتنفذ بعد كل كتابات الـ batch (حالة بعد التعديل): لو مرجعش صف ← الـ batch كله يتلغي. */
   assertAfter(selectSql: string, params: readonly unknown[]): Tx;
   emit<N extends EventName>(name: N, payload: EventPayloads[N]): Ulid;

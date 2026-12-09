@@ -15,7 +15,7 @@ export function bookingBuffer(target: HandlerTx) {
     get pending(){return writes;},
     run(sql:string,params:readonly unknown[],audit:AuditEntry){ops.push(()=>{target.run(sql,params,audit);});writes++;return tx;},
     audit(entry:AuditEntry){ops.push(()=>{target.audit(entry);});return tx;},
-    assert(sql:string,params:readonly unknown[]){ops.push(()=>{target.assert(sql,params);});return tx;},
+    assert(sql:string,params:readonly unknown[],code?:Parameters<HandlerTx['assert']>[2]){ops.push(()=>{target.assert(sql,params,code);});return tx;},
     assertAfter(sql:string,params:readonly unknown[]){ops.push(()=>{target.assertAfter(sql,params);});return tx;},
     expect(table:string,id:string,at:string){ops.push(()=>{target.expect(table,id,at);});return tx;},
     emit<N extends EventName>(name:N,payload:EventPayloads[N]){ops.push(()=>{target.emit(name,payload);});writes++;return ulid();},

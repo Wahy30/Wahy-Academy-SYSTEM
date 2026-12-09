@@ -28,21 +28,40 @@ export const fromRange = (ref: string, weekday: number, start: string, end: stri
   ref, weekday, start, minutes: hm(end) - hm(start), tz,
 });
 
+/** أقل مدة تعتبر «فترة» في الفحص الأسبوعي: أسبوع كامل + هامش ساعتين (لحظة التغيير معروفة بدقة ساعة). */
+const MIN_REGIME_MS = 7 * DAY_MS + 2 * 3_600_000;
+
 /**
  * مجموعات الـ offsets المختلفة لكل المناطق دي من `from` لمدة `days` (الافتراضي سنة + أسبوع).
  * عينات أسبوعية لكل منطقة + بحث ثنائي لحد الساعة عند كل تغيير ← كل فترة بيتاخد منها نقطة.
+ *
+ * ٩ ديسمبر ٢٠٢٦: الفترات اللي بتعيش أقل من أسبوع مش بتترجع خالص. منطقتين بيغيّروا التوقيت في لحظات مختلفة
+ * بيعملوا فترة قصيرة (ساعة–تلات ساعات) بين التغييرين؛ الفحص الأسبوعي كان بيعاملها كأنها سارية طول الأسبوع
+ * فيولّد تعارض مش موجود في أي تاريخ (مثال حقيقي: نيويورك ٠٨:٠٠ ضد دنفر ٠٧:٠٠ — الفترة دي بتعيش ساعتين
+ * ١–٢ الفجر يوم ٢٠٢٧-١١-٠٧ بس). الفترات دي محصورة بين تغييرين أقل من أسبوعين متباعدين، يعني جوّه شبابيك
+ * `transitionWindows` (±٨ أيام) والفحص اليومي (`exactConflicts`/`exactAvailabilityMisses`) بيغطيها بالتحويل الفعلي.
  */
 export function offsetRegimes(zones: readonly string[], from: Date, days = 371): Record<string, number>[] {
   const uniq = [...new Set(zones)];
-  const points = new Set<number>([from.getTime(), ...dstTransitions(uniq, from, days).map((t) => t + 3_600_000)]);
-  const seen = new Map<string, Record<string, number>>();
-  for (const p of points) {
+  const t0 = from.getTime();
+  const end = t0 + days * DAY_MS;
+  const points = [...new Set([t0, ...dstTransitions(uniq, from, days).map((t) => t + 3_600_000)])]
+    .filter((p) => p < end)
+    .sort((a, b) => a - b);
+  const seen = new Map<string, { v: Record<string, number>; ms: number }>();
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i]!;
+    const next = Math.min(i + 1 < points.length ? points[i + 1]! : end, end);
     const v: Record<string, number> = {};
     for (const tz of uniq) v[tz] = offsetMinutes(p, tz);
-    seen.set(JSON.stringify(v), v);
+    const k = JSON.stringify(v);
+    const cur = seen.get(k);
+    if (cur) cur.ms += next - p;
+    else seen.set(k, { v, ms: next - p });
   }
-  return [...seen.values()];
+  return [...seen.values()].filter((x) => x.ms >= MIN_REGIME_MS).map((x) => x.v);
 }
+
 
 /**
  * لحظات تغيير التوقيت (بدقة ساعة — أول لحظة بالـ offset الجديد) لكل المناطق دي من `from` لمدة `days`.

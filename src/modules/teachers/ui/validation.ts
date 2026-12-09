@@ -1,7 +1,10 @@
 import type { FieldProblem, FieldSpec } from '../../../web/form';
 import { canonicalZone, isIanaZone, isLocalTime } from '../../../shared/time';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS, DEFAULT_AVAILABILITY_TZ } from '../keys';
-export interface Teacher { id:string; user_id:string|null; name:string; gender:string; subjects:string[]; languages:string[]; max_weekly_minutes:number; active:boolean; updated_at:string }
+// النوع انتقل لـ`src/shared/teacher-choice` (٩ ديسمبر ٢٠٢٦) عشان شاشات الموديولات التانية تستعمله
+// من غير حافة موديول→موديول. لسه بيتصدّر من هنا زي الأول، فكل الاستيرادات القديمة شغالة.
+import type { Teacher } from '../../../shared/teacher-choice';
+export type { Teacher } from '../../../shared/teacher-choice';
 export interface Slot { id:string; weekday:number; start_local:string; end_local:string; tz:string; updated_at:string }
 export interface Profile { teacher:Teacher; availability:Slot[]; /** 0092 — موجود بس للأدوار اللي ليها subscriptions.attendance. */ default_join_url?:string|null }
 export interface Staff { id:string; name:string; role:string; active:boolean }

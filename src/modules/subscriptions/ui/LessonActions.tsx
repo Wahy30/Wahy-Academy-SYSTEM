@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Me } from '../../../web/api';
 import { permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { canLessonAction, listActionTeachers } from './client';
 import { AttendanceForm } from './AttendanceForm';
 import { SubstituteForm } from './SubstituteForm';

@@ -98,9 +98,11 @@ describe('lesson client guards before any write',()=>{
     const spy=vi.spyOn(teacherClient,'listTeachers'),f=transport({});
     await expect(client.listActionTeachers(without(me(),'teachers.read'),sig)).rejects.toMatchObject(expectedError(403));expect(spy).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
   });
-  it('teacher loader drops inactive and unlinked rows even if lower loader returns them',async()=>{
-    const spy=vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([own,{...other,active:false},{...other,id:'fictional-unlinked',user_id:null},other]);
-    expect(await client.listActionTeachers(me(),sig)).toEqual([own,other]);expect(spy).toHaveBeenCalledWith(me(),'true',sig);
+  it('teacher loader drops inactive rows and keeps unlinked ones for the screen to explain',async()=>{
+    // ٩ ديسمبر ٢٠٢٦: الموقوف بيتشال، واللي من غير حساب بيرجع عشان الشاشة تعرضه معطّل بسببه.
+    const unlinked={...other,id:'fictional-unlinked',user_id:null};
+    const spy=vi.spyOn(teacherClient,'listTeachers').mockResolvedValue([own,{...other,active:false},unlinked,other]);
+    expect(await client.listActionTeachers(me(),sig)).toEqual([own,unlinked,other]);expect(spy).toHaveBeenCalledWith(me(),'true',sig);
   });
 });
 describe('lesson actions DOM and form gates',()=>{
@@ -213,9 +215,14 @@ describe('lesson actions DOM and form gates',()=>{
   it('reschedule converts chosen Cairo date to UTC and shows client preview',async()=>{
     const save=vi.fn();await render(form('reschedule',save));await fill('reschedule','fictional');expect(host.textContent).toContain('القاهرة:');expect(host.textContent).toContain('العميل:');await submit();expect(save).toHaveBeenCalledWith({kind:'reschedule',changed_by_party:'family',starts_at:later.starts_at,note:'fictional'});
   });
-  it('substitute choices exclude same, inactive, unlinked and require explicit selection',async()=>{
+  it('substitute choices exclude same and inactive, keep unlinked disabled with a reason, and require explicit selection',async()=>{
     const save=vi.fn();await render(<SubstituteForm lesson={later} teachers={[own,other,{...other,id:'fictional-inactive',active:false},{...other,id:'fictional-unlinked',user_id:null}]} busy={false} onSubmit={save} onCancel={()=>{}}/>);
-    const box=host.querySelector<HTMLInputElement>('input[role="combobox"]')!;await act(async()=>{box.focus();});expect(searchOptions(host).map(o=>o.dataset.key)).toEqual([other.id]);await submit();expect(save).not.toHaveBeenCalled();await chooseSearchOption(host,box,other.id);await submit();expect(save).toHaveBeenCalledWith({kind:'substitute',teacher_id:other.id});
+    const box=host.querySelector<HTMLInputElement>('input[role="combobox"]')!;await act(async()=>{box.focus();});
+    // ٩ ديسمبر ٢٠٢٦: من غير حساب بقى ظاهر معطّل بسبب، بدل ما يختفي.
+    expect(searchOptions(host).map(o=>o.dataset.key)).toEqual([other.id,'fictional-unlinked']);
+    const unlinkedOption=searchOptions(host).find(o=>o.dataset.key==='fictional-unlinked')!;
+    expect(unlinkedOption.getAttribute('aria-disabled')).toBe('true');expect(unlinkedOption.textContent).toContain(teacherClient.TEACHER_NO_ACCOUNT_REASON);
+    await submit();expect(save).not.toHaveBeenCalled();await chooseSearchOption(host,box,other.id);await submit();expect(save).toHaveBeenCalledWith({kind:'substitute',teacher_id:other.id});
   });
   it('substitute rejects injected nonempty teacher not in offered list before callback',async()=>{
     const save=vi.fn();await render(<SubstituteForm lesson={later} teachers={[other]} busy={false} onSubmit={save} onCancel={()=>{}}/>);

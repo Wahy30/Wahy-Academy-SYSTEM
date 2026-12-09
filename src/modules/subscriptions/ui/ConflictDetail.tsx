@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { errorText, FORBIDDEN_TEXT, HttpError, type Me } from '../../../web/api';
 import { formatInstant } from '../../../web/format';
 import { useDirectory } from '../../../web/directory';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { canLoadConflictTeachers, canResolveConflict, readConflicts, reviewConflict, writeConflict } from './client';
 import { conflictRequest, parseConflict } from './validation';
 import { conflictReasons, conflictResolutions, conflictStatuses } from './ConflictList';

@@ -4,7 +4,7 @@ import { FormViewLayout, FormSheet, RecordStatusBar } from '../../../web/form';
 import { labelFor } from '../../../web/labels';
 import { useDirectory } from '../../../web/directory';
 import { clock12Text, formatDate } from '../../../web/format';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { TimeSide } from './TimeSide';
 import { LessonActions } from './LessonActions';
 import { LessonLinkForm, StartLessonButton } from './LessonLink';

@@ -5,7 +5,7 @@ import { useState, type FormEvent } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { validJoinUrl } from '../keys';
 import { canAttendLesson } from './client';
-import type { Teacher } from '../../teachers/ui/client';
+import type { Teacher } from '../../../shared/teacher-choice';
 import { parseLesson } from './validation';
 import type { Lesson } from './types';
 import { FilterInput } from '../../../web/control-panel/FilterControls';

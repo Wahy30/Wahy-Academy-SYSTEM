@@ -1,4 +1,4 @@
-import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, LabelSelect, ErrorState } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, UnavailablePage, ScreenContainer, SearchSelect, ErrorState } from '../../../web/ui';
 import './billing.css';
 import { useEffect, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
@@ -32,7 +32,7 @@ export function PortalPreview({ me }: { me: Me }) {
     <p className="hint">بتفتح البوابة كأنك ولي أمر لأسرة وهمية (example.com / example.test). مفيش إيميل بيتبعت ومفتاح البوابة مبيتغيرش. الجلسة ساعتين. تقدر تختار أسرة معينة للتجربة.</p>
     {familiesRead.failed && <ErrorState code="network" />}
     {err && <FormNotices items={[{ key: 'err', tone: 'neutral', role: 'alert', content: err }]} />}
-    <LabelSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
+    <SearchSelect label="أسرة التجربة" emptyLabel="أنسب أسرة تلقائيًا (عليها فواتير)" value={pick} onChange={setPick} options={list.map(f => ({key:f.id,label:(f.name ?? 'أسرة تجريبية') + ' · ' + f.invoices + ' فاتورة'}))}/>
     <ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="افتح معاينة البوابة" action={{ visible: true, allowed: !(busy) }} onClick={() => void open()} />
   </Panel>;
 }

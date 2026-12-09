@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ActionButton, ErrorState, LabelSelect, LoadingState, LinkButton, Panel, useConfirm } from '../../../web/ui';
 import { CheckField, TextField } from '../../../web/form';
+import { FormSection } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherMissing, TEACHER_FIELD_LABELS, TEACHER_FIELD_MESSAGES, type TeacherDraft } from './validation';
@@ -18,10 +19,10 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
   async function submit(e:FormEvent){e.preventDefault();if(busy)return;if(missing.length){setInvalid(true);document.getElementById('teacher-'+missing[0])?.focus();return;}if(!teacherBody(draft,original,staff,canLink)){setInvalid(true);return;}if(original&&original.user_id!==null&&draft.user_id!==original.user_id&&!(await ask({title:draft.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;if(original&&draft.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;onSave(draft,staff);}
   return <Panel as="form" variant="card" className="coordination-form" onSubmit={e=>void submit(e)} noValidate><h3>{original?'تعديل ملف المدرس':'إضافة مدرس'}</h3>{confirmNode}
     {invalid&&<ErrorState message={missing.length?'فيه خانات لازم تتملى قبل الحفظ: '+missing.map(k=>TEACHER_FIELD_LABELS[k]).join('، ')+'.':'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.'}/>}
-    <fieldset disabled={busy}><TextField label="اسم المدرس" id="teacher-name" required maxLength={120} invalid={!!fieldMessage('name')} error={fieldMessage('name')} value={draft.name} onChange={v=>update('name',v)}/>
+    <FormSection disabled={busy}><TextField label="اسم المدرس" id="teacher-name" required maxLength={120} invalid={!!fieldMessage('name')} error={fieldMessage('name')} value={draft.name} onChange={v=>update('name',v)}/>
     <LabelSelect id="teacher-gender" label="النوع" required value={draft.gender} options={labels.teacher_genders} message={fieldMessage('gender')} onChange={v=>update('gender',v)}/>
-    <fieldset><legend>المواد</legend>{labels.teacher_subjects.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>)}</fieldset>
-    <fieldset><legend>لغات التدريس</legend>{labels.teacher_languages.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>)}</fieldset>
+    <FormSection legend="المواد">{labels.teacher_subjects.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.subjects.includes(l.key)} onChange={()=>toggle('subjects',l.key)}/>)}</FormSection>
+    <FormSection legend="لغات التدريس">{labels.teacher_languages.map(l=><CheckField key={l.key} ariaLabel={l.label} label={l.label} checked={draft.languages.includes(l.key)} onChange={()=>toggle('languages',l.key)}/>)}</FormSection>
     <TextField label="الحد الأسبوعي بالدقائق" id="teacher-max_weekly_minutes" type="number" required min={1} max={10080} step={1} invalid={!!fieldMessage('max_weekly_minutes')} error={fieldMessage('max_weekly_minutes')} value={draft.max_weekly_minutes} onChange={v=>update('max_weekly_minutes',v)}/>
     <CheckField ariaLabel="نشط" label="نشط" checked={draft.active} onChange={v=>update('active',v)}/>
     {original&&original.active!==draft.active&&<p className="hint">{draft.active?'التفعيل بيرفع تعليق الحساب المرتبط بس، لو فيه. الجلسات القديمة المعلقة مش بترجع.':'الإيقاف العادي ممكن يترفض لو فيه حجوزات. استخدم تعليق الطوارئ للضرورة بس.'}</p>}
@@ -30,5 +31,5 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
     {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
-    </fieldset><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ الملف" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
+    </FormSection><div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={busy} label="حفظ الملف" /><LinkButton type="button" disabled={busy} onClick={onCancel}>رجوع</LinkButton></div></Panel>;
 }

@@ -1,5 +1,7 @@
 import type { FieldProblem, FieldSpec } from '../../../web/form';
-import { canonicalZone, isIanaZone, isLocalTime } from '../../../shared/time';
+import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shared/time';
+import { CURRENCIES, type Currency } from '../../../contracts/types';
+import { parseMinor } from '../../../shared/ui/money';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS, DEFAULT_AVAILABILITY_TZ } from '../keys';
 // النوع انتقل لـ`src/shared/teacher-choice` (٩ ديسمبر ٢٠٢٦) عشان شاشات الموديولات التانية تستعمله
 // من غير حافة موديول→موديول. لسه بيتصدّر من هنا زي الأول، فكل الاستيرادات القديمة شغالة.
@@ -107,3 +109,30 @@ export function suspendBody(reason:string,note:string,teacher:Teacher):{reason_k
   if(!hasKey(SUSPEND_REASON_KEYS,reason)||clean.length<5||clean.length>300)return null;
   return {reason_key:reason,note:clean,expected_updated_at:teacher.updated_at};
 }
+
+/** سعر ساعة المدرس (0209): سعر جديد بتاريخ سريان، والقديم بيفضل — مفيش تعديل ولا حذف. */
+export interface Rate { id:string; rate_per_hour:number; currency:string; effective_from:string; updated_at:string }
+export type RateDraft={amount:string;currency:string;effective_from:string};
+/**
+ * مبلغ السعر ← قروش. **الصفر مقبول** (قرار المنسق ٩ ديسمبر، ناقل عن أحمد: السيرفر بيقبل `rate_per_hour >= 0`
+ * ومدرس متطوع بسعر صفر حالة حقيقية) — فالشاشة مش أضيق من السيرفر. `parseMinor` بتاعت المدفوعات بتفضل
+ * أكبر من صفر لأن الفاتورة بصفر مالهاش معنى؛ القاعدة هنا أوسع عن قصد.
+ */
+export function rateMinor(input:string):number|null{
+  const s=input.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
+  if(!/^\d{1,13}(?:\.\d{1,2})?$/.test(s))return null;
+  const [whole='',fraction='']=s.split('.'),n=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+  return n<=BigInt(Number.MAX_SAFE_INTEGER)?Number(n):null;
+}
+/** حقول «سعر جديد»: المبلغ والقروش والتاريخ. القواعد بمفاتيح الكتالوج، والشاشة بتربط بس. */
+export const rateFields=(today:string):FieldSpec<RateDraft>[]=>[
+  { name:'amount', label:'سعر الساعة', id:'rate-amount', required:true, rule:(value)=>rateMinor(value)===null?'rateAmount':null },
+  { name:'effective_from', label:'تاريخ السريان', id:'rate-from', required:true, kind:'date', rule:(value)=>value>=today?null:'dateTooEarly' },
+];
+/** نفس قواعد الشاشة، على السيرفر: المبلغ بالقرش عدد صحيح (صفر مسموح)، والعملة من القايمة، والتاريخ ISO. */
+export function rateBody(d:RateDraft):{rate_per_hour:number;currency:string;effective_from:string}|null{
+  const minor=rateMinor(d.amount);
+  if(minor===null||!CURRENCIES.includes(d.currency as Currency)||!isIsoDate(d.effective_from))return null;
+  return {rate_per_hour:minor,currency:d.currency,effective_from:d.effective_from};
+}
+export const orderedRates=(rows:readonly Rate[])=>[...rows].sort((a,b)=>compareText(b.effective_from,a.effective_from)||compareText(b.id,a.id));

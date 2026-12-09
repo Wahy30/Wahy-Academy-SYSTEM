@@ -2,9 +2,10 @@ import { api, HttpError, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { loadLabels, type Label } from '../../../web/labels';
 import { canonicalZone, isIanaZone, isIsoDate, isLocalTime } from '../../../shared/time';
+import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { validJoinUrl } from '../../subscriptions/keys';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, OCCURRENCES_MAX_DAYS } from '../keys';
-import { orderedSlots, orderedTeachers, periodIds, periodKey, periodRanges, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft } from './validation';
+import { orderedRates, orderedSlots, orderedTeachers, periodIds, periodKey, periodRanges, slotChange, suspendBody, teacherBody, type Profile, type Teacher, type Slot, type Staff, type Range, type TeacherDraft, type SlotDraft, type Rate } from './validation';
 // القاعدة نفسها انتقلت لـ`src/shared/teacher-choice` (٩ ديسمبر ٢٠٢٦) — الشاشات بتستوردها من هناك،
 // والـre-export ده بيسيب أي استيراد قديم شغال.
 export { TEACHER_NO_ACCOUNT_REASON, teacherBookable, teacherChoice, teacherChoices } from '../../../shared/teacher-choice';
@@ -12,7 +13,10 @@ export { TEACHER_NO_ACCOUNT_REASON, teacherBookable, teacherChoice, teacherChoic
 export const TEACHER_NOT_LINKED_MESSAGE = 'المدرس ده لسه من غير حساب دخول، فمش بيقدر يستلم حصص. كلّم المالك يفعّله، أو اختار مدرس تاني.';
 export const teacherAccountLabel = (t: { user_id: string | null }): string => t.user_id ? 'الحساب: مفتوح' : 'الحساب: لسه من غير حساب دخول';
 
-export type { Profile, Teacher, Slot, Staff } from './validation';
+export type { Profile, Teacher, Slot, Staff, Rate, RateDraft } from './validation';
+// م14: قواعد سعر الساعة بتتقرا من مكان واحد — الشاشة بتستوردها من هنا مع دوال الشبكة،
+// عشان حافة الشِل→الموديول تفضل استيراد واحد (البيسلاين +١ بالظبط).
+export { rateBody, rateFields, rateMinor, orderedRates } from './validation';
 export const teacherCatalogs=['teacher_subjects','teacher_languages','teacher_genders','teacher_suspend_reasons'] as const;
 export type TeacherLabels=Record<(typeof teacherCatalogs)[number],Label[]>;
 export const readTeachers=(me:Me)=>{const s=permissionScope(me,'teachers.read');return s==='all'||s==='own';};
@@ -178,4 +182,35 @@ export async function getOccurrences(me:Me,t:Teacher,from:string,days:number,cli
   if(!record(v)||v.teacher_id!==t.id||v.from!==from||v.days!==days||typeof v.active!=='boolean'||v.client_tz!==(clientTz||null)||!Array.isArray(v.occurrences))throw malformed();
   if(!v.active)return [];
   return v.occurrences.map(occurrence).sort((a,b)=>a.starts_at.localeCompare(b.starts_at)||a.ends_at.localeCompare(b.ends_at));
+}
+
+/**
+ * 0209 — أسعار الساعة. القراءة لصاحب `payroll.read` بنطاق **كامل** (مالك/إدارة/محاسب)،
+ * والكتابة لصاحب `payroll.manage` (مالك/إدارة) — زي راوت السيرفر بالحرف.
+ * نطاق «own» بتاع المدرس مش مفتوح هنا عن قصد: السيرفر بيسمح بيه، والخطة بتقول شاشة «مرتبي» مش متاحة دلوقتي،
+ * وده قرار أحمد مش قراري (مسجّل كسؤال في التقرير).
+ */
+export const readRates=(me:Me)=>permissionScope(me,'payroll.read')==='all';
+export const writeRates=(me:Me)=>permissionScope(me,'payroll.manage')==='all';
+function parseRate(v:unknown):Rate {
+  if(!record(v)||!nonempty(v.id)||typeof v.rate_per_hour!=='number'||!Number.isSafeInteger(v.rate_per_hour)||v.rate_per_hour<0||!CURRENCIES.includes(v.currency as Currency)||!isIsoDate(v.effective_from)||!version(v.updated_at))throw malformed();
+  return {id:v.id,rate_per_hour:v.rate_per_hour,currency:v.currency as string,effective_from:v.effective_from,updated_at:v.updated_at};
+}
+const ratesOf=(data:unknown):Rate[]=>{
+  if(!record(data)||!Array.isArray(data.rates))throw malformed();
+  const rows=orderedRates(data.rates.map(parseRate));
+  if(new Set(rows.map(r=>r.id)).size!==rows.length)throw malformed();
+  return rows;
+};
+export async function listRates(me:Me,teacherId:string,signal:AbortSignal):Promise<Rate[]>{
+  if(!readRates(me))throw denied();
+  return ratesOf(await api<unknown>('GET',teacherPath(teacherId)+'/rates',undefined,signal));
+}
+/** سعر جديد بس: مفيش تعديل ولا حذف — القديم بيفضل شاهد على الفترات اللي فاتت. */
+export async function saveRate(me:Me,teacherId:string,body:{rate_per_hour:number;currency:string;effective_from:string},signal:AbortSignal):Promise<Rate[]>{
+  if(!writeRates(me))throw denied();
+  const rows=ratesOf(await api<unknown>('POST',teacherPath(teacherId)+'/rates',body,signal));
+  // التأكيد: السعر اللي طلبناه موجود فعلًا في اللي رجع (نفس المبلغ والعملة والتاريخ).
+  if(!rows.some(r=>r.rate_per_hour===body.rate_per_hour&&r.currency===body.currency&&r.effective_from===body.effective_from))throw malformed();
+  return rows;
 }

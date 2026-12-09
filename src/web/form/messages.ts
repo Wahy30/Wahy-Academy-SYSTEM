@@ -51,6 +51,8 @@ export const FORM_MESSAGES = {
   /** الصف نفسه: قيمة مش مقبولة. */
   groupItemInvalidRow: ({ params }: FormMessageContext) => `${params?.item ?? ''} ده مش صحيح. اكتبه بالأرقام بس، من غير مسافات أو رموز.`,
   /** مبلغ فلوس: أرقام بالفاصلة العشرية وأكبر من صفر — نص ومسافة وفاصلة وسالب وصفر كلهم بيقفوا هنا. */
+  // م14: سعر الساعة — الصفر مقبول (مدرس متطوع)، فالنص مش بيقول «أكبر من صفر» زي moneyAmount.
+  rateAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00. الصفر مقبول للمدرس المتطوع.`,
   moneyAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00، وأكبر من صفر.`,
   /** مبلغ أكبر من المتبقي المسموح. `params.max` جاهز بالتنسيق (مثلاً «500.00 EGP»). */
   moneyOverMax: ({ label, params }: FormMessageContext) => `${label} أكبر من المتبقي (${params?.max ?? ''}). اكتب مبلغ أقل.`,

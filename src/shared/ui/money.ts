@@ -18,3 +18,14 @@ export function moneyText(amount: unknown, currency?: unknown): string {
   const suffix = validCurrency(currency) ? ' ' + currency : '';
   return (n < 0n ? '\u2212' : '') + whole + '.' + fraction + suffix;
 }
+
+/**
+ * المبلغ المكتوب (نص) ← قروش (عدد صحيح). أرقام عربية/فارسية مقبولة، وأقصى خانتين عشريتين، وأكبر من صفر.
+ * انتقلت هنا من `billing/ui/money` (٩ ديسمبر ٢٠٢٦) عشان شاشات موديولات تانية تستعملها من غير حافة موديول→موديول.
+ */
+export function parseMinor(input:string):number|null {
+  const s=input.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
+  if(!/^\d{1,16}(?:\.\d{1,2})?$/.test(s))return null;
+  const [whole='',fraction='']=s.split('.'),n=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+  return n>0n&&n<=BigInt(Number.MAX_SAFE_INTEGER)?Number(n):null;
+}

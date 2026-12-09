@@ -71,6 +71,7 @@ const Expenses = lazy(() => import('../modules/billing/ui/Expenses').then(m => (
 const Payroll = lazy(() => import('../modules/billing/ui/Payroll').then(m => ({ default: m.Payroll }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const Prices = lazy(() => import('../modules/billing/ui/Prices').then(m => ({ default: m.Prices })));
 const Staff = lazy(() => import('../modules/billing/ui/Staff').then(m => ({ default: m.Staff })));
+const TeacherRates = lazy(() => import('./TeacherRates').then(m => ({ default: m.TeacherRates })));
 const StaffPayroll = lazy(() => import('../modules/billing/ui/StaffPayroll').then(m => ({ default: m.StaffPayroll })));
 const AdSpend = lazy(() => import('../modules/billing/ui/AdSpend').then(m => ({ default: m.AdSpend }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
 const LedgerReports = lazy(() => import('../modules/billing/ui/LedgerReports').then(m => ({ default: m.LedgerReports }))); // أداء: الشاشات الثقيلة بتتحمل عند فتحها بس
@@ -123,6 +124,7 @@ function PageContent({ page, me, refresh, familyId, openFamily, openDraftEditor,
     case 'adSpend': return <AdSpend me={me} />;
     case 'staff': return <Staff me={me} onOpenPayroll={canOpenPage(me, 'staffPayroll') ? () => navigate('staffPayroll') : undefined} />;
     case 'staffPayroll': return <StaffPayroll me={me} />;
+    case 'teacherRates': return <TeacherRates me={me} />;
     case 'payroll': return <Payroll me={me} record={args.record} onOpen={(id) => navigate('payroll', { record: id })} onBack={() => navigate('payroll')} />;
     case 'payrollRead': return <Payroll me={me} mode="read" record={args.record} onOpen={(id) => navigate('payrollRead', { record: id })} onBack={() => navigate('payrollRead')} />;
     case 'payrollOwn': return <Payroll me={me} mode="own" record={args.record} onOpen={(id) => navigate('payrollOwn', { record: id })} onBack={() => navigate('payrollOwn')} />;

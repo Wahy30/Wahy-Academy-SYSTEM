@@ -1,14 +1,9 @@
 import { type Allocation } from './client';
-import { moneyText } from '../../../shared/ui/money';
+import { moneyText, parseMinor } from '../../../shared/ui/money';
 import { formMessage, type FormMessageKey } from '../../../web/form';
 export { moneyText };
-// Both contract currencies use two minor-unit digits. Never multiply a floating decimal by 100.
-export function parseMinor(input:string):number|null {
-  const s=input.trim().replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,c=>String(c.charCodeAt(0)-0x6f0)).replace('٫','.');
-  if(!/^\d{1,16}(?:\.\d{1,2})?$/.test(s))return null;
-  const [whole='',fraction='']=s.split('.'),n=BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
-  return n>0n&&n<=BigInt(Number.MAX_SAFE_INTEGER)?Number(n):null;
-}
+// القاعدة نفسها في `src/shared/ui/money` (٩ ديسمبر ٢٠٢٦) — إعادة التصدير دي بتسيب كل استيراد قديم شغال.
+export { parseMinor } from '../../../shared/ui/money';
 /** أكبر مبلغ ممكن في أي خانة فلوس (Number.MAX_SAFE_INTEGER بالقروش) — الرسالة بتقوله للمستخدم بالرقم. */
 export const MONEY_MAX_TEXT='90,071,992,547,409.91';
 /**

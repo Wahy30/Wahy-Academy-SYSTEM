@@ -328,10 +328,7 @@ table > tfoot > tr::before { content: ''; display: table-cell; border-bottom: 1p
    والباقي فراغ: 232.5px على كل جنب عند ١٩٢٠. نفس قرار 7 ديسمبر اللي شال السقف من سجل المصروف،
    بس على شاشة القراءة لوحدها — فورم المرتب بيفضل بسقفه عشان يفضل مقروء. الكلاس بييجي من mode. */
 .payroll-screen.payroll-read { max-width: none; margin-inline: 0; }
-.billing-screen .screen-heading h2, .billing-form .screen-heading h2, .reports-screen .screen-heading h2, .followup-screen .screen-heading h2, .decision-screen .screen-heading h2 { font-size: 1.55rem; color: var(--ink); }
 .config-panel, .billing-panel, .reports-panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); }
-.config-panel h3, .config-form legend, .billing-panel h3, .billing-form legend { color: var(--ink); }
-.billing-screen label, .billing-dialog label, .billing-field-label { color: var(--ink-2); }
 .billing-screen input, .billing-screen select, .billing-form input, .billing-form select, .billing-dialog select, .billing-dialog textarea { border-color: var(--border-strong); border-radius: var(--radius); min-height: 40px; }
 /* شكل التابات الوحيد (قرار 8 ديسمبر 2026): نفس خط أودو بتاع Notebook — خط واحد تحت، والنشط بس ليه إطار وبيقعد على الخط.
    متغيرات من tokens.css بس؛ مفيش override على مستوى شاشة. */

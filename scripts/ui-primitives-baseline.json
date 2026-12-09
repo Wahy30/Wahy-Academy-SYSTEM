@@ -26,7 +26,7 @@
     "fieldset_disable_group": 0,
     "raw_table": 1
   },
-  "max_state_text_exceptions": 12,
+  "max_state_text_exceptions": 11,
   "state_text_exceptions": [
     {
       "path": "src/modules/billing/ui/AdSpend.tsx",
@@ -67,11 +67,6 @@
       "path": "src/modules/meta/ui/MetaCapi.tsx",
       "text": "مفيش مفتاح محفوظ لسه",
       "reason": "شرح حالة الربط فوق خانة المفتاح (محفوظ/مش محفوظ) — جملة إرشاد، مش حالة فاضي."
-    },
-    {
-      "path": "src/modules/core/ui/BackupSettings.tsx",
-      "text": "مفيش نسخة لسه",
-      "reason": "قيمة بديلة جوه خانة بيانات (dd/جملة قيمة)، مش حالة فاضي لقايمة أو قسم — مكانها جوّه السطر نفسه."
     },
     {
       "path": "src/modules/reports/ui/DecisionMetrics.tsx",

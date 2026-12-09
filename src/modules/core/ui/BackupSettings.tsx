@@ -1,5 +1,5 @@
 // Ahmed 29 Nov 2026: automatic encrypted backup copy to Google Drive, controlled from settings.
-import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, DetailList, DetailItem } from '../../../web/ui';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
@@ -45,11 +45,11 @@ export function BackupSettings({ me }: { me: Me }) {
       <p className="hint">النسخ الأساسي تلقائي عند Cloudflare (النسخ الاحتياطي بنقطة زمنية): تقدر ترجّع القاعدة لأي لحظة في آخر 30 يوم. وفوقه نسخة مشفرة بتتبعت لـ Google Drive بتاعك.</p></div>
       {d && <ActionButton shape="legacy" reasonVisible={false} className="config-secondary" label="اعمل نسخة دلوقتي" action={{ visible: true, allowed: !(busy || !d.configured) }} onClick={() => void run()} />}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {d && <dl className="backup-status">
-      <dt>ربط Google Drive</dt><dd>{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</dd>
-      <dt>آخر نسخة</dt><dd>{d.last ? `${STATE[d.last.status] ?? 'مش معروف'}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</dd>
-      {d.last?.error && <><dt>سبب الفشل</dt><dd>{d.last.error}</dd></>}
-    </dl>}
+    {d && <DetailList variant="pairs" baseClassName="">
+      <DetailItem label="ربط Google Drive">{link.linked ? `مربوط${link.linked_at ? ' من ' + formatInstant(link.linked_at) : ''} · الملفات في فولدر «Wahy Academy Backups»` : link.linking ? 'بنكمل الربط…' : 'لسه مش مربوط'}</DetailItem>
+      <DetailItem label="آخر نسخة">{d.last ? `${STATE[d.last.status] ?? 'مش معروف'}${d.last.date ? ' · ' + d.last.date : ''}${d.last.finished_at ? ' · خلصت ' + formatInstant(d.last.finished_at) : ''}${d.last.files ? ` · ${d.last.files} ملف` : ''}` : 'مفيش نسخة لسه'}</DetailItem>
+      {d.last?.error && <DetailItem label="سبب الفشل">{d.last.error}</DetailItem>}
+    </DetailList>}
     {d && d.can_link && link.source !== 'secrets' && <div className="drive-link">
       {link.error && <FormNotices items={[{ key: 'link-error', tone: 'config', role: 'alert', content: link.error }]} />}
       {(!link.client_saved || editClient) && <>

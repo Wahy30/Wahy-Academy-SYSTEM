@@ -1,5 +1,5 @@
 // المرحلة 4: ربط PayPal من الإعدادات (قاعدة v2.3) — للمالك بس. القيم السرية مبترجعش للشاشة أبدًا.
-import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, LabelSelect } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, ErrorState, LoadingState, LabelSelect, DetailList, DetailItem } from '../../../web/ui';
 import '../../../shared/ui/config.css'; // عناصر الإعدادات المشتركة (G): من غير اعتماد على ستايل الفواتير
 import { useState } from 'react';
 import { api, errorText } from '../../../web/api';
@@ -28,11 +28,11 @@ export function PayPalConnection() {
     <h3 id="paypal-h">روابط الدفع (PayPal)</h3>
     <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
-    {d && <dl className="backup-status">
-      <dt>الحالة</dt><dd>{d.configured ? (d.enabled ? 'متفعل' : 'متسجل ومش متفعل') : 'مش مربوط'} · {d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)'}</dd>
-      <dt>اختبار الاتصال</dt><dd>{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · ' + (ERR[d.test_error] ?? 'مشكلة مش معروفة') : ''}{d.tested_at ? ' · ' + formatInstant(d.tested_at) : ''}</dd>
-      <dt>الروابط</dt><dd>{Object.entries(d.links ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</dd>
-    </dl>}
+    {d && <DetailList variant="pairs" baseClassName="">
+      <DetailItem label="الحالة">{d.configured ? (d.enabled ? 'متفعل' : 'متسجل ومش متفعل') : 'مش مربوط'} · {d.mode === 'live' ? 'حقيقي (Live)' : 'تجربة (Sandbox)'}</DetailItem>
+      <DetailItem label="اختبار الاتصال">{TEST[d.test_status] ?? 'مش معروف'}{d.test_error ? ' · ' + (ERR[d.test_error] ?? 'مشكلة مش معروفة') : ''}{d.tested_at ? ' · ' + formatInstant(d.tested_at) : ''}</DetailItem>
+      <DetailItem label="الروابط">{Object.entries(d.links ?? {}).map(([k, v]) => `${k}: ${v}`).join(' · ') || 'لسه مفيش'}</DetailItem>
+    </DetailList>}
     {d && !d.key_available && <p role="alert">السيستم مش متظبط للتشغيل: مفتاح التشفير ناقص. المالك هو اللي يظبطه من إعدادات السيستم.</p>}
     {d && <div className="drive-fields">
       <p className="hint">من <a href="https://developer.paypal.com/dashboard/applications" target="_blank" rel="noreferrer">PayPal Developer</a> اعمل تطبيق (App) في PayPal وابدأ بـ Sandbox، وانسخ معرّف التطبيق والمفتاح السري للتطبيق هنا. القيم بتتشفر ومبترجعش للشاشة.</p>

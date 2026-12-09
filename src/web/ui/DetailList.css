@@ -1,0 +1,18 @@
+/* شكل «مفتاح/قيمة» (توحيد الكومبوننتس، ٩ ديسمبر ٢٠٢٦): كان `.backup-status` في `styles.css` كقاعدة
+   على مستوى الشاشة، وكان بيستخدم في ٣ شاشات. الشكل بقى ملك الكومبوننت، والكلاس القديم بيتشال
+   بعد ما التلات مواقع تتحول. */
+[data-detail-variant='pairs'] {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: .35rem 1rem;
+  margin: .75rem 0;
+}
+
+[data-detail-variant='pairs'] dt {
+  color: var(--muted, var(--c-text-strong));
+  font-weight: 600;
+}
+
+[data-detail-variant='pairs'] dd {
+  margin: 0;
+}

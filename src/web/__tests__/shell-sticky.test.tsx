@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 // QA جيميناي 4 ديسمبر 2026: الصفحة كانت بتتوسّع لـ533px على 390 بسبب الدرج المخفي وأزرار الهيدر،
 // وشريط التحكم كان بيختفي مع السكرول. القواعد دي مثبتة هنا.
 const css = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../list/list.css', import.meta.url), 'utf8') + readFileSync(new NodeURL('../control-panel.css', import.meta.url), 'utf8');
+const tokensCss = readFileSync(new NodeURL('../tokens.css', import.meta.url), 'utf8');
 const rules = (() => {
   const sheet = css.replace(/\/\*[\s\S]*?\*\//g, '');
   return sheet.split('}').map(chunk => {
@@ -33,7 +34,10 @@ it('الشل ما بيوسّعش الصفحة على الموبايل: الدر�
 // بـ0 جوه حاوية الجدول (هي الـscrollport)، والحماية من شريط الصفحة بتفضل scroll-padding على html.
 it('شريط التحكم ثابت تحت النافبار، ورأس الجدول بيلتصق جوه حاويته مش بإزاحة', () => {
   expect(decl('.wahy-odoo-panel', 'position')).toBe('sticky');
-  expect(decl('.wahy-odoo-panel', 'top')).toBe('var(--shell-bar-h, 0px)');
+  // ٩ ديسمبر ٢٠٢٦: القاعدة بتقرا التوكن من غير fallback — والتوكن معرّف في tokens.css،
+  // فالقيمة اللي بعد الفاصلة كانت ميتة. التست بيتأكد من الاتنين.
+  expect(decl('.wahy-odoo-panel', 'top')).toBe('var(--shell-bar-h)');
+  expect(tokensCss).toMatch(/:root\s*\{[^}]*--shell-bar-h:\s*46px/);
   expect(decl('.wahy-odoo-panel', 'z-index')).toBe('25');
   expect(decl('.shell-bar', 'position')).toBe('sticky');
   expect(decl('.shell-bar', 'top')).toBe('0');

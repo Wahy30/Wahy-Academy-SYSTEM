@@ -6,6 +6,7 @@ import { expect, it } from 'vitest';
 
 const css = readFileSync(new NodeURL('../../modules/billing/ui/billing.css', import.meta.url), 'utf8');
 const statusCss = readFileSync(new NodeURL('../form/statusbar.css', import.meta.url), 'utf8');
+const stylesCss = readFileSync(new NodeURL('../styles.css', import.meta.url), 'utf8');
 const rule = (selector: string, source = css) => {
   const i = source.indexOf(selector + ' {');
   if (i < 0) return null;
@@ -29,7 +30,11 @@ it('شريط الحالة: قواعد الحالة النشطة، وإجراءا
   expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*position:\s*fixed/);
   expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*bottom:\s*0/);
   expect(mobile).toMatch(/\[data-actions="open"\]\s*\.wahy-form-state-actions\s*\{[^}]*max-height:\s*70vh/);
-  expect(mobile).toMatch(/\.wahy-form-state-actions\s*>\s*\*\s*\{[^}]*min-height:\s*44px/);
+  // ٩ ديسمبر ٢٠٢٦: الارتفاع بقى من التوكن مش رقم مكتوب — والتوكن نفسه لازم يبقى معرّف في :root،
+  // فلو حد شاله التست بيحمرّ بدل ما يعدّي على قاعدة بتقرا قيمة مش موجودة.
+  expect(mobile).toMatch(/\.wahy-form-state-actions\s*>\s*\*\s*\{[^}]*min-height:\s*var\(--control-min-h\)/);
+  expect(stylesCss).toMatch(/:root\s*\{[^}]*--control-min-h:\s*30px/);
+  expect(stylesCss).toMatch(/:root\s*\{\s*--control-min-h:\s*44px/);
   expect(mobile).toMatch(/white-space:\s*nowrap/);
 });
 

@@ -18,7 +18,7 @@ export function EmailTemplates() {
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null);
   const list = resource.status === 'ready' && Array.isArray(resource.data?.templates) ? resource.data.templates : [];
   const save = async (key: string) => { setBusy(true); setNotice(null); try { await api('PATCH', '/email/templates/' + key, draft); edit.closePanel(); setNotice('اتحفظ.'); reload(); } catch (e) { setNotice(errorText(e)); } finally { setBusy(false); } };
-  return <Panel variant="config-card" aria-labelledby="email-tpl-h">
+  return <Panel variant="config-card" aria-labelledby="email-tpl-h" data-form-density="compact">
     <h3 id="email-tpl-h">نصوص الإيميلات</h3>
     <p className="hint">المتغيرات: {'{parent_first_name}'} {'{amount}'} {'{link}'} {'{due_date}'} {'{unsubscribe_link}'}. أهالي أمريكا بيتكلموا إنجليزي غالبًا، فالنصوص الافتراضية إنجليزي.</p>
     <ul className="plain-list">{list.map((t) => <li key={t.template_key}>

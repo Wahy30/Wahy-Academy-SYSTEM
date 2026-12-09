@@ -24,7 +24,7 @@ export function PayPalConnection() {
     await api('POST', '/paylinks/connection', body);
     setSecret(''); setClientId(''); setNotice({ ok: true, text: 'اتحفظ.' });
   });
-  return <Panel variant="config-card" aria-labelledby="paypal-h">
+  return <Panel variant="config-card" aria-labelledby="paypal-h" data-form-density="compact">
     <h3 id="paypal-h">روابط الدفع (PayPal)</h3>
     <p className="hint">السيستم بيعمل فاتورة PayPal برابط دفع لفاتورة الدولار. لما PayPal يأكد إن الفلوس وصلت، بتظهر «طلب دفعة» في شاشة طلبات الدفع وتأكدها الإدارة بنفسها. مفيش بيانات بطاقة بتعدي على السيستم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

@@ -41,7 +41,7 @@ export function MetaCapi() {
     setToken('');
     void act('POST', path, body, 'اتحفظ. اختبر الاتصال.').then(() => setF({}));
   }
-  return <Panel className="meta-connection" dir="rtl" aria-labelledby="capi-title">
+  return <Panel className="meta-connection" dir="rtl" aria-labelledby="capi-title" data-form-density="compact">
     <header className="meta-connection-header"><div><h3 id="capi-title">ميتا: ربط التحويلات والجماهير</h3><p className="hint">بيتبعت لميتا: عميل مؤهل، تجربة محجوزة، تجربة حضرت، ودفع بقيمته. رقم وإيميل ولي الأمر بس ومشفرين. مفيش أي بيانات عن الطفل.</p></div>{d && <StatusBadge tone={d.capi_enabled ? 'success' : d.configured ? 'warning' : 'neutral'}>{d.capi_enabled ? 'الإرسال شغال' : d.configured ? 'محفوظ (الإرسال مقفول)' : 'مش مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>

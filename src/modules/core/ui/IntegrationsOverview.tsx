@@ -112,7 +112,7 @@ function cardHealth(key: IntegrationKey, r: Resource<unknown>): Health | null {
 }
 
 export function IntegrationsOverview({ selected, onSelect }: { selected: IntegrationKey | null; onSelect: (k: IntegrationKey) => void }) {
-  return <section className="integrations-overview" aria-labelledby="integrations-h">
+  return <section className="integrations-overview" aria-labelledby="integrations-h" data-form-density="compact">
     <header><h3 id="integrations-h">الربط مع الخدمات الخارجية</h3>
       <p className="hint">كل بيانات الربط بتتحفظ مشفرة ومبترجعش للشاشة تاني. «اختبار الاتصال» بيشتغل في الخلفية، فممكن تاخد دقيقة.</p></header>
     <div className="integrations-grid">{INTEGRATIONS.map((it) => <IntegrationCard key={it.key} item={it} selected={selected === it.key} onManage={() => onSelect(it.key)} />)}</div>

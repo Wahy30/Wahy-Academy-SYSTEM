@@ -28,13 +28,13 @@ describe('billing screen pilot',()=>{
   it('خانة المبلغ بتقول السبب والقيمة المسموحة',()=>{
     expect(moneyInputError('4800')).toBeNull();
     expect(moneyInputError('4800.50')).toBeNull();
-    expect(moneyInputError('')).toBe('اكتب المبلغ. الخانة مطلوبة.');
+    expect(moneyInputError('')).toBe('اكتب المبلغ.');
     expect(moneyInputError('0')).toBe('المبلغ لازم يكون أكبر من صفر.');
     expect(moneyInputError('-5')).toContain('أكبر من صفر');
-    expect(moneyInputError('1 000')).toBe('المبلغ من غير مسافات — اكتبه زي 120.00.');
-    expect(moneyInputError('1,5')).toBe('المبلغ بالفاصلة العشرية (.) مش بالفواصل — اكتبه زي 120.00.');
+    expect(moneyInputError('1 000')).toBe('المبلغ من غير مسافات. اكتبه زي 120.00.');
+    expect(moneyInputError('1,5')).toBe('المبلغ بالفاصلة العشرية «.» مش بالفواصل. اكتبه زي 120.00.');
     expect(moneyInputError('abc')).toBe('المبلغ لازم يكون رقم، زي 120.00.');
-    expect(moneyInputError('90071992547409.92')).toBe('أكبر مبلغ مسموح '+MONEY_MAX_TEXT+'.');
+    expect(moneyInputError('90071992547409.92')).toBe('المبلغ أكبر من الحد المسموح '+MONEY_MAX_TEXT+'. اكتب مبلغ أقل.');
   });
   it('converts exact minor units and never negative zero',()=>{expect(parseMinor('48٫01')).toBe(4801);expect(parseMinor('0.009')).toBeNull();expect(parseMinor('90071992547409.91')).toBe(Number.MAX_SAFE_INTEGER);expect(parseMinor('90071992547409.92')).toBeNull();expect(parseMinor('-0')).toBeNull();expect(moneyText(-0,'EGP')).toBe(moneyText(0,'EGP'));expect(moneyText(4800,'USD')).toContain('USD');expect(moneyText(1.2,'USD')).toBe('مش متاح');expect(splitProblemText(4800,[{invoice_id:id,amount:4800}],'USD')).toBeNull();expect(splitProblemText(4800,[{invoice_id:id,amount:2400},{invoice_id:id,amount:2400}],'USD')).not.toBeNull();});
   it('hides the page and reads for sales and aggregate-only actors',async()=>{const fetch=vi.fn();vi.stubGlobal('fetch',fetch);expect(canOpenPage(sales,'billing')).toBe(false);expect(canOpenPage({...sales,user:{...sales.user,role:'marketing'},permissions:['billing.revenueAggregate']},'billing')).toBe(false);await act(async()=>root.render(<Billing me={sales}/>));expect(fetch).not.toHaveBeenCalled();await expect(invoices(sales,new AbortController().signal)).rejects.toMatchObject({status:403});});
@@ -270,7 +270,7 @@ describe('billing screen pilot',()=>{
     const submit = [...host.querySelectorAll('button')].find(b => (b.textContent ?? '').startsWith('مراجعة'))!;
     expect(submit.disabled).toBe(true);
     const described = submit.getAttribute('aria-describedby')!;
-    expect(document.getElementById(described)!.textContent).toBe('اكتب المبلغ. الخانة مطلوبة.');
+    expect(document.getElementById(described)!.textContent).toBe('اكتب المبلغ.');
   });
 
   it('record requires admin and validates allocation acknowledgement',async()=>{const draft:Draft={family_id:family,amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z',idempotency_key:'00000000-0000-4000-8000-000000000001',allocations:[{invoice_id:id,amount:4800}]};const fetch=vi.fn(async()=>response({payment_id:payment,amount:4800,currency:'USD',allocations:[{invoice_id:id,amount:4700,status:'paid'}]}));vi.stubGlobal('fetch',fetch);await expect(record(sales,draft,new AbortController().signal)).rejects.toMatchObject({status:403});expect(fetch).not.toHaveBeenCalled();await expect(record(owner,draft,new AbortController().signal)).rejects.toMatchObject({status:500});});

@@ -103,7 +103,7 @@ describe('عقد التحقق الموحّد', () => {
     expect(empty.errors).toHaveLength(1);
     expect(empty.errors[0]).toMatchObject({ name: 'contacts', label: 'أرقام التواصل', id: 'family-phone-0', message: 'ضيف رقم واحد على الأقل في أرقام التواصل.' });
     expect(validateFields(groupSpecs, { contacts: ['0100', '0100'] }).errors[0]!.message)
-      .toBe('شيل رقم المكرر من أرقام التواصل.');
+      .toBe('أرقام التواصل: فيه رقم مكرر. احذفه.');
     expect(validateFields(groupSpecs, { contacts: ['0100', '0101'] }).valid).toBe(true);
   });
 

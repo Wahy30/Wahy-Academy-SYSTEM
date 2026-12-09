@@ -107,7 +107,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   const plan=family&&teacher&&pkg?bookingPlan(draft,family,teacher,pkg,canOverrideCapacity(me),old,new Date(),canBackdateEntry(me)):null;
   // 9 ديسمبر 2026: الخانات بقت على عقد الحقول — الوصف في `booking-fields.ts`، والشاشة بتربط بس.
   // مفيش `invalid` ولا فوكس مكتوب هنا: الملخص وفوكس أول خانة غلط مسؤولية `useValidatedForm`.
-  const specs=bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me)});
+  const specs=bookingFields({fixedFamily:!!old,slotsNeeded,needsBackdate:canBackdateEntry(me)&&!!draft.start_date&&draft.start_date<todayInCairo(),capacityOverride:canOverrideCapacity(me),overrideAtLimit:capacity.resource.status==='ready'&&capacity.resource.data.at_limit});
   const problems=bookingScheduleProblem(draft,slotsNeeded);
   const form=useValidatedForm(specs,draft,values=>{void doSave(values);},problems);
   // الحفظ بيمشي بس بعد ما العقد يقبل الخانات؛ الفحص التاني (الخطة/السعة) مش خانة ناقصة، سببه في سطر التعطيل.
@@ -128,7 +128,9 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   const blockReason=lock.message?lock.message
     :teacher&&capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
     :teacher&&capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
-    :fieldsOk&&!plan?bookingBlockReason(draft,{family,teacher,pkg,today:todayInCairo(),canBackdate:canBackdateEntry(me)},old)
+    // شاشة التغيير: سطر التعطيل بيقول «مفيش تغيير» حتى لو العقد لسه فيه خانة مطلوبة،
+    // لأن مفيش خانة جديدة الموظف بيملاها في التغيير — الرسالة الأدق هي «مفيش تغيير».
+    :!plan&&(fieldsOk||!!old)?bookingBlockReason(draft,{family,teacher,pkg,today:todayInCairo(),canBackdate:canBackdateEntry(me)},old)
     :null;
   return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'اشتراك جديد'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form noValidate className="subscription-booking-form" onSubmit={form.onSubmit}><FormErrorSummary {...form.summary}/><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)} bindings={{family:form.field('family_id'),child:form.field('child_id')}} onOpenFamily={onOpenFamily}/>
@@ -145,5 +147,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     <CapacityOverride me={me} binding={form.field('override_reason')} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     <MutationError state={mutation.error}/>
     {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason)e.preventDefault();}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
+
     {lock.review&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

@@ -208,14 +208,36 @@ describe('booking DOM, loader gates and submit',()=>{
     expect(Array.from(host.querySelectorAll('dd')).map(x=>x.textContent)).toEqual(['600','600','101.7%','83%','لا','لا']);
   });
   it.each(['owner','admin','coordinator','sales'] as const)('capacity override role %s and keys',async role=>{
-    await render(<CapacityOverride me={me(role)} value="" disabled={false} onChange={vi.fn()}/>);
+    // ٩ ديسمبر ٢٠٢٦: الخانة بتظهر بس لما المدرس واصل الحد — مش اختيارية على طول.
+    await render(<CapacityOverride me={me(role)} capacity={{...capacity,at_limit:true}} value="" disabled={false} onChange={vi.fn()}/>);
     expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(role==='owner'||role==='admin'?['',...CAPACITY_OVERRIDE_KEYS]:[]);
   });
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك، خيار أ): الشكل من عقد الحقول (#233) والقرار من الإجبار.
+  // الخانة ظاهرة لكل من يقدر يستثني، والليبل بيقول «اختياري» بالنص لما مش إجبارية، والنجمة بتظهر لما تبقى إجبارية.
+  it('الليبل بيقول «اختياري» بالنص لما الخانة مش إجبارية، وبيشيلها ويحط النجمة لما تبقى إجبارية',async()=>{
+    await render(<CapacityOverride me={me('owner')} binding={{id:'booking-override',required:false,message:undefined}} value="" disabled={false} onChange={vi.fn()}/>);
+    const optional=host.querySelector<HTMLLabelElement>('label')!;
+    expect(optional.textContent).toContain('اختياري');
+    expect(optional.querySelector('select')!.required).toBe(false);
+    await render(<CapacityOverride me={me('owner')} binding={{id:'booking-override',required:true,message:undefined}} value="" disabled={false} onChange={vi.fn()}/>);
+    const required=host.querySelector<HTMLLabelElement>('label')!;
+    expect(required.textContent).toContain('سبب تجاوز سعة المدرس');
+    expect(required.textContent).not.toContain('اختياري');
+    expect(required.querySelector('select')!.required).toBe(true);
+  });
+  it('عند الحد: رسالة الرفض من العقد بتظهر تحت الخانة نفسها',async()=>{
+    await render(<CapacityOverride me={me('owner')} binding={{id:'booking-override',required:true,message:'سبب تجاوز سعة المدرس مطلوب'}} value="" disabled={false} onChange={vi.fn()}/>);
+    expect(host.textContent).toContain('سبب تجاوز سعة المدرس مطلوب');
+    expect(host.querySelector<HTMLSelectElement>('select')!.required).toBe(true);
+  });
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك، خيار أ): عند الحد الخانة إجبارية في العقد، فالحساب اللي يقدر يستثني
+  // مش بيوصل للسيرفر من غير سبب. اللي **مش** من حقه يستثني (المنسق) لسه بياخد 409 من السيرفر —
+  // وده اللي التست ده بيقيسه: رسالة الرفض بخطوتها، والفورم بيفضل مفتوح.
   it('رفض سعة المدرس بيبان بسببه وخطوته، والفورم بيفضل مفتوح مش «البيانات اتغيّرت»',async()=>{
     loaders();
     vi.spyOn(client,'writeSubscription').mockRejectedValue(new HttpError(409,'conflict',undefined,client.BOOKING_CONFLICTS['teacher_at_capacity']));
     vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[],limitReached:false});
-    await render(form(me('owner')));
+    await render(form(me('coordinator')));
     await set('الأسرة',family.id);await set('الطفل',draft.child_id);await set('المدرس',teacher.id);await set('الباقة',pkg.id);
     await set('تاريخ البداية',draft.start_date);await set('المنطقة الزمنية',draft.tz);await set('عملة الاشتراك','EGP');
     for(let i=0;i<slots.length;i++){
@@ -259,9 +281,12 @@ describe('booking DOM, loader gates and submit',()=>{
     const spy=loaders(),save=vi.fn(),write=vi.spyOn(client,'writeSubscription').mockResolvedValue({subscription:changed,capacity});
     vi.spyOn(client,'bookingSnapshot').mockResolvedValue({rows:[old],limitReached:false});
     await render(form(actor,old,save));expect(spy.families).not.toHaveBeenCalled();expect(spy.family).toHaveBeenCalledTimes(1);expect(input('عملة الاشتراك')).toBeUndefined();expect(input('تاريخ البداية')).toBeUndefined();
-    expect(host.textContent).toContain('هيتعمل اشتراك جديد ويتقفل القديم');expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(true);
+        expect(host.textContent).toContain('هيتعمل اشتراك جديد ويتقفل القديم');expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(true);
     await act(async()=>host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));expect(write).not.toHaveBeenCalled();
-    await set('المدرس',otherTeacher.id);expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(false);await click('تأكيد تغيير الاشتراك');
+    await set('المدرس',otherTeacher.id);
+    // المدرس الجديد واصل الحد كمان، فسبب الاستثناء إجباري قبل الإرسال (قرار المالك ٩ ديسمبر ٢٠٢٦).
+    await set('سبب تجاوز سعة المدرس','temporary_coverage');
+    expect(button('تأكيد تغيير الاشتراك')?.disabled).toBe(false);await click('تأكيد تغيير الاشتراك');
     expect(write).toHaveBeenCalledTimes(1);expect(write.mock.calls[0]?.[1]).toMatchObject({teacher_id:otherTeacher.id,currency:'',start_date:''});expect(save).toHaveBeenCalledWith(changed,capacity);
   });
 });

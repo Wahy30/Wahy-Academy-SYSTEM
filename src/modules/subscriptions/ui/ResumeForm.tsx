@@ -31,6 +31,6 @@ function ReleasedForm({me,subscription:s,labels,locked,busy,onSubmit,onCancel}:{
     {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={teacherId} disabled={locked} onChange={v=>{setTeacher(v);setReason('');}} options={teacherChoices(teachers.resource.data)}/>}
     <ScheduleEditor slots={slots} count={s.package?.lessons_per_week??0} tz={tz} disabled={locked} onChange={setSlots} onZone={setTz}/>
     {cap.resource.status==='ready'?<CapacityWarning capacity={cap.resource.data}/>:cap.resource.status==='error'?<ErrorState code={cap.resource.code} read network={cap.resource.network} retry={cap.reload}/>:teacher?<LoadingState/>:null}
-    <CapacityOverride me={me} value={reason} disabled={locked} onChange={setReason}/>
+    <CapacityOverride me={me} binding={{id:'resume-override',required:cap.resource.status==='ready'&&cap.resource.data.at_limit,message:undefined}} value={reason} disabled={locked} onChange={setReason}/>
     <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(locked||!valid||cap.resource.status!=='ready') }} type="submit" className="primary-action" label={<>تأكيد إعادة الحجز</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy??locked) }} onClick={onCancel} label={<>رجوع</>} /></div></form>;
 }

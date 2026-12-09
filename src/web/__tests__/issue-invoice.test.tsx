@@ -23,12 +23,12 @@ const response=(body:unknown,status=200)=>new Response(JSON.stringify(body),{sta
 const row={id:first,child_id:'fake-child-one',family_id:family,package:{key:'m30_w2'},currency:'USD',agreed_amount:4800,start_date:'2020-01-01',end_date:null,notes:'FICTIONAL_PRIVATE'};
 const rows=[row,{...row,id:second,child_id:'fake-child-two',currency:'EGP'},{...row,id:third,child_id:'fake-child-three',agreed_amount:null}];
 const detail={family:{id:family,parent_name:'أسرة تجريبية',deleted_at:null,anonymized_at:null,merged_into_id:null},children:[{id:'fake-child-one',name:'طالب تجريبي أول'},{id:'fake-child-two',name:'طالب تجريبي ثان'},{id:'fake-child-three',name:'طالب تجريبي ثالث'}]};
-function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean;lockedMonths?:string[];settingsStatus?:number}={}){
+function fake(options:{badFamilyId?:boolean;policyStatus?:number;writeStatus?:number;confirmStatus?:number;uncertainConfirm?:boolean;badDraft?:boolean;holdSave?:Promise<void>;ownerOverride?:boolean;confirmCap?:number;uncertainSave?:boolean;writeMessage?:string;confirmMessage?:string;confirmCode?:string;policy?:Policy;forbiddenDraftId?:string;confirmedInitially?:boolean;seedDraft?:{id:string;input:DraftInput};terms?:string;locked?:boolean;lockedMonths?:string[];settingsStatus?:number;periodStatus?:number}={}){
   let facts:Facts|null=null,confirmed=!!options.confirmedInitially,policyCalls=0,saveCalls=0,revisedFacts:Facts|null=null,revisedConfirmed=false;
   return vi.fn(async(url:string,init?:RequestInit)=>{
     const u=new URL(url,'https://fictional.invalid'),method=init?.method;
     if(u.pathname==='/api/settings/academy'){if(options.settingsStatus)return response({error:{code:'not_found'}},options.settingsStatus);return response({name:'أكاديمية تجريبية',name_en:'Test Academy',logo_url:'/logo.png',whatsapp:'',email:'',website:'',address:'',payment_details:'',invoice_notes:options.terms??''});}
-    if(u.pathname.startsWith('/api/billing/ledger/periods/')){const m=u.pathname.split('/').pop()!;return response({period:m,version:1,locked:options.lockedMonths?options.lockedMonths.includes(m):!!options.locked});}
+    if(u.pathname.startsWith('/api/billing/ledger/periods/')){if(options.periodStatus)return response({error:{code:'internal',message:'FICTIONAL_PRIVATE'}},options.periodStatus);const m=u.pathname.split('/').pop()!;return response({period:m,version:1,locked:options.lockedMonths?options.lockedMonths.includes(m):!!options.locked});}
     if(u.pathname==='/api/billing/invoice-discount-policy'){if(options.policyStatus===0)throw new Error('FICTIONAL_PRIVATE');policyCalls++;return options.policyStatus?response(options.policyStatus===409?{error:{code:'conflict',message:'invalid invoice discount cap'}}:{},options.policyStatus):response(policyCalls>1&&options.confirmCap!==undefined?{...capPolicy,cap_bps:options.confirmCap,standard_cap_bps:options.confirmCap}:options.policy??capPolicy);}
     if(u.pathname==='/api/families')return response({families:[...(options.badFamilyId?[{id:'01M9PORTALTESTQA0000000001',parent_name:'QA Portal Test'}]:[]),{id:family,parent_name:detail.family.parent_name}],next_cursor:null});
     if(u.pathname==='/api/families/'+family)return response(detail);
@@ -170,6 +170,14 @@ describe('sales invoice pilot',()=>{
   it.each([403,404,0])('shows unavailable and no invoice form when policy fails (%s)',async status=>{
     const fetch=fake({policyStatus:status});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));
     expect(host.querySelector('.invoice-unavailable')).not.toBeNull();expect(host.querySelector('fieldset')).toBeNull();expect(host.textContent).not.toContain('FICTIONAL_PRIVATE');expect(posts(fetch)).toHaveLength(0);expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  // ٩ ديسمبر ٢٠٢٦ (أحمد ٣:٠٧ ص): فشل قراءة حالة الشهر كان بيسقط على `setPeriodLocked(false)` = «الشهر مفتوح»،
+  // فيظن المحاسب إن القيد هيتسجل في شهر الفاتورة وهو بيروح أول فترة مفتوحة. دلوقتي الفشل معناه «مش عارفين» وبيقول كده.
+  it('says the month state is unknown when the period read fails instead of claiming the month is open',async()=>{
+    await start(fake({periodStatus:500}));
+    expect(host.textContent).toContain('حالة الشهر مش متاحة دلوقتي');
+    expect(host.textContent).toContain('حدّث الصفحة قبل الإصدار');
+    expect(host.textContent).not.toContain('مقفول، فهيتسجل في أول فترة مفتوحة');
   });
   it('ChatGPT M204-M01: revision also maps the specific subscription-rejection reason to Arabic',async()=>{
     const fetch=vi.fn(async(_url:string)=>response({error:{code:'conflict',message:'subscription ended before the invoice period'}},409));

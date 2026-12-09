@@ -233,6 +233,9 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [
       ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'status', 'changed_by_party',
       'rescheduled_to_id', 'makeup_of_id',
+      // م15 (0209): وقت الإلغاء ومين لغا (family/teacher/academy) — حقائق تشغيل مش بيانات شخصية،
+      // زي `changed_by_party` اللي جنبهم.
+      'cancelled_at', 'cancelled_by',
       // 0091: لينك اجتماع الحصة (بتاع الأكاديمية/المدرس) — مش بيانات أسرة. ظهوره في الـ API لأصحاب subscriptions.attendance بس.
       'join_url',
       // 0175: تاريخ توليد الحصة بأثر رجعي — وقت، مش بيانات شخصية.

@@ -762,8 +762,10 @@ export async function cancelLesson(ctx: Ctx, lessonId: string, input: Input) {
   const by = party(input.changed_by_party);
   const n = note(input.note);
   const { l, exp, at } = await loadLesson(ctx, lessonId, input);
-  ctx.tx.run(`UPDATE lessons SET status = 'cancelled', changed_by_party = ?4, note = COALESCE(?5, note), updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [l.id, at, exp, by, n], {
-    entity: 'lessons', entityId: l.id, action: 'cancel', before: { status: l.status }, after: { status: 'cancelled', changed_by_party: by, note: n },
+  // م15: بنسجّل وقت الإلغاء ومين لغا على الحصة نفسها — قاعدة الإلغاء المتلخر (ق3) بتتقاس عليهم،
+  // و`changed_by_party` لوحده مش وقت وبينتقل مع أي تعديل بعد كده.
+  ctx.tx.run(`UPDATE lessons SET status = 'cancelled', changed_by_party = ?4, cancelled_at = ?2, cancelled_by = ?4, note = COALESCE(?5, note), updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [l.id, at, exp, by, n], {
+    entity: 'lessons', entityId: l.id, action: 'cancel', before: { status: l.status }, after: { status: 'cancelled', changed_by_party: by, cancelled_at: at, cancelled_by: by, note: n },
   });
   ctx.tx.emit('lesson.cancelled', { lessonId: l.id, subscriptionId: l.subscription_id, changedByParty: by });
   await commit(ctx.tx);

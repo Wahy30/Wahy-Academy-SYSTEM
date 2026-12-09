@@ -3,7 +3,7 @@ import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { invoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
 import { INVOICE_IDENTITY_REASON } from './invoice-print-text';
-import { NO_ACADEMY, buildStoredInvoiceModel, renderInvoicePng, type InvoiceImageLayout, type InvoiceLang } from './invoice-image';
+import { NO_ACADEMY, buildStoredInvoiceModel, renderInvoicePng, storedFromDocument, type InvoiceImageLayout, type InvoiceLang } from './invoice-image';
 
 /**
  * صورة الفاتورة النهائية من السجل المخزن — نفس المسار اللي «معاينة الصورة» والمشاركة بيستخدموه.
@@ -21,9 +21,5 @@ export async function renderInvoiceBlob(me: Me, id: string, lang: InvoiceLang = 
   const academy = await loadAcademy().catch(() => null);
   if (!academy) throw identityUnavailable();
   const logo = await loadLogo(academy.logo_url);
-  return renderInvoicePng(buildStoredInvoiceModel({
-    ...doc.invoice, reference: doc.reference, void_reason: doc.void_reason, returned_as_credit: doc.returned_as_credit,
-    family_name: doc.family_name, family_name_state: doc.family_name_state, paid_amount: doc.paid_amount,
-    credit_applied: doc.credit_applied, credit_note_reduction: doc.credit_note_reduction, remaining: doc.remaining, lines: doc.lines,
-  }, PACKAGE_LABELS, { lang, academy }), logo, layout);
+  return renderInvoicePng(buildStoredInvoiceModel(storedFromDocument(doc), PACKAGE_LABELS, { lang, academy }), logo, layout);
 }

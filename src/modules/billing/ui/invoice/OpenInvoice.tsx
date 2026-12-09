@@ -6,7 +6,7 @@ import { canOpenPage } from '../../../../web/access';
 import { PACKAGE_LABELS } from '../../../subscriptions/keys';
 import { invoiceDocument, type InvoiceDocument } from '../client';
 import { loadAcademy, loadLogo } from './academy';
-import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, type AcademyInfo, type InvoiceLang } from './invoice-image';
+import { FAMILY_NAME_UNAVAILABLE_NOTE, FamilyNameUnavailableError, buildStoredInvoiceModel, invoiceFileName, NO_ACADEMY, renderInvoicePng, shareOrDownload, storedFromDocument, type AcademyInfo, type InvoiceLang } from './invoice-image';
 
 /** فتح الفاتورة / صورة: بتتجاب من السيرفر وتتبني من السجل المخزن، وبتشتغل لأي فاتورة صادرة. المسودة بتتوضح برسالة بدل صورة. */
 export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose:()=>void;onEditDraft?:(familyId:string,draftId:string)=>void}){
@@ -21,7 +21,7 @@ export function OpenInvoice({me,id,onClose,onEditDraft}:{me:Me;id:string;onClose
   }catch{if(!ac.signal.aborted){setBusy(false);setNote(retry>0?'لسه مش راضي يفتح الفاتورة. ابعت للمالك رقم الفاتورة ووقت المحاولة.':'تعذر فتح الفاتورة. اضغط «حاول تاني» تحت — ولو فشل تاني ابعت للمالك رقم الفاتورة ووقت المحاولة.');}}})();return()=>ac.abort();},[me,id,retry]);
   useEffect(()=>{if(!src)return;let live=true,lease:ReturnType<typeof objectUrlLease>|null=null;setFile(null);setNote('جارٍ تجهيز الفاتورة…');(async()=>{try{
     const logo=await loadLogo(src.academy.logo_url);
-    const blob=await renderInvoicePng(buildStoredInvoiceModel({...src.doc.invoice,reference:src.doc.reference,void_reason:src.doc.void_reason,returned_as_credit:src.doc.returned_as_credit,family_name:src.doc.family_name,family_name_state:src.doc.family_name_state,paid_amount:src.doc.paid_amount,credit_applied:src.doc.credit_applied,credit_note_reduction:src.doc.credit_note_reduction,remaining:src.doc.remaining,lines:src.doc.lines},PACKAGE_LABELS,{lang,academy:src.academy}),logo);
+    const blob=await renderInvoicePng(buildStoredInvoiceModel(storedFromDocument(src.doc),PACKAGE_LABELS,{lang,academy:src.academy}),logo);
     if(!live)return;lease=objectUrlLease(blob);setFile({blob,name:invoiceFileName(src.doc.reference ?? 'invoice','png',lang),url:lease.url});setNote('');
   }catch(e){if(live)setNote(e instanceof FamilyNameUnavailableError?FAMILY_NAME_UNAVAILABLE_NOTE:e instanceof Error&&e.message==='balance unavailable'?'رصيد الفاتورة مش متاح دلوقتي، فالتصدير موقوف. حاول بعد لحظات.':'تعذر فتح الفاتورة. اطلع من الصفحة وارجع لها من قايمة الفواتير، ولو بتتكرر ابعت للمالك رقم الفاتورة ووقت المحاولة.');}})();return()=>{live=false;lease?.release();};},[src,lang,id]);
   const saveShare=async()=>{if(!file||sharing.current)return;sharing.current=true;try{const out=await shareOrDownload(file.blob,file.name);setNote(out==='shared'?'اتفتحت المشاركة. مفيش تأكيد إن الرسالة اتسلمت.':out==='downloaded'?'اتطلب تنزيل الصورة. راجع تنزيلات الجهاز وابعتها يدويًا للأسرة.':'');}catch{setNote('تعذر المشاركة، حاول تاني.');}finally{sharing.current=false;}};

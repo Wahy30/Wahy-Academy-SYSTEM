@@ -34,7 +34,7 @@ export function Templates() {
   }
   const all = resource.status === 'ready' ? items(resource.data) : [];
   const shown = filter === 'all' ? all : all.filter(t => t.category === filter);
-  return <Panel aria-labelledby="tpl-h"><h3 id="tpl-h">قوالب الرسايل</h3>
+  return <Panel aria-labelledby="tpl-h" data-form-density="compact"><h3 id="tpl-h">قوالب الرسايل</h3>
     <p className="hint">«اسم القالب في respond.io» لازم يطابق قالب واتساب المعتمد. القالب من غير اسم مبيتبعتش.</p>
     <LabelSelect label="اعرض فئة" value={filter} disabled={busy} allowEmpty={false} onChange={setFilter} options={[{key:'all',label:'كل الفئات'},...Object.entries(CATEGORY_LABELS).map(([k, l]) => ({key:k,label:l}))]} />
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

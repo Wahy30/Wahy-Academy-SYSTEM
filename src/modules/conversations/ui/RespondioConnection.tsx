@@ -38,7 +38,7 @@ export function RespondioConnection() {
     void act('POST', path, body, 'اتحفظ الربط. اختبر الاتصال.');
   }
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
-  return <Panel className="meta-connection" dir="rtl" aria-labelledby="respondio-title">
+  return <Panel className="meta-connection" dir="rtl" aria-labelledby="respondio-title" data-form-density="compact">
     <header className="meta-connection-header"><div><h3 id="respondio-title">ربط respond.io</h3><p className="hint">الرسايل الداخلة بتعمل بطاقات تلقائي، والإرسال بيحترم قواعد التواصل وعدم التواصل.</p></div>{d && <StatusBadge tone={d.configured ? 'success' : 'neutral'}>{d.configured ? 'محفوظ' : 'مش مربوط'}</StatusBadge>}</header>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {d && <>

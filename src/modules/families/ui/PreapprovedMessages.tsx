@@ -48,7 +48,7 @@ export function PreapprovedMessages() {
       { message_text: eMsg.trim(), campaign_id: eCampaign.trim(), ad_id: eAd.trim(), expected_updated_at: m.updated_at }, 'اتحفظت الرسالة المعتمدة.');
     if (done) edit.closePanel();
   }
-  return <Panel aria-labelledby="pre-h"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
+  return <Panel aria-labelledby="pre-h" data-form-density="compact"><h3 id="pre-h">الرسايل المعتمدة مسبقًا</h3>
     <p className="hint">النص اللي بيتطابق مع رسالة الإعلان قبل إنشاء الأسرة. المطابقة على النص نفسه، فلازم يبقى مطابق للإعلان بالحرف.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
     {resource.status === 'ready' && (list.length === 0 ? <EmptyState message="مفيش رسايل معتمدة لسه." /> :

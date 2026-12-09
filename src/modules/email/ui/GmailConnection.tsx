@@ -51,7 +51,7 @@ export function GmailConnection() {
   });
   const start = () => act(async () => { const r = await api<{ url: string }>('POST', '/email/connection/start', { redirect_uri: redirectUri }); sessionStorage.setItem(RETURN_FLAG, '1'); window.location.assign(r.url); });
   const copy = (v: string) => { void navigator.clipboard?.writeText(v); setNotice({ ok: true, text: 'اتنسخ.' }); };
-  return <Panel variant="config-card" aria-labelledby="gmail-h">
+  return <Panel variant="config-card" aria-labelledby="gmail-h" data-form-density="compact">
     <h3 id="gmail-h">الإيميل (Gmail)</h3>
     <p className="hint">الإيميلات بتتبعت من حساب Gmail بتاع الأكاديمية (مجاني). السيستم بياخد صلاحية «إرسال» بس، ومبيقراش أي إيميل.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}

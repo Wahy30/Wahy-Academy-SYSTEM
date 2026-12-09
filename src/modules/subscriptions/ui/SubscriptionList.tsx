@@ -11,14 +11,20 @@ import { labelFor } from '../../../web/labels';
 import { LIST_LIMIT_MAX, SUBSCRIPTION_STATUS_KEYS, SUBSCRIPTION_TONES } from '../keys';
 import { MoneyDisplay } from './MoneyDisplay';
 import { listSubscriptions, seeMoney } from './client';
-import { validSubscriptionQuery } from './validation';
+import { validLimit, validSubscriptionQuery } from './validation';
 import type { Limited, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const RESERVATION_OPTIONS:FilterOption[]=[{value:'held',label:'محجوز'},{value:'released',label:'اتحرر'}];
 export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;query:SubscriptionQuery;labels:SubscriptionLabels;onApply:(q:SubscriptionQuery)=>void;onCreate?:()=>void}){
   const teachers=useDirectory(me,[]).teacherList();
-  const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState(false);
+  const [draft,setDraft]=useState(query),[invalid,setInvalid]=useState<string|null>(null);
   function update<K extends keyof SubscriptionQuery>(k:K,v:SubscriptionQuery[K]){setDraft(d=>({...d,[k]:v}));}
-  function submit(e:FormEvent){e.preventDefault();if(!validSubscriptionQuery(draft)){setInvalid(true);return;}setInvalid(false);onApply(draft);}
+  // ٩ ديسمبر ٢٠٢٦ (QA): «حد النتائج» الغلط (0 · -5 · فاضي · 1.5 · 201) كان بيطلع «راجع الفلاتر وحد النتائج»
+  // بعيد عن الحقل، فالموظف كان بيقراها كإن الصفحة رجّعت الصفوف القديمة بصمت. الرسالة بقت بتسمّي الحقل والمدى.
+  function submit(e:FormEvent){e.preventDefault();
+    if(!validLimit(draft.limit)){setInvalid(`حد النتائج لازم يكون رقم صحيح من 1 لـ${LIST_LIMIT_MAX}.`);return;}
+    if(!validSubscriptionQuery(draft)){setInvalid('راجع الفلاتر: رقم الاشتراك لازم يكون بالشكل SUB/2026/00001.');return;}
+    setInvalid(null);onApply(draft);}
+  const limitInvalid=!!invalid&&!validLimit(draft.limit);
   const statusOptions:FilterOption[]=SUBSCRIPTION_STATUS_KEYS.map(k=>({value:k,label:labelFor(labels.subscription_statuses,k)}));
   // The selected teacher stays selectable even when it is not in the directory page (same as before).
   const teacherOptions=(selected:string):FilterOption[]=>[...teachers.map(t=>({value:t.id,label:t.name})),...(selected&&!teachers.some(t=>t.id===selected)?[{value:selected,label:'المدرس المختار مش في القايمة'}]:[])];
@@ -36,7 +42,7 @@ export function SubscriptionFilters({me,query,labels,onApply,onCreate}:{me?:Me;q
     <FilterSelect label="حجز المكان" value={draft.pause_reservation_state} options={RESERVATION_OPTIONS} allLabel="الكل" onChange={v=>update('pause_reservation_state',v as SubscriptionQuery['pause_reservation_state'])}/>
     {teachers.length>0?<FilterSelect label="المدرس" value={draft.teacher_id} options={teacherOptions(draft.teacher_id)} allLabel="كل المدرسين" onChange={v=>update('teacher_id',v)}/>:<FilterInput label="معرف المدرس" dir="ltr" value={draft.teacher_id} onChange={v=>update('teacher_id',v)}/>}{(['child_id','family_id'] as const).map((k,i)=><FilterInput key={k} label={['معرف الطفل','معرف الأسرة'][i]} dir="ltr" value={draft[k]} onChange={v=>update(k,v)}/>)}
     <FilterInput label="رقم الاشتراك" dir="ltr" placeholder="SUB/2026/00001" value={draft.reference} onChange={v=>update('reference',v.trim().toUpperCase())}/>
-    <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message="راجع الفلاتر وحد النتائج."/>}</form>;
+    <FilterInput label="حد النتائج" type="number" inputMode="numeric" min={1} max={LIST_LIMIT_MAX} value={draft.limit} invalid={limitInvalid} onChange={v=>update('limit',Number(v))}/><ActionButton shape="legacy" reasonVisible={false} type="submit" className="primary-action" label={<>عرض النتائج</>} /></FilterBar>{invalid&&<ErrorState message={invalid}/>}</form>;
   const registered = useToolbar({ filters, facets, actions: onCreate ? <AddButton noun="اشتراك" onClick={onCreate} /> : undefined }, JSON.stringify([draft, query, invalid, labels.subscription_statuses, teachers, !!onCreate]));
   return registered ? null : filters;
 }

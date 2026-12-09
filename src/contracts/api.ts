@@ -86,7 +86,7 @@ export const API_ERROR_REASONS = [
   // ٩ ديسمبر ٢٠٢٦ (D4): كل شرط tx.assert في مسار إنشاء الاشتراك ليه سببه — قبل كده أي شرط بيرمي
   // «البيانات اتغيّرت من وقت ما فتحت الصفحة» والموظف مش عارف يصلّح إيه، والتشخيص كان تخمين.
   'price_not_current', 'family_not_canonical', 'child_not_in_family',
-  'teacher_schedule_clash', 'schedule_slots_overlap', 'teacher_trial_or_lesson_clash', 'family_anonymized', 'teacher_not_bookable',
+  'teacher_schedule_clash', 'schedule_slots_overlap', 'teacher_trial_or_lesson_clash', 'child_trial_or_lesson_clash', 'family_anonymized', 'teacher_not_bookable',
   'teacher_availability_changed', 'teacher_reservations_changed', 'child_reservations_changed',
   'teacher_trials_changed', 'teacher_lessons_changed', 'child_trials_changed', 'child_lessons_changed',
   'teacher_capacity_changed', 'teacher_capacity_limit_changed',

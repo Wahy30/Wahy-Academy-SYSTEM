@@ -28,8 +28,11 @@ const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 /** تخصيصات الدفعة المفتوحة: طلب واحد لدفعة واحدة، وحالاته الثلاثة معروضة (تحميل/فشل بسبب/قايمة). */
 function PaymentAllocations({ me, payment }: { me: Me; payment: Payment }) {
   const allocations = useResource(['payment-allocations', payment.id].join(':'), s => paymentAllocations(me, payment.id, s), FINANCE_STALE_MS);
-  if (allocations.resource.status === 'error')
-    return <ErrorState message={allocations.resource.message + ' أعد فتح التخصيص، ولو المشكلة مستمرة كلّم الإدارة.'} retry={allocations.reload} />;
+  if (allocations.resource.status === 'error') {
+    const e = allocations.resource;
+    // نص الخطأ من الكتالوج (`error-text`) زي أي قراءة تانية: الكود + هل دي قراءة/شبكة + تفاصيل السيرفر.
+    return <ErrorState code={e.code} read={e.read} network={e.network} details={e.details} retry={allocations.reload} />;
+  }
   if (allocations.resource.status !== 'ready') return <LoadingState />;
   return allocations.resource.data.length
     ? <AllocationList items={allocations.resource.data} currency={payment.currency} />

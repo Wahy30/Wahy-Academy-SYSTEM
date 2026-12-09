@@ -13,10 +13,9 @@ import { ListView } from '../../../web/list/ListView';
 import { canReadLedgerScreen } from './ledger-reports-client';
 import { periodMonthText } from '../../../web/format';
 import { moneyText } from './money';
-import { ActionButton, DateField, ErrorState, FilterBar, LOCAL_ACTION, PageHeader, RefreshButton, ScreenContainer } from '../../../web/ui';
+import { ActionButton, DateField, ErrorState, FilterBar, LOCAL_ACTION, PageHeader, RefreshButton, ScreenContainer, useToolbar } from '../../../web/ui';
 import { FormNotices } from '../../../web/form';
 import { filterFacets, FilterSelect, type ActiveFilter } from '../../../web/control-panel/FilterControls';
-import { useToolbar } from '../../../web/shell/ControlPanel';
 import { SearchInput, useDebouncedValue } from '../../../web/search';
 
 export interface AuditEvent { id: string; at: string; actor: string; actor_name: string | null; entity: string; action: string; source_code: string | null; account_code: string | null; reference?: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null; reason?: string | null }
@@ -275,7 +274,7 @@ export function LedgerAudit({ me }: { me: Me }) {
     <PageHeader><p className="billing-intro">مين غيّر إيه وإمتى: تشغيل وإيقاف مصادر الدفتر، وقفل وفتح الشهر بالسبب، وتعديل الحسابات. للقراءة بس: المالك والمحاسب.</p></PageHeader>
     {!inPanel && <div className="billing-filters"><SearchInput label="بحث في السجل" value={search} onChange={changeSearch} placeholder="رقم الفاتورة أو اسم المستخدم أو السبب" /><FilterBar>{filterFields}</FilterBar></div>}
     <section aria-label="السجل">
-      {badRange && <ErrorState message="فلتر التاريخ مش صحيح: «من تاريخ» لازم يبقى قبله أو نفس «إلى تاريخ»، والتاريخ بالشكل YYYY-MM-DD." />}
+      {badRange && <ErrorState code="field_invalid_format" detail="فلتر التاريخ: «من تاريخ» لازم يبقى قبله أو نفس «إلى تاريخ»، والتاريخ بالشكل YYYY-MM-DD." />}
       <Result resource={resource} reload={reload}>{(r) => <>
         {typeof r.total === 'number' && <p className="billing-table-note">عدد الأحداث المطابقة: {r.total.toLocaleString('en-US')}</p>}
         {r.events.length === 0 ? <FormNotices items={[{ key: 'empty', tone: 'neutral', role: 'status', content: hasFilters ? 'مفيش أحداث مطابقة للفلاتر. غيّر الفلاتر أو امسحها.' : 'مفيش تغييرات مسجلة.' }]} /> : <ListView label="سجل المراجعة" rows={r.events} rowKey={e=>e.id} tableLayout="plain" tableAdapter={Table} columns={[

@@ -175,3 +175,52 @@
   --focus-ring-width: 2px;
   --focus-radius: 8px;
 }
+
+/* ==========================================================================
+   كثافة الفورم والجداول — العقد الرسمي (٩ ديسمبر ٢٠٢٦)
+   الأرقام دي مقاسة من شاشة إصدار الفاتورة الحقيقية (getComputedStyle على بيلد محلي)،
+   مش تقديرات. الفاتورة هي المرجع: أي رقم هنا لازم يطابقها.
+   الشاشة بتعلن اختيارها بـ data-form-density / data-table-density على جذرها،
+   والبدائي (input/select/textarea/button/h3/الجدول) بيقرا التوكنز دي بدل ما يكتب أرقام.
+   مفيش attribute = القيم الحالية زي ما هي (يعني "comfortable" = غياب الـattribute).
+   ملاحظة: الفاتورة بتقيس الـselect 34px لأن 32px + 1px حد فوق وتحت — نفس التوكن.
+   ========================================================================== */
+[data-form-density="compact"] {
+  /* تحت 641px المدمج مش بيغيّر حاجة: هدف اللمس 44px زي الفاتورة بالحرف
+     (billing.css: «الموبايل بيفضل 44px للمس»). الأرقام المدمجة من 641px وفوق. */
+  --control-height: 44px;
+  --control-padding-block: 8px;
+  --control-padding-inline: 12px;
+  --control-radius: 10px;
+  --control-font-size: 13px;
+  --control-line-height: 19.5px;
+  --button-min-h: 44px;
+  --button-padding-block: 8.8px;
+  --button-padding-inline: 17.6px;
+  --button-font-size: 14.72px;
+  --heading-h3-size: 1.45rem;        /* 23.2px في الفاتورة — نفس المقاس على كل العرض */
+}
+@media (min-width: 641px) {
+  [data-form-density="compact"] {
+    --control-height: 32px;            /* input · select = 32 + 2px حدود */
+    --control-padding-block: 3px;
+    --control-padding-inline: 12px;
+    --control-radius: 10px;
+    --control-font-size: 13px;
+    --control-line-height: 19.5px;
+    --button-min-h: 30px;
+    --button-padding-block: 4px;
+    --button-padding-inline: 12px;
+    --button-font-size: 13px;
+  }
+}
+
+/* جداول: نفس أرقام جدول اليومية في الفاتورة (.journal-items). */
+[data-table-density="compact"] {
+  --table-font-size: .85rem;
+  --table-cell-padding-block: 4px;
+  --table-cell-padding-inline: 10px;
+  --table-header-font-size: .8rem;
+  --table-header-padding-block: 6px;
+  --table-header-padding-inline: 10px;
+}

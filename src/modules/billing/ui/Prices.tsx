@@ -1,4 +1,4 @@
-import { Panel, PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable, DateField, ActionButton } from '../../../web/ui';
+import { Panel, PageHeader, EmptyState, LabelSelect, StatusBadge, DataTable, DateField, ActionButton, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useRef, useState, type ReactNode } from 'react';
@@ -72,14 +72,14 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
   // الصلاحية الحقيقية: settings.manage بنطاق كامل — المالك والإدارة. النص لازم يطابق الصلاحية مش العكس.
   if (!canTogglePackages(me)) return <p className="hint">إنشاء باقة جديدة متاح للمالك والإدارة.</p>;
   return <Panel as="form" variant="billing" noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); onSave({ lesson_minutes: minutes, lessons_per_week: lessons }); }}>
-    <fieldset disabled={busy}><legend>باقة جديدة</legend>
+    <FormSection disabled={busy} legend="باقة جديدة">
       <div className="billing-fields">
         <LabelSelect label="مدة الحصة" value={String(minutes)} allowEmpty={false} options={[30, 45, 60].map((m) => ({ key: String(m), label: m + ' دقيقة' }))} onChange={(v) => setMinutes(Number(v))} />
         <LabelSelect label="حصص في الأسبوع" value={String(lessons)} allowEmpty={false} options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ key: String(n), label: String(n) }))} onChange={(v) => setLessons(Number(v))} />
       </div>
       <p className="hint">الباقة الجديدة بتتعمل مسودة، لحد ما تحدّد لها سعر من «سعر جديد» — وبعدها فعّلها من «⋯» عشان تبقى بتتباع.</p>
       <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>إضافة الباقة</>} /></div>
-    </fieldset>
+    </FormSection>
   </Panel>;
 }
 
@@ -98,13 +98,13 @@ function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: 
     : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
     : null;
   return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
-    <fieldset><legend>سعر جديد</legend><div className="billing-fields">
+    <FormSection legend="سعر جديد"><div className="billing-fields">
       <LabelSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
       <TextField label="السعر الشهري" inputMode="decimal" dir="ltr" value={amount} onChange={setAmount} placeholder="0.00" invalid={amount !== '' && minor === null} />
       <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
     </div>
     {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!!reason && !fixable)) }} type="submit" onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')} label={<>حفظ السعر</>} /></div></fieldset>
+    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!!reason && !fixable)) }} type="submit" onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')} label={<>حفظ السعر</>} /></div></FormSection>
   </Panel>;
 }

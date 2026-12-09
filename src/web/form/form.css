@@ -259,3 +259,16 @@
 .wahy-field-trailing { position: absolute; top: 50%; right: .3rem; translate: 0 -50%; display: inline-flex; align-items: center; }
 .wahy-password-reveal { display: inline-flex; align-items: center; justify-content: center; inline-size: 2.4rem; block-size: 2.4rem; min-height: 0; min-width: 0; padding: 0; border: 0; border-radius: var(--radius); background: transparent; box-shadow: none; color: var(--ink-2); }
 .wahy-password-reveal:hover:not(:disabled), .wahy-password-reveal:active:not(:disabled) { background: var(--brand-soft); color: var(--brand); box-shadow: none; transform: none; }
+
+/* الكثافة ملك الكومبوننت: الحقول جوه ورقة الفورم بتاخد ارتفاعها من --control-height،
+   فاللي عايز فورم مضغوط بيدي data-form-density على الهيكل، مش قاعدة على مستوى شاشة. */
+.wahy-form-view[data-form-density] :where(input:not([type=checkbox]):not([type=radio]), select, textarea) {
+  min-block-size: var(--control-height, 40px);
+  padding-block: var(--control-padding-block, .55rem);
+  padding-inline: var(--control-padding-inline, .75rem);
+  border-radius: var(--control-radius, var(--radius));
+  font-size: var(--control-font-size, inherit);
+  line-height: var(--control-line-height, inherit);
+}
+/* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
+.wahy-form-view[data-form-density] :where(h3) { font-size: var(--heading-h3-size, inherit); }

@@ -85,7 +85,7 @@ function childTexts(el) {
 const baselineEarly = existsSync(baselinePath) ? JSON.parse(readFileSync(baselinePath, 'utf8')) : null;
 const stateExceptions = baselineEarly?.state_text_exceptions ?? [];
 const usedExceptions = new Set();
-const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [], raw_form_control: [], raw_date_input: [] };
+const hits = { raw_button: [], raw_panel: [], raw_state_text: [], raw_tabs: [], primitive_defs: [], deep_ui_import: [], raw_form_control: [], raw_date_input: [], raw_fieldset: [] };
 for (const p of files) {
   if (isUi(p)) continue;
   const src = readFileSync(join(root, p), 'utf8');
@@ -111,6 +111,9 @@ for (const p of files) {
           if (t && staticStrings(t.value).some(v => DATE_INPUT_TYPES.has(v))) hits.raw_date_input.push(at);
         }
       }
+      // قسم الفورم الخام (٩ ديسمبر ٢٠٢٦ — قاعدة أحمد: «أي حاجة مكررة وملّهاش كومبوننت: اعمله كومبوننت واحد»):
+      // `<fieldset><legend>` كان مكتوب بإيده في ٣٥ موضع؛ بقى `FormSection` من src/web/ui.
+      if (name === 'fieldset' && !isFormPrimitive(p)) hits.raw_fieldset.push(at);
       if (name && /^[a-z]/.test(name)) {
         const cls = attr(op, 'className');
         if (cls && staticStrings(cls.value).some(s => s.split(/\s+/).some(PANEL_TOKEN))) hits.raw_panel.push(at);
@@ -145,7 +148,7 @@ if (args.has('--update')) {
 }
 if (args.has('--json')) console.log(JSON.stringify({ counts, files: fileCounts, max: baseline?.max ?? null, over, lower }, null, 2));
 else {
-  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs} · حقل فورم خام ${counts.raw_form_control} (${fileCounts.raw_form_control}) · حقل تاريخ خام ${counts.raw_date_input} (${fileCounts.raw_date_input})`);
+  console.log(`ui-primitives: زرار خام ${counts.raw_button} (${fileCounts.raw_button} ملف) · بانل ${counts.raw_panel} (${fileCounts.raw_panel}) · نص فاضي/تحميل ${counts.raw_state_text} (${fileCounts.raw_state_text}) · تابات خام ${counts.raw_tabs} · تعريف بدائي برّه ui ${counts.primitive_defs} · حقل فورم خام ${counts.raw_form_control} (${fileCounts.raw_form_control}) · حقل تاريخ خام ${counts.raw_date_input} (${fileCounts.raw_date_input}) · قسم فورم خام ${counts.raw_fieldset} (${fileCounts.raw_fieldset})`);
   if (lower.length) console.log(`نزل تحت السقف: ${lower.map(k => `${k} ${baseline.max[k]}→${counts[k]}`).join('، ')} — شغّل --update في نفس الكوميت.`);
 }
 if (!baseline) { console.error('مفيش scripts/ui-primitives-baseline.json — فشل مقصود.'); process.exit(2); }

@@ -19,3 +19,4 @@ export * from './StatePanel';
 export * from './StatusNotice';
 export * from './ScreenTitle';
 export * from './ViewContainer';
+export { FormSection } from './FormSection';

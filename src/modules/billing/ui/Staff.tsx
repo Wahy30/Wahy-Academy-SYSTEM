@@ -1,4 +1,4 @@
-import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect } from '../../../web/ui';
+import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
@@ -39,7 +39,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
     onSave({ display_label: linked ? undefined : d.name.trim(), job_title: d.job.trim() || null, phone: d.phone.trim() || null, hire_date: d.hire.trim() || null, active: d.active ? 1 : 0 });
   }
   return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onSubmit={submit}>
-    <fieldset disabled={!canEdit || busy}><legend>{title}</legend>
+    <FormSection disabled={!canEdit || busy} legend={title}>
       <div className="billing-fields">
         <TextField label="اسم العامل" value={d.name} disabled={linked} maxLength={120} onChange={(v) => setD((s) => ({ ...s, name: v }))} />
         <TextField label="الوظيفة" value={d.job} maxLength={80} onChange={(v) => setD((s) => ({ ...s, job: v }))} />
@@ -52,7 +52,7 @@ export function StaffForm({ title, member, canEdit, busy, onSave, onCancel, onDi
         <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(!canEdit || busy) }} type="submit" {...reasonAttrs(reason, 'staff-reason')} label={<>{member ? 'حفظ التعديل' : 'إضافة العامل'}</>} />
         {onCancel && <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>إلغاء</>} onClick={onCancel} />}
       </div>
-    </fieldset>
+    </FormSection>
   </Panel>;
 }
 

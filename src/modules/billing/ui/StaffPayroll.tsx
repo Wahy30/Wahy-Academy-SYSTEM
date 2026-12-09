@@ -1,7 +1,7 @@
 // م230/F4: شاشة مرتبات العاملين — قايمة، تفاصيل، اعتماد، عكس، وتسجيل صرف.
 // البوابات زي السيرفر بالحرف (PR قراءة / PS اعتماد وعكس للمالك / PP صرف للمالك والأدمن).
 // المحاسب بيقرأ بس: مفيش أي زرار إجراء في الشاشة، وفيه سطر بيقول مين بيعمل الإجراء.
-import { Panel, ActionButton, LOCAL_ACTION, PageHeader, EmptyState, DateField, ScreenContainer, LabelSelect } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, PageHeader, EmptyState, DateField, ScreenContainer, LabelSelect, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useState } from 'react';
@@ -50,14 +50,14 @@ function Actions({ me, d, onDone }: { me: Me; d: StaffPayrollDetail; onDone: () 
         <p className="hint">العكس مسموح لاستحقاق لسه عليه صرف صفر. لو فيه صرف مسجّل، اعكس الصرف الأول.</p>
         <div className="screen-actions"><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label="عكس الاعتماد" action={{ visible: true, allowed: !(busy || !reason) }} onClick={() => void act(() => voidStaffPayroll(me, d, reason, signal()), 'اتعمل عكس الاعتماد.')} /><ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setReview(null)} /></div></div>}
       {pay && d.outstanding > 0 && <Panel as="form" variant="billing" onSubmit={(e) => { e.preventDefault(); void act(() => payStaffPayroll(me, d, { amount, payment_date: date }, signal()), 'اتسجّل الصرف.'); }}>
-        <fieldset disabled={busy}><legend>تسجيل صرف</legend>
+        <FormSection disabled={busy} legend="تسجيل صرف">
           <div className="billing-fields">
             <TextField label="المبلغ" required dir="ltr" inputMode="decimal" value={amount} disabled={busy} reason={busy?'جاري التسجيل — استنى لحد ما يخلص.':null} onChange={setAmount} />
             <DateField label="تاريخ الصرف" required value={date} onChange={setDate} />
           </div>
           <p className="hint">المتبقي: <Money amount={d.outstanding} currency={d.currency} /></p>
           <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !amount) }} type="submit" className="primary-action" label={<>تسجيل الصرف</>} />
-        </fieldset></Panel>}
+        </FormSection></Panel>}
       {pay && d.outstanding === 0 && <p className="hint">الاستحقاق مصروف بالكامل.</p>}
     </>}
   </>;

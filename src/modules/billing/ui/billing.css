@@ -57,9 +57,7 @@
 .billing-row-actions button { font-size: .82rem; }
 .billing-detail, .billing-gap, .billing-notice { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 12px; padding: 1rem; margin-block: 1rem; overflow-wrap: anywhere; }
 .billing-detail > .billing-money, .billing-receipt > .billing-money { font-size: 1.5rem; margin-block: .5rem; }
-.billing-form form, .billing-form fieldset, .billing-dialog { display: grid; gap: .9rem; }
-.billing-form fieldset { border: 1px solid var(--c-border); border-radius: 12px; padding: 1rem; margin: .75rem 0 0; }
-.billing-form legend { color: var(--c-gold); font-weight: 700; padding-inline: .35rem; }
+.billing-form form, .billing-dialog { display: grid; gap: .9rem; }
 /* (٨٦) ١٢rem بدل ١٦rem: أربعة حقول في صف واحد على ١٠٢٤ (كانت التالتة بتلف لوحدها فتبان حقل تاني مختلف الأهمية).
    auto-fit فباقي الفورمات بتاخد اللي يكفيها عادي. */
 .billing-fields { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%, 12rem),1fr)); gap: 1rem; align-items: start; }
@@ -70,7 +68,7 @@
 .billing-dialog { overflow-wrap: anywhere; }
 .billing-dialog .billing-scroll table { min-width: 26rem; }
 .billing-dialog p, .billing-gap p { margin: 0; }
-@media (max-width: 600px) { .billing-screen { gap: .75rem; } .billing-screen .screen-heading > div { width: 100%; } .billing-screen .screen-heading .screen-actions button { flex: 1 1 auto; } .billing-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; } .billing-summary > div { padding: .65rem; } .billing-summary strong { font-size: 1.45rem; } .billing-scroll th,.billing-scroll td { padding: .65rem; } .billing-allocation-edit { grid-template-columns: minmax(0,1fr); } .billing-allocation-edit button { justify-self: start; } .billing-form fieldset { padding: .7rem; } .billing-form-footer > button { width: 100%; } .billing-screen .screen-filters label { flex: 1 1 100%; } }
+@media (max-width: 600px) { .billing-screen { gap: .75rem; } .billing-screen .screen-heading > div { width: 100%; } .billing-screen .screen-heading .screen-actions button { flex: 1 1 auto; } .billing-summary { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; } .billing-summary > div { padding: .65rem; } .billing-summary strong { font-size: 1.45rem; } .billing-scroll th,.billing-scroll td { padding: .65rem; } .billing-allocation-edit { grid-template-columns: minmax(0,1fr); } .billing-allocation-edit button { justify-self: start; } .billing-form-footer > button { width: 100%; } .billing-screen .screen-filters label { flex: 1 1 100%; } }
 .billing-mobile-rows { display: none; }
 .billing-unavailable-inline { color: var(--c-gold); font-size: .84rem; white-space: nowrap; }
 .billing-table-note { color: var(--c-gold); font-size: .82rem; margin: .5rem 0 1rem; line-height: 1.65; }
@@ -93,7 +91,7 @@
 .billing-screen,.billing-form { color:var(--ink); line-height:1.67; }
 .billing-screen .screen-heading h2,.billing-form .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
 .billing-panel h3 { color:var(--ink); }
-.billing-panel,.billing-summary>div,.billing-row-card,.billing-form fieldset { background:var(--surface); border-color:var(--border); }
+.billing-panel,.billing-summary>div,.billing-row-card { background:var(--surface); border-color:var(--border); }
 .billing-detail,.billing-gap,.billing-notice { background:var(--neutral-soft); border-color:var(--border); }
 .billing-intro,.billing-panel-heading p,.billing-form header p,.billing-id,.billing-unavailable,.billing-unavailable-inline,.billing-table-note,.billing-pager,.billing-summary span,.billing-row-card dt { color:var(--muted); font-size:13px; }
 .billing-screen small,.billing-form small,.billing-dialog small { font-size:13px; }
@@ -233,7 +231,7 @@
 .expense-screen :is(fieldset,section,article,header,div,dl,dt,dd,label,details,bdi,h2,h3,h4,p) { min-inline-size:0; max-inline-size:100%; overflow-wrap:anywhere; }
 .expense-screen :is(bdi,summary) { white-space:normal; }
 @media(max-width:640px){.expense-screen .screen-heading>div { min-inline-size:0; max-inline-size:100%; } .expense-screen .screen-actions>button { flex:1 1 100%; }}
-.expense-screen :is(.expense-record,.expense-review,.expense-state,.billing-form fieldset) { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
+.expense-screen :is(.expense-record,.expense-review,.expense-state) { grid-template-columns:minmax(0,1fr); box-sizing:border-box; }
 .expense-screen .expense-identifiers summary { padding-block:.55rem; }
 @media(max-width:640px){.expense-screen .billing-fields { grid-template-columns:minmax(0,1fr); } .expense-screen .billing-form-footer { flex-wrap:wrap; } .expense-screen .billing-form-footer>button { width:100%; }}
 .billing-screen .billing-panel-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.5rem; }

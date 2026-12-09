@@ -16,7 +16,8 @@ export function FamilyPayLinks({ me, familyId }: { me: Me; familyId: string }) {
   const allowed = me.permissions.includes('billing.recordPayment') && ['owner', 'admin', 'sales'].includes(me.user.role);
   const { resource, reload } = useResource(allowed ? 'paylinks:' + familyId : null, (s) => api<View>('GET', '/paylinks/families/' + familyId, undefined, s));
   const [busy, setBusy] = useState(false), [notice, setNotice] = useState<string | null>(null), [closing, setClosing] = useState<string | null>(null), [why, setWhy] = useState('');
-  const canForceClose = me.user.role === 'owner' || me.user.role === 'admin';
+  // قرار ٩ ديسمبر ٢٠٢٦: الإنهاء اليدوي صلاحية صريحة (billing.paylinkForceClose) — مالك/أدمن/محاسب، مش كل من بيسجّل دفعة.
+  const canForceClose = me.permissions.includes('billing.paylinkForceClose');
   const d = resource.status === 'ready' ? resource.data : null;
   const pending = !!d?.links?.some((l) => l.status === 'creating' || l.status === 'cancelling');
   useEffect(() => { if (!pending) return; const t = setTimeout(reload, 3000); return () => clearTimeout(t); }, [pending, reload, d]);

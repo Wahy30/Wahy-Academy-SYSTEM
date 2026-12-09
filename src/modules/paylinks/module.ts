@@ -17,7 +17,7 @@ export const def: ModuleDef = {
     { method: 'GET', path: '/paylinks/families/:familyId', handler: 'familyLinks', permission: 'billing.recordPayment' },
     { method: 'POST', path: '/paylinks', handler: 'create', permission: 'billing.recordPayment' },
     { method: 'POST', path: '/paylinks/:id/cancel', handler: 'cancel', permission: 'billing.recordPayment' },
-    { method: 'POST', path: '/paylinks/:id/force-close', handler: 'forceClose', permission: 'billing.recordPayment' },
+    { method: 'POST', path: '/paylinks/:id/force-close', handler: 'forceClose', permission: 'billing.paylinkForceClose' }, // قرار ٩ ديسمبر: صلاحية صريحة — مالك/أدمن/محاسب
   ],
   tables: ['paypal_credentials', 'payment_links'],
   emits: ['paylink.opened', 'paylink.paid'],

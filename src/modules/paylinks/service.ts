@@ -16,6 +16,7 @@ import { readConfig } from '../../config/read';
 import { systemAlertStatements } from '../../worker/alerts';
 import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL, getFamilyScoped, mergePath } from '../families/queries';
+import { effectiveScope } from '../../contracts/effective-grants';
 import { invoiceRows, LIVE_FAMILY_SQL } from '../billing/queries';
 import { integrationKeyAvailable, openIntegrationValue, sealIntegrationValue } from '../../integrations/credential-crypto';
 import { paypalClient, PayPalError, validClientId, validSecret, type Fetcher, type PayPalClient, type PayPalMode } from '../../integrations/paypal';
@@ -163,10 +164,15 @@ const VIEW_COLS = 'id, family_id, invoice_id, mode, amount, currency, status, ur
 export type LinkView = Pick<LinkRow, 'id' | 'family_id' | 'invoice_id' | 'mode' | 'amount' | 'currency' | 'status' | 'url' | 'error' | 'expires_at' | 'opened_at' | 'paid_at' | 'created_at'>;
 
 /** المبيعات (عملاؤه بس) والإدارة والمالك — نفس صلاحية «تسجيل دفعة». */
+/** بوابة الأسرة لروابط الدفع: اللي بيسجّل دفعة على الأسرة (بنطاقه)، مش صلاحية الراوت المعلنة.
+ *  ٩ ديسمبر ٢٠٢٦: force-close بقى معلن billing.paylinkForceClose، والحارس هنا كان بيقارن باسم billing.recordPayment
+ *  حرفيًا فكان بيمنع الكل. المنح بيتقري من الدور (effectiveScope) — أي إعلان جديد مايقفلش الرابط بالغلط. */
 async function scopedFamily(ctx: Ctx, familyId: string) {
   const a = ctx.auth;
-  if (a.permission !== 'billing.recordPayment' || (a.scope !== 'all' && a.scope !== 'own') || a.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
-  try { return await getFamilyScoped(ctx.db, a, familyId); } catch (e) { if (e instanceof ApiError && e.code === 'not_found') throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found'); throw e; }
+  const billing = a.principal.kind === 'user' ? effectiveScope(a.principal, 'billing.recordPayment') : null;
+  if (!billing || (billing !== 'all' && billing !== 'own')) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
+  const auth: Authorization = { ...a, permission: 'billing.recordPayment', scope: billing };
+  try { return await getFamilyScoped(ctx.db, auth, familyId); } catch (e) { if (e instanceof ApiError && e.code === 'not_found') throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found'); throw e; }
 }
 
 export async function listForFamily(ctx: Ctx, familyId: string) {

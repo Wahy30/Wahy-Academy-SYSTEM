@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Me } from '../api';
 import { FamilyPayLinks } from '../../modules/paylinks/ui/FamilyPayLinks';
 
-const me = (role: 'owner' | 'admin' | 'sales'): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.recordPayment'] });
+const me = (role: 'owner' | 'admin' | 'sales'): Me => ({ user: { id: 'fictional-' + role, name: 'تجريبي', username: 'fake', role, totp_enabled: true, mfa_required: true }, permissions: ['billing.recordPayment', ...(role === 'sales' ? [] : ['billing.paylinkForceClose'])] });
 const json = (d: unknown, status = 200) => new Response(JSON.stringify(d), { status, headers: { 'content-type': 'application/json' } });
 const LINK_ID = '01QAQAQAQAQAQAQAQAQAQAQAQA', FAMILY_ID = '01QAQAQAQAQAQAQAQAQAQAQAA', FAMILY_B = '01QAQAQAQAQAQAQAQAQAQAQAC', FAMILY_C = '01QAQAQAQAQAQAQAQAQAQAQAD';
 const link = (over: Record<string, unknown> = {}) => ({ id: LINK_ID, invoice_id: '01QAQAQAQAQAQAQAQAQAQAQAB', amount: 12000, currency: 'USD', status: 'cancelling', url: 'https://www.sandbox.paypal.com/invoice/p/#INV2-X', error: 'cancelled_by_staff', expires_at: '2027-01-31T00:00:00.000Z', paid_at: null, created_at: '2026-12-01T00:00:00.000Z', ...over });
@@ -55,6 +55,13 @@ describe('family pay links recovery', () => {
     await act(async () => root.render(<FamilyPayLinks me={me('sales')} familyId={FAMILY_ID} />));
     expect(button(host, 'إنهاء يدوي')).toBeUndefined();
     expect(button(host, 'إعادة محاولة الإلغاء')).toBeDefined();
+  });
+
+  it('الإنهاء اليدوي بيتبع الصلاحية مش الدور: مالك من غير billing.paylinkForceClose مابيشوفهوش', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(view([link()]))));
+    const ownerNoPerm = { ...me('owner'), permissions: ['billing.recordPayment'] } as Me;
+    await act(async () => root.render(<FamilyPayLinks me={ownerNoPerm} familyId={FAMILY_ID} />));
+    expect(button(host, 'إنهاء يدوي')).toBeUndefined();
   });
 
   it('القسم مابيختفيش بصمت: بيتحمّل، وبيفشل برسالة وإعادة محاولة، وبيقفل ربط PayPal برسالة واضحة', async () => {

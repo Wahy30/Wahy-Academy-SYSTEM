@@ -56,6 +56,9 @@ export const PERMISSIONS = [
   // قبل كده الراوتين كانوا معلنين billing.recordPayment (المحاسب شايلها) والخدمة بترفضه جوه ledgerAuth.
   'billing.staffAnonymize',
   'billing.ledgerHealth',
+  // قرار ٩ ديسمبر ٢٠٢٦ (طلب الأب بعد تصويت الوكلاء): الإنهاء اليدوي للينك عالق صلاحية صريحة للمالك والإدارة والمحاسب.
+  // الراوت كان معلن billing.recordPayment اللي السيلز شايلها كمان، فالإعلان كان أوسع من الحارس بدور واحد.
+  'billing.paylinkForceClose',
   // قرار 9 ديسمبر 2026 (جرد كل الراوتس): الإعلان يوصف الحارس — صلاحيات صريحة بدل إعلان أوسع من الحراسة.
   'settings.backup',
   'system.jobs',
@@ -160,6 +163,8 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'billing.notes': 'all',
     'billing.review': 'all',
     'billing.recordPayment': 'all',
+    // قرار ٩ ديسمبر ٢٠٢٦: المحاسب بيكمّل إلغاء اتبعت خلاص ويحوّل اللينك العالق لـ«محتاج مراجعة» — مش بيفتح ولا بيقفل قناة تحصيل.
+    'billing.paylinkForceClose': 'all',
     // قرار 9 ديسمبر 2026 (طلب الأب): المحاسب لازم يقدر يأكد إشعار دائن — التأكيد مش إنشاء،
     // والمنشئ مايأكدش بنفسه (guardDistinctConfirmer). البوابة CN هي اللي بتسمحله.
     'billing.creditNoteApprove': 'all',
@@ -294,6 +299,7 @@ export const PERMISSION_LABELS: Record<Permission, string> = {
   'billing.paymentRequestApprove': 'اعتماد طلبات الدفع',
   'billing.staffAnonymize': 'إخفاء هوية موظف',
   'billing.ledgerHealth': 'صحة الدفتر',
+  'billing.paylinkForceClose': 'إنهاء يدوي لرابط دفع عالق',
   'settings.backup': 'النسخ الاحتياطي',
   'system.jobs': 'تشغيل الجوبز يدويًا',
   'subscriptions.admin': 'إدارة الحصص المتقدمة',
@@ -356,6 +362,7 @@ export const PERMISSION_AREA: Record<Permission, string> = {
   'billing.paymentRequestApprove': 'الفواتير والحسابات',
   'billing.staffAnonymize': 'الفواتير والحسابات',
   'billing.ledgerHealth': 'الفواتير والحسابات',
+  'billing.paylinkForceClose': 'الفواتير والحسابات',
   'settings.backup': 'الإعدادات',
   'system.jobs': 'النظام',
   'subscriptions.admin': 'الاشتراكات والحضور',

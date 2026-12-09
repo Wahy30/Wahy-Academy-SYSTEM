@@ -124,9 +124,11 @@ describe('لينك دفع عالق في «بيتلغي»', () => {
     expect(ok.status).toBe(200);
     expect(await row(stuck)).toMatchObject({ status: 'external', error: 'closed_manually' });
     expect(JSON.parse((await audit(stuck, 'force_close'))[0]!.after_json)).toMatchObject({ reason: 'اتأكدت من PayPal إنه مش شغال' });
-    // التوسيع للمحاسب بس — السيلز لسه بياخد رفض من الخدمة
+    // التوسيع للمحاسب بس — السيلز بياخد 403 من البوابة (الصلاحية مش عنده)، والخدمة بقت حزام تاني
     const other = await stuckLink(c.invoiceId, c.familyId, 1);
-    expect((await req('POST', `/paylinks/${other}/force-close`, 'sales', { reason: 'سبب كافي' })).status).toBe(403);
+    const denied = await req('POST', `/paylinks/${other}/force-close`, 'sales', { reason: 'سبب كافي' });
+    expect(denied.status).toBe(403);
+    expect(denied.json.error.reason).toBe('not_permitted');
     expect(await row(other)).toMatchObject({ status: 'cancelling' });
   });
   it('نص حراسة الإرجاع بيشاور على كارت الأسرة وقسم «روابط الدفع» (مش شاشة الفاتورة)', () => {

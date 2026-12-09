@@ -326,7 +326,7 @@ export class TxImpl implements Tx {
     } catch (e) {
       if (isGuardViolation(e)) throw await this.guardFailure(e);
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-      if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده', 'teacher_unavailable');
+      if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده', 'teacher_slot_taken');
       throw e;
     }
     const eventIds = [...this.eventIds];

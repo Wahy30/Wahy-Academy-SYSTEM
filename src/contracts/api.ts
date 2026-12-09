@@ -94,6 +94,11 @@ export const API_ERROR_REASONS = [
   'lesson_conflict_changed', 'subscription_changed', 'lessons_changed',
   // ٩ ديسمبر ٢٠٢٦ (D4): التوليد الصارم عند الإنشاء — كل تعارض ليه كوده (كان 14 من 15 موقع BookingError معاه publicReason).
   'teacher_busy', 'child_busy', 'both_busy',
+  // ٩ ديسمبر ٢٠٢٦ (D4 — مراجعة قاموس الأسباب، توجيه الأب): «المدرس مشغول» في الفحص المشترك (اشتراك أو تجربة)
+  // وقايمة معرّفات أطول من المسموح كانوا بياخدوا كود ونص مش بيوصفوا حالتهم.
+  'teacher_slot_taken', 'ids_list_too_long', 'ids_list_invalid_id',
+  // ٩ ديسمبر ٢٠٢٦ (قرار الأب): discount_over_cap معناه فوق السقف بس، ونوع خصم مش معروف بقى له كوده.
+  'discount_type_unknown',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

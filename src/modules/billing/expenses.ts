@@ -80,12 +80,12 @@ export async function reviseExpense(ctx:Ctx,input:unknown){
 }
 export async function cancelExpense(ctx:Ctx,input:unknown){
   // إلغاء مسودة = نفس سياسة تعديل المسودة (قرار ٩ ديسمبر ٢٠٢٦). المصروف المرحّل يفضل على ledgerAuth (مالك/أدمن).
-  const preId=typeof (input as {expense_id?:unknown})?.expense_id==='string'?(input as {expense_id:string}).expense_id:'';
-  const pre=preId?await expenseState(ctx.db,preId):null;
+  const v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=await expenseState(ctx.db,id);
   const actor=await expenseWriteAuth(ctx);
-  if(!pre||pre.status!=='draft')await ledgerAuth(ctx);
-  const v=fields(input,['expense_id','expected_version','reason_code']),id=sourceId(v.expense_id),version=expenseVersion(v.expected_version),why=code(v.reason_code),e=pre??await expenseState(ctx.db,id);
+  // إعادة نفس طلب الإلغاء بعد نجاحه بترجّع نفس النتيجة — قبل التصعيد لـledgerAuth، وإلا المحاسب اللي ألغى
+  // مسودته بنجاح ياخد 403 على إعادة المحاولة ويفتكر إن الإلغاء فشل (قرار ٩ ديسمبر ٢٠٢٦).
   if(e?.status==='cancelled'&&e.version===version+1&&e.reason_code===why)return {expense_id:id,version:e.version};
+  if(!e||e.status!=='draft')await ledgerAuth(ctx);
   if(!e||e.status!=='draft'||e.version!==version)return expenseNotDraft(e,version);
   requireAccountingReason('expense_cancel',why);
   guardActor(ctx,actor);guardExpense(ctx,e);stageExpenseHistory(ctx,id,version+1,'cancelled',e,null,null,null,why,false,e);await commitExpense(ctx);return {expense_id:id,version:version+1};

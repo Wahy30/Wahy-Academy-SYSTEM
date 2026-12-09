@@ -181,8 +181,11 @@ it('accountant can read a real expense, create a draft, see the catalog/drafts a
   const revised=await ok<{expense_id:string;version:number}>(http('PATCH',e(id),{role:'accountant',body:{expense_id:id,expected_version:1,expense:facts({amount:2100})}}));
   expect(revised).toEqual({expense_id:id,version:2});
   // إلغاء مسودة = نفس سياسة تعديل المسودة (قرار ٩ ديسمبر ٢٠٢٦).
-  const cancelled=await ok<{expense_id:string;version:number}>(http('POST',e(id,'cancel'),{role:'accountant',body:{expense_id:id,expected_version:2,reason_code:'duplicate'}}));
+  const cancelBody={expense_id:id,expected_version:2,reason_code:'duplicate'};
+  const cancelled=await ok<{expense_id:string;version:number}>(http('POST',e(id,'cancel'),{role:'accountant',body:cancelBody}));
   expect(cancelled).toEqual({expense_id:id,version:3});
+  // ونفس الطلب تاني بالظبط → 200 بنفس النتيجة، مش 403 (كان بيصعّد لـledgerAuth قبل فحص التكرار).
+  expect(await ok(http('POST',e(id,'cancel'),{role:'accountant',body:cancelBody}))).toEqual({expense_id:id,version:3});
   // وباقي العمليات زي ما هي: بوابة الكتابة الإدارية (ledgerAuth) جوه الخدمة بترفضه.
   for(const [method,path,body] of [
     ['POST',e(id,'confirm'),{expense_id:id,expected_version:3,deferral_reason:null}],

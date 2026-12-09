@@ -20,7 +20,7 @@ export function Reports({me,initialTab,initialBasis}:{me:Me;initialTab?:string;i
 function Screen({me,initialTab,initialBasis}:{me:Me;initialTab?:string;initialBasis?:string}){
   const allowed:string[]=[...baseTabs.map(t=>t[0]),...(canReadPeriodReports(me)?periodTabs.map(t=>t[0]):[]),...(canReadAdsReport(me)?['ads']:[])];
   const [tab,setTab]=useState<Tab>(()=>initialTab&&allowed.includes(initialTab)?initialTab as Tab:'funnel');
-  return <ScreenContainer className="reports-screen" width="reading" dir="rtl"><PageHeader><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
+  return <ScreenContainer className="reports-screen" data-form-density="compact" data-table-density="compact" width="reading" dir="rtl"><PageHeader><p className="reports-intro">متابعة أداء الأكاديمية ونمو الاشتراكات والاحتفاظ بالطلاب.</p></PageHeader>
     <SectionTabs<Tab> label="أقسام التقارير" choices={[...(canReadPeriodReports(me)?[...baseTabs,...periodTabs]:baseTabs),...(canReadAdsReport(me)?[['ads','الإعلانات (ميتا)'] as const]:[])]} active={tab} onChange={setTab}/>
     <Panel variant="reports" >{tab==='ads'?<AdsReport me={me}/>:tab==='weekly'?<WeeklyReport me={me}/>:tab==='monthly'?<MonthlyReport me={me}/>:tab==='funnel'?<FunnelReport me={me} initialBasis={initialBasis}/>:tab==='hours'?<HoursReport me={me}/>:<StopReasonsReport me={me}/>}</Panel>
     <GapPanel items={[{label:'اكتمال البيانات',value:reportGaps.dataCompleteness,why:'مؤشر الاكتمال مش مربوط بمصدر معتمد دلوقتي.'}]}/>

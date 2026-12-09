@@ -5,9 +5,11 @@ export { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type C
 const bad = () => new HttpError(500, 'internal');
 // Ledger source switches (A05). Owner only; the server re-checks the owner session and the version stamp.
 export interface LedgerSource { code: string; active: boolean; updated_at: string }
-export const canManageLedgerSources = (me: Me) => me.user.role === 'owner' && permissionScope(me, 'billing.recordPayment') === 'all';
+/** العرض بالصلاحية (المالك والمحاسب)؛ التشغيل والإقفال للمالك بس — زي السيرفر (قراءة Gate AC، كتابة Gate L). */
+export const canReadLedgerSources = (me: Me) => permissionScope(me, 'billing.recordPayment') === 'all';
+export const canSwitchLedgerSources = (me: Me) => me.user.role === 'owner' && canReadLedgerSources(me);
 export async function loadLedgerSources(me: Me, signal: AbortSignal): Promise<LedgerSource[]> {
-  if (!canManageLedgerSources(me)) throw new HttpError(403, 'forbidden');
+  if (!canReadLedgerSources(me)) throw new HttpError(403, 'forbidden');
   const r = await api<{ sources?: unknown }>('GET', '/billing/ledger/sources', undefined, signal);
   if (!r || !Array.isArray(r.sources)) throw bad();
   return r.sources.map((x: Record<string, unknown>) => {
@@ -16,6 +18,6 @@ export async function loadLedgerSources(me: Me, signal: AbortSignal): Promise<Le
   });
 }
 export function setLedgerSource(me: Me, source: LedgerSource, active: boolean) {
-  if (!canManageLedgerSources(me)) throw new HttpError(403, 'forbidden');
+  if (!canSwitchLedgerSources(me)) throw new HttpError(403, 'forbidden');
   return api('POST', '/billing/ledger/sources/' + encodeURIComponent(source.code), { active, expected_updated_at: source.updated_at });
 }

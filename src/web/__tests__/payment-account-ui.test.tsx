@@ -24,4 +24,26 @@ describe('payment form account choice', () => {
     expect(box.placeholder).toBe('الافتراضي (كاش)');
     expect((await openSearchOptions(el, 'الحساب')).map((o) => o.textContent)).toEqual(['Bank']);
   });
+  // ٩ ديسمبر ٢٠٢٦: عيب `PaymentForm:119` — القايمة فشلت تتحمّل فالحقل كان بيترسم فاضي من غير رسالة،
+  // وليه ليبلين (ليبل خام برّه + ليبل الحقل جوّه). الاتنين بيتأكدوا هنا.
+  it('a failed account list says so instead of showing an empty picker', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => String(url).includes('cash-accounts')
+      ? new Response(JSON.stringify({ error: 'boom' }), { status: 500, headers: { 'content-type': 'application/json' } })
+      : new Response(JSON.stringify({ families: [], rows: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } })));
+    const el = document.createElement('div'); document.body.append(el); root = createRoot(el);
+    await act(async () => root!.render(<PaymentForm me={me} mode="record" />));
+    await act(async () => { await Promise.resolve(); });
+    expect(el.querySelector('[role="alert"]')).not.toBeNull();
+    // حقل الحساب نفسه مش موجود — اللي فاضل هو حقل الأسرة بس.
+    expect(fieldByLabel<HTMLInputElement>(el, 'الحساب المستلِم', 'input[role="combobox"]')).toBeNull();
+  });
+  it('the receiving-account field has one label, not two', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(JSON.stringify(String(url).includes('cash-accounts') ? { accounts: [{ account_id: 'la_bank', code: 'bank', label: 'Bank' }] } : { families: [], rows: [], next_cursor: null }), { headers: { 'content-type': 'application/json' } })));
+    const el = document.createElement('div'); document.body.append(el); root = createRoot(el);
+    await act(async () => root!.render(<PaymentForm me={me} mode="record" />));
+    await act(async () => { await Promise.resolve(); });
+    const labels = [...el.querySelectorAll('label')].filter(l => (l.textContent ?? '').includes('الحساب المستلِم'));
+    expect(labels).toHaveLength(1);
+    expect(labels[0]!.querySelector('input[role="combobox"]')).toBeNull();
+  });
 });

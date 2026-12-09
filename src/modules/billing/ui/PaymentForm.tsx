@@ -118,7 +118,12 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
       <TextField label="المبلغ المستلم (بالعملة المختارة)" required dir="ltr" inputMode="decimal" value={amount} onChange={setAmount} placeholder="0.00" invalid={amountIssue ? true : undefined} error={amountIssue ? moneyProblemText(amountIssue) : undefined} />
       <DateField label="تاريخ الدفع (القاهرة)" required value={date} onChange={setDate}/>
       {mode==='record'?<TextField label="مرجع العملية الخارجي (اختياري — رقم العملية في البنك أو المحفظة)" value={externalRef} onChange={setExternalRef} maxLength={64} placeholder="مثال: TRX-88213" help="نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين." />:null}
-    {mode==='record'&&<label className="billing-full">الحساب المستلِم (نقدي، بنك، بوابة، محفظة)<SearchSelect label="الحساب" value={accountId} emptyLabel="الافتراضي (كاش)" options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} /></label>}
+    {mode==='record'&&(accounts.resource.status==='error'
+      // ٩ ديسمبر ٢٠٢٦: قايمة الحسابات فشلت = الحقل مش بيتعرض كأنه شغال وفاضي. قبل كده كان بيترسم بقايمة
+      // فاضية من غير أي رسالة، فالموظف يسجّل على «الافتراضي (كاش)» وهو فاكر إنه اختار.
+      ? <div className="billing-full"><ErrorState code={accounts.resource.code} read network={accounts.resource.network} retry={accounts.reload}/></div>
+      // ليبل واحد للحقل: النص اللي كان برّه في `<label>` خام بقى ليبل الحقل نفسه، مش ليبلين لنفس الخانة.
+      : <SearchSelect className="billing-full" label="الحساب المستلِم (نقدي، بنك، بوابة، محفظة)" value={accountId} emptyLabel="الافتراضي (كاش)" disabled={accounts.resource.status!=='ready'} help={accounts.resource.status!=='ready'?'بنجيب حسابات التحصيل…':undefined} options={accounts.resource.status==='ready'?accounts.resource.data.map(a=>({key:a.account_id,label:a.number?a.number+' '+a.label:a.label})):[]} onChange={setAccountId} />)}
     </div></FormSection><FormSection disabled={busy} legend="توزيع الدفعة على الفواتير"><p className="hint">ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.</p>
       {!privileged&&!salesChoices&&<p className="hint">اكتب معرّف الفاتورة اللي مع الأسرة في خانة «الفاتورة». الأسعار والأرصدة مش معروضة لحسابك.</p>}
       {privileged&&family&&<Result resource={choices.resource} reload={choices.reload}>{p=><><Pager count={invoiceCursors.length} next={p.next_cursor} onBack={()=>setInvoiceCursors(c=>c.slice(0,-1))} onNext={c=>setInvoiceCursors(old=>[...old,c])}/>{currency&&!selectable.length&&<EmptyState message={`مفيش فواتير غير مسددة أو مسددة جزئيًا بالعملة دي في الصفحة الحالية.`} />}</>}</Result>}

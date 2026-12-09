@@ -7,7 +7,11 @@ on:
   push:
     # ٩ ديسمبر ٢٠٢٦: الفروع دي كانت بتشغّل web-tests جوه guards. بقى Full tests هو اللي بيغطيها،
     # وإلا push على فرع من غير PR كان هيبقى من غير أي تست.
-    branches: [main, 'instinct/**', 'pilot/**', 'chatgpt/**']
+    # ٩ ديسمبر ٢٠٢٦ (تاني): شيلنا 'instinct/**' — on.pull_request بتغطي كل فروع instinct/*
+    # أصلًا، وكل push عليها كان بيشغّل السويت مرتين (مرة push ومرة PR) بمجموعتي concurrency
+    # مختلفين، فمكانوش بيلغوا بعض. main لسه هنا، والـpush على فرع من غير PR لسه مغطّى
+    # لـpilot/** وchatgpt/**.
+    branches: [main, 'pilot/**', 'chatgpt/**']
   pull_request:
   workflow_dispatch:
 

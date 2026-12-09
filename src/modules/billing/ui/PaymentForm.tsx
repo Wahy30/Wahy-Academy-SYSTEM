@@ -72,7 +72,7 @@ function Form({me,mode,fixedFamily,initialInvoice,onSaved,onClose}:Props){
     if(total===null){setError('المبلغ لازم يكون رقم أكبر من صفر.');return;}
     if(!paidAt){setError('تاريخ الدفع مش يوم موجود في التقويم. اختار تاريخ صحيح من التقويم.');return;}
     for(const [i,l] of lines.entries()){
-      const lineProblem=moneyInputError(l.amount);
+      const lineProblem=moneyInputError(l.amount,'مبلغ السطر');
       if(lineProblem){setError(`سطر التوزيع ${i+1}: ${lineProblem}`);return;}
       if(!validId(l.invoice.trim())){setError(`سطر التوزيع ${i+1} من غير رقم فاتورة. اكتب رقم الفاتورة أو شيل السطر.`);return;}
     }

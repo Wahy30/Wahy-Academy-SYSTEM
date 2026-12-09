@@ -59,6 +59,22 @@ it('سبب التعطيل بيتوصل بقارئ الشاشة عبر describedB
 
 // ٩ ديسمبر ٢٠٢٦: عيب الستيدج — القايمة كانت بتقع تحت الهيدر الثابت لأنها جوه الحقل.
 // الحل: portal على `document.body` بموضع ثابت وطبقة أعلى من الشريط، وفتح لفوق لما مفيش مكان تحت.
+// نفس القاعدة على القايمة اللي جاية من `options` (زي قايمة المدرس في فورم الاشتراك، من غير `load`):
+// الكتابة تهدى، الخانة تفقد الفوكس لوحدها، والقايمة لازم تفضل مفتوحة لحد ما الموظف يختار أو يدوس برّه.
+it('قايمة المدرس (options من غير load): فقد الفوكس العابر مش بيقفلها، والضغط برّه بيقفلها', async () => {
+  const { box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 't1', label: 'مدرس QA-INSTINCT' }, { key: 't2', label: 'مدرس تاني' }]} />);
+  await act(async () => { box.focus(); });
+  await type(box, 'QA');
+  await settle(2600);
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  expect([...document.querySelectorAll('[role="option"]')].map((o) => o.textContent)).toContain('مدرس QA-INSTINCT');
+  await act(async () => { box.blur(); });
+  expect(document.querySelector('[role="listbox"]')).not.toBeNull();
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  expect(document.querySelector('[role="listbox"]')).toBeNull();
+  await close();
+});
+
 it('القايمة بتترسم في body مش جوه حاوية بتقص، وطبقتها أعلى من الشريط', async () => {
   const { box, close } = await mount(<div style={{ overflow: 'hidden', blockSize: 40 }}>
     <SearchSelect label="المدرس" value="" onChange={() => {}} options={[{ key: 'a', label: 'مدرس أ' }]} />

@@ -36,18 +36,16 @@ export function moneyInputError(input:string):MoneyProblem|null {
   return 'moneyNotNumber';
 }
 /**
- * سبب رفض توزيع الدفعة — نص واحد بيقول الفرق بالرقم والاتجاه (عيب QA 7 ديسمبر: رسالة واحدة
- * لأربع حالات: مفيش توزيع، فاتورة مكررة، المجموع أقل، المجموع أكبر).
+ * سبب رفض توزيع الدفعة — مفتاح في كتالوج الرسايل، أو مفتاح ببارامتر فيه الفرق بالتنسيق.
+ * أربع حالات: مفيش توزيع، فاتورة مكررة، المجموع أقل، المجموع أكبر. مفيش نص في الملف ده.
  */
-export function splitProblemText(total:number,allocations:readonly Allocation[],currency:string):string|null {
-  if(!allocations.length)return 'مفيش توزيع. ضيف سطر توزيع على فاتورة قبل ما تكمل.';
+export function splitProblemText(total:number,allocations:readonly Allocation[],currency:string):MoneyProblem|null {
+  if(!allocations.length)return 'splitEmpty';
   const seen=new Set<string>();
-  for(const a of allocations){if(seen.has(a.invoice_id))return 'نفس الفاتورة متكررة في التخصيص. اجمع المبلغين في سطر واحد وجرّب تاني.';seen.add(a.invoice_id);}
+  for(const a of allocations){if(seen.has(a.invoice_id))return 'splitDuplicate';seen.add(a.invoice_id);}
   let left=total;
   for(const a of allocations)left-=a.amount;
   if(left===0)return null;
   const diff=moneyText(left<0?-left:left,currency);
-  return left>0
-    ? `مجموع التخصيصات أقل من مبلغ الدفعة بـ ${diff}. وزّع الباقي على فاتورة أو قلّل مبلغ الدفعة.`
-    : `مجموع التخصيصات أكبر من مبلغ الدفعة بـ ${diff}. قلّل التخصيص أو زوّد مبلغ الدفعة.`;
+  return left>0 ? { key:'splitShort', params:{ diff } } : { key:'splitOver', params:{ diff } };
 }

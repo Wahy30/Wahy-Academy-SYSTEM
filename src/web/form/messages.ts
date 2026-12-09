@@ -73,8 +73,37 @@ export const FORM_MESSAGES = {
   /** السقف: `params.max` هو أكبر مبلغ مسموح، جاهز من `MONEY_MAX_TEXT`. */
   moneyCap: ({ params }: FormMessageContext) => `أكبر مبلغ مسموح ${params?.max ?? ''}.`,
   moneyNotNumber: 'المبلغ لازم يكون رقم، زي 120.00.',
+  /**
+   * حالات توزيع الدفعة على الفواتير — نصوصها منقولة بالحرف من `billing/ui/money.ts` (٩ ديسمبر ٢٠٢٦)،
+   * نقل مش تحسين. `params.diff` هو الفرق جاهز بالتنسيق والعملة.
+   */
+  splitEmpty: 'مفيش توزيع. ضيف سطر توزيع على فاتورة قبل ما تكمل.',
+  splitDuplicate: 'نفس الفاتورة متكررة في التخصيص. اجمع المبلغين في سطر واحد وجرّب تاني.',
+  splitShort: ({ params }: FormMessageContext) => `مجموع التخصيصات أقل من مبلغ الدفعة بـ ${params?.diff ?? ''}. وزّع الباقي على فاتورة أو قلّل مبلغ الدفعة.`,
+  splitOver: ({ params }: FormMessageContext) => `مجموع التخصيصات أكبر من مبلغ الدفعة بـ ${params?.diff ?? ''}. قلّل التخصيص أو زوّد مبلغ الدفعة.`,
+  /**
+   * شاشة تسجيل الدفعة — نصوصها منقولة بالحرف من `billing/ui/PaymentForm.tsx` (٩ ديسمبر ٢٠٢٦)،
+   * نقل مش تحسين. `payOverRemaining` بياخد `reference` و`left`، و`payLineNoInvoice` بياخد `line`.
+   */
+  payFamilyFromCard: 'اختار الأسرة من بطاقة الأسرة الخاص بيها.',
+  payFamilyFirst: 'اختار الأسرة من القايمة الأول.',
+  payCurrencyFirst: 'اختار العملة (جنيه أو دولار).',
+  payAmountNumber: 'المبلغ لازم يكون رقم أكبر من صفر.',
+  payDateInvalid: 'تاريخ الدفع مش يوم موجود في التقويم. اختار تاريخ صحيح من التقويم.',
+  payLineNoInvoice: ({ params }: FormMessageContext) => `سطر التوزيع ${params?.line ?? ''} من غير رقم فاتورة. اكتب رقم الفاتورة أو شيل السطر.`,
+  payOverRemaining: ({ params }: FormMessageContext) => `المبلغ المخصص أكبر من المتبقي على الفاتورة ${params?.reference ?? ''} — المتبقي ${params?.left ?? ''}.`,
+  payMarkSeparateFirst: 'علّم إن دي دفعة منفصلة الأول.',
+  payReviewRetryFirst: 'راجع العملية وعلّم إنك عايز تعيد بنفس البيانات.',
+  payAllocMax: 'أقصى ٥٠ سطر تخصيص في الدفعة الواحدة. قسّم الدفعة على دفعتين لو محتاج أكتر.',
+  payAllocMin: 'لازم تفضل جهة واحدة على الأقل للدفعة. ضيف تخصيص تاني لو عايز تحذف ده.',
+  payFamilyPlaceholder: 'اكتب جزء من اسم الأسرة',
+  payRefPlaceholder: 'مثال: TRX-88213',
+  payRefHelp: 'نفس المرجع على نفس الحساب والعملة بيترفض، عشان محدش يسجّل نفس العملية مرتين.',
+  payAllocHint: 'ادخل مبلغ كل تخصيص. النظام بيتحقق من الرصيد والعملة والحالة قبل الحفظ.',
+  payInvoiceHint: 'اكتب معرّف الفاتورة اللي مع الأسرة في خانة «الفاتورة». الأسعار والأرصدة مش معروضة لحسابك.',
+  payFamilyEmpty: 'اختار الأسرة',
   /** نص أقصر من الحد المطلوب. `params.min` عدد الحروف (من المتغير، مش مكتوب في الرسالة). */
-  minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
+  minLength: ({ label, params }: FormMessageContext) => `${label}: لازم ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
   /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */
   mustConfirm: ({ label }: FormMessageContext) => `علّم على «${label}» عشان تكمل.`,
   /** الأسرة مش متاحة للحجز: محذوفة أو مدموجة أو مجهولة أو مرحلتها «غير مؤهل». */

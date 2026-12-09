@@ -48,7 +48,12 @@ export function LedgerSources({ me }: { me: Me }) {
   const allowed = canReadLedgerSources(me), canSwitch = canSwitchLedgerSources(me);
   const { resource, reload } = useResource(allowed ? 'ledger-sources:' + me.user.id : null, (s) => loadLedgerSources(me, s));
   const [pending, setPending] = useState<LedgerSource | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  if (!allowed) return null;
+  // ٩ ديسمبر ٢٠٢٦: الدور اللي مش مسموح كان بيشوف فراغ مكان القسم — يعني بيشوف ولا حاجة ومش فاهم ليه.
+  // بقى يشوف عنوان القسم وسطر واحد يقول لمين، من غير أي قراءة ولا طلب للـAPI.
+  if (!allowed) return <Panel variant="billing" aria-label="مصادر دفتر الحسابات">
+    <h3>مصادر دفتر الحسابات</h3>
+    <p className="hint">القسم ده للمالك والمحاسب بس.</p>
+  </Panel>;
   async function apply(src: LedgerSource) {
     setBusy(true); setNotice(null);
     try { await setLedgerSource(me, src, !src.active); setNotice({ ok: true, text: (src.active ? 'اتقفل: ' : 'اتشغّل: ') + (SOURCE_LABELS[src.code] ?? src.code) }); setPending(null); reload(); }

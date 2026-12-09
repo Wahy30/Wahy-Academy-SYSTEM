@@ -96,7 +96,7 @@ export async function reconcileAccount(ctx:Ctx,input:unknown){
   const st=typeof v.statement_balance==='number'&&Number.isSafeInteger(v.statement_balance)?v.statement_balance:invalid('integer minor units required');
   const ledger=(await ctx.db.prepare(LEDGER_BAL).bind(a.id,c,v.period).first<{b:number}>())!.b,diff=st-ledger,id=ulid(),at=ctx.now.toISOString();
   guardActor(ctx,args);
-  ctx.tx.assert('SELECT 1 WHERE ('+LEDGER_BAL+')=?4',[a.id,c,v.period,ledger]);
+  ctx.tx.assert('SELECT 1 WHERE ('+LEDGER_BAL+')=?4',[a.id,c,v.period,ledger], 'ledger_changed');
   ctx.tx.run('INSERT INTO account_reconciliations(id,account_id,currency,period,statement_balance,ledger_balance,difference,reconciled,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)',
     [id,a.id,c,v.period,st,ledger,diff,diff===0?1:0,at,ctx.tx.actor],{entity:'account_reconciliations',entityId:id,action:'create',after:{account_id:a.id,currency:c,period:v.period,statement_balance:st,ledger_balance:ledger,difference:diff}});
   try{await ctx.tx.commit();}catch(e){if(ledgerConflict(e))return conflict('ledger changed while reconciling; retry');throw e;}

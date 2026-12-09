@@ -75,7 +75,7 @@ export async function withdrawPrice(ctx: Ctx, id: string, input: unknown) {
   if (!await ctx.db.prepare(free).bind(id).first()) return conflict('price is used by a subscription');
   guardActor(ctx, actor);
   ctx.tx.assert(free, [id]);
-  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND updated_at=?2 AND confirmed_at IS NULL AND deleted_at IS NULL', [id, p.updated_at]);
+  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND updated_at=?2 AND confirmed_at IS NULL AND deleted_at IS NULL', [id, p.updated_at], 'price_changed');
   const at = ctx.now.toISOString();
   ctx.tx.run('UPDATE price_list SET deleted_at=?2,updated_at=?2 WHERE id=?1', [id, at], { entity: 'price_list', entityId: id, action: 'withdraw', before: p, after: { ...p, deleted_at: at, updated_at: at } });
   try { await ctx.tx.commit(); } catch (e) { if (e instanceof ApiError && e.code === 'conflict' || /billing_price_confirmation_/i.test(String(e))) return conflict('price conflict; reload'); throw e; }

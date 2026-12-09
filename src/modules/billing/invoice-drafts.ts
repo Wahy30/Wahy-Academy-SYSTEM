@@ -112,7 +112,7 @@ async function lineCauses(ctx:Ctx,v:DraftFacts){
 export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow,reference?:string){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs','record_changed');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable','invalid_state');
-  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id], 'family_changed');
   // قرار 8 ديسمبر 2026 (اللجنة): التداخل مع فاتورة صادرة مش بيمنع إنشاء المسودة.
   // الحارس اتنقل للحظة الإصدار (stageInvoiceRows: 'invoice period already issued') وبانر الصفحة
   // بيقراه من draftIssueBlock، فالمسودة بتفضل قابلة للتعديل أو الإلغاء بدل ما تتقفل من أول خطوة.

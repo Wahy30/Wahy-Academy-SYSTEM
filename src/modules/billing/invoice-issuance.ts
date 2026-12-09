@@ -149,8 +149,8 @@ async function stageInvoiceRows(ctx:Ctx,v:Input,key:string,hash:string,actorArgs
   if(billed)return conflict('الاشتراك ده متفوتر بالفعل في فاتورة ('+(billed.reference??'من غير رقم')+') بفترة متداخلة. راجع الفاتورة دي بدل ما تعمل فاتورة تانية.','duplicate_record','subscription_id',{existing_id:billed.subscription_id,...(billed.reference===null?{}:{existing_reference:billed.reference})});
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await guardConfirmedInvoicePrices(ctx,v.lines.map(l=>l.subscription_id));
-  ctx.tx.assert(ACTOR_SQL,actorArgs);ctx.tx.assert(LIVE_FAMILY_SQL,[family]);ctx.tx.assert(overlapSql,periodArgs);
-  for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args);
+  ctx.tx.assert(ACTOR_SQL,actorArgs, 'staff_changed');ctx.tx.assert(LIVE_FAMILY_SQL,[family], 'family_changed');ctx.tx.assert(overlapSql,periodArgs);
+  for(const args of lineArgs)ctx.tx.assert(LINE_SQL,args, 'subscription_changed');
   ctx.tx.assert(SUB_LINE_NO_OVERLAP_SQL,subArgs);
   const invoiceId=ulid(),at=ctx.now.toISOString(),receiptId=ulid();
   // الرقم واحد في كل مكان (أحمد 6:54 م): إعادة الإصدار بتوارث مرجع المسودة البديلة (= مرجع الأصلية). الإصدار الجديد (رِلي المنسق 8:03 م): مرجع تسلسلي فريد بيتخزن وقت الإصدار — ممنوع الاشتقاق من المعرف. التحقق من عدم التصادم جوه نفس المعاملة.

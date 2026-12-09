@@ -11,6 +11,7 @@ import type { Ctx } from '../src/modules/billing/service';
 import { frt } from './support/families-harness';
 import { call } from './support/harness';
 import { STALE_WRITE_MESSAGE as STALE } from '../src/shared/messages'; // الرسالة بقت عربي (7 ديسمبر 2026)
+import { REASON_TEXT } from '../src/shared/reason-text';
 
 const path='/api/billing/rejection-reasons',entity='payment_rejection_reasons',at='2026-01-15T12:00:00.000Z';
 const valid={code:'fake_reason',label:'Fake reason',requires_note:false,sort_order:25};
@@ -167,7 +168,7 @@ describe('3C catalog updates, audit and atomic concurrency',()=>{
     await race(db=>call(frt,'PATCH',path+'/no_proof',{role:'admin',body:{sort_order:99},envOverride:{DB:db}}),async()=>{
       const winner=await change('no_proof',{label:'Fake winner'},{role:'owner'});
       expect(winner).toMatchObject({label:'Fake winner',sort_order:original.sort_order});
-    },STALE);
+    },REASON_TEXT.rejection_reason_changed);
     expect((await read()).find(x=>x.code==='no_proof')).toMatchObject({label:'Fake winner',sort_order:20});
     expect(await audit(original.id)).toHaveLength(before.length+1);
   });

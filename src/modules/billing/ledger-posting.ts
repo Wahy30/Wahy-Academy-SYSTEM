@@ -39,7 +39,7 @@ async function stage(ctx:LedgerStageCtx,v:Posting){
   const old=await find(ctx.db,v);if(old)return replay(ctx.db,v,old);
   const month=v.posting_date.slice(0,7);
   if(!await ctx.db.prepare(NO_LATER_LOCK_SQL).bind(month).first())return conflict('this or a later accounting period is closed; reopen that period first','period_locked');
-  ctx.tx.assert(NO_LATER_LOCK_SQL,[month]);
+  ctx.tx.assert(NO_LATER_LOCK_SQL,[month], 'period_changed');
   const id=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   ctx.tx.run("INSERT INTO journal_entries(id,source_type,source_id,posting_kind,posting_date,currency,reversal_of,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,'draft',?8,?9,?8)",[id,v.source_type,v.source_id,v.posting_kind,v.posting_date,v.currency,v.reversal_of,at,actor],{entity:'journal_entries',entityId:id,action:'create',after:{source_type:v.source_type,source_id:v.source_id,posting_kind:v.posting_kind,posting_date:v.posting_date,currency:v.currency,reversal_of:v.reversal_of,status:'draft'}});
   for(const l of v.lines){

@@ -56,7 +56,7 @@ export async function patch(ctx:Ctx,keyInput:unknown,input:unknown){
   const next:Row={...old,...fields,updated_at:ctx.now.toISOString()};checkOther(key,next.requires_note);
   // Compare all mutable fields as well as the timestamp (two edits can share a millisecond).
   const expected=[old.id,old.code,old.label,old.active,old.sort_order,old.requires_note,old.updated_at];
-  ctx.tx.assert(sameRow,expected);
+  ctx.tx.assert(sameRow,expected, 'rejection_reason_changed');
   if(next.active===0){
     if(!await ctx.db.prepare(otherActive).bind(key).first())return conflict('at least one rejection reason must remain active','invalid_state');
     ctx.tx.assert(otherActive,[key]);

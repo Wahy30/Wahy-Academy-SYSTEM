@@ -1,4 +1,4 @@
-import { ActionButton, EmptyState, ErrorState, FilterBar, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
+import { ActionButton, EmptyState, ErrorState, FilterBar, LoadingState, StatusBadge, StatusPill, LinkButton, AddButton } from '../../../web/ui';
 import { useRef, useState, type FormEvent } from 'react';
 import type { Me } from '../../../web/api';
 import { ListView, type ListColumn } from '../../../web/list/ListView';
@@ -45,8 +45,9 @@ export function SubscriptionList({me,data,labels,onOpen}:{me:Me;data:Limited<Sub
   const columns: ListColumn<Subscription>[] = [
     // زي أودو (طلب أحمد 7 ديسمبر): تاريخ البداية أول، والسيرفر بيرتب الأحدث بداية الأول (start_date DESC, id DESC).
     {key:'start',label:'البداية',render:s=>formatDate(s.start_date)}, {key:'end',label:'النهاية',render:s=>s.end_date?formatDate(s.end_date):'مفتوح'},
-    {key:'child',label:'الطالب',render:s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id);return child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>;}},
-    {key:'teacher',label:'المدرس',render:s=>{const teacher=names.teacher(s.teacher_id);return teacher?<bdi>{teacher}</bdi>:<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>;}},
+    // ٩ ديسمبر ٢٠٢٦: العمود كان بيقول «مش متاح» وهو لسه بيحمّل — النص ده بيكذب على الموظف لحظة كاملة.
+    {key:'child',label:'الطالب',render:s=>{const child=names.child(s.family_id,s.child_id),family=names.family(s.family_id);return child?<><span className="cell-main"><bdi>{child}</bdi></span>{family?.parent_name&&<span className="cell-sub">أسرة <bdi>{family.parent_name}</bdi></span>}</>:names.familiesReady?<span className="muted" data-label="طفل" data-id={s.child_id}>مش متاح</span>:<LoadingState variant="text" as="span" className="muted"/>;}},
+    {key:'teacher',label:'المدرس',render:s=>{const teacher=names.teacher(s.teacher_id);return teacher?<bdi>{teacher}</bdi>:names.teachersReady?<span className="muted" data-label="مدرس" data-id={s.teacher_id}>مش متاح</span>:<LoadingState variant="text" as="span" className="muted"/>;}},
     {key:'package',label:'الباقة',render:s=>s.package?labelFor(labels.packages,s.package.key):'مش متاح'}, {key:'status',label:'الحالة',render:s=><StatusPill tone={SUBSCRIPTION_TONES[s.status]}>{labelFor(labels.subscription_statuses,s.status)}</StatusPill>},
   ];
   if(seeMoney(me)) columns.push({key:'amount',label:'المبلغ المتفق عليه',render:s=><MoneyDisplay me={me} amount={s.agreed_amount} currency={s.currency}/>});

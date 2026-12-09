@@ -75,7 +75,8 @@ it('تلات ضغطات: رفضين بسبب السيرفر والتالتة ب�
   expect(write).toHaveBeenCalledTimes(1);
   expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
   expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
-  expect(input('الأسرة')!.value).toBe(family.id);
+  // الحقل المشترك بيعرض اسم الأسرة مش الكود (٩ ديسمبر ٢٠٢٦) — الاختيار نفسه زي ما هو.
+  expect(input('الأسرة')!.value).toBe(family.parent_name);
   expect(input('عملة الاشتراك')!.value).toBe('EGP');
   expect(save).not.toHaveBeenCalled();
 
@@ -84,7 +85,8 @@ it('تلات ضغطات: رفضين بسبب السيرفر والتالتة ب�
   expect(write).toHaveBeenCalledTimes(2);
   expect(host.textContent).toContain('المدرس وصل لحد ساعاته الأسبوعية');
   expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
-  expect(input('الأسرة')!.value).toBe(family.id);
+  // الحقل المشترك بيعرض اسم الأسرة مش الكود (٩ ديسمبر ٢٠٢٦) — الاختيار نفسه زي ما هو.
+  expect(input('الأسرة')!.value).toBe(family.parent_name);
 
   // الضغطة التالتة: بتنجح — اشتراك واحد، واللي اتبعت هو نفس اللي الموظف اختاره.
   await click('تأكيد إنشاء الاشتراك');
@@ -149,7 +151,8 @@ it('رفض السيرفر بسبب مش في خريطة الشاشة: الفور
   expect(button('تأكيد إنشاء الاشتراك')!.disabled).toBe(false);
   expect(button('رجوع')!.disabled).toBe(false);
   expect(input('الأسرة')!.disabled).toBe(false);
-  expect(input('الأسرة')!.value).toBe(family.id);
+  // الحقل المشترك بيعرض اسم الأسرة مش الكود (٩ ديسمبر ٢٠٢٦) — الاختيار نفسه زي ما هو.
+  expect(input('الأسرة')!.value).toBe(family.parent_name);
   expect(input('عملة الاشتراك')!.value).toBe('EGP');
   // والضغطة اللي بعدها بتبعت تاني — مش زرار ميت
   await click('تأكيد إنشاء الاشتراك');

@@ -173,7 +173,11 @@ describe('booking DOM, loader gates and submit',()=>{
   it('owner create controls visible, but booking loaders not called before opening',async()=>{
     const spy=loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));
     await render(<SubscriptionsShell me={actor}/>);expect(button('إضافة اشتراك')).toBeDefined();for(const s of Object.values(spy))expect(s).not.toHaveBeenCalled();
-    await click('إضافة اشتراك');expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
+    await click('إضافة اشتراك');expect(spy.teachers).toHaveBeenCalledTimes(1);expect(spy.packages).toHaveBeenCalledTimes(1);
+    // ٩ ديسمبر ٢٠٢٦: قايمة الأسر بقت بحث سيرفر — بتتحمّل لما الحقل يتفتح، مش مع فتح الفورم.
+    expect(spy.families).not.toHaveBeenCalled();
+    expect((await openSearchOptions(host,'الأسرة')).map(o=>o.value)).toEqual([family.id]);
+    expect(spy.families).toHaveBeenCalledTimes(1);expect(spy.family).not.toHaveBeenCalled();expect(spy.capacity).not.toHaveBeenCalled();
   });
   it('B8-03: tabs stay enabled with an open create form; untouched navigates, changed asks first',async()=>{
     loaders();vi.stubGlobal('fetch',vi.fn(async(url:string)=>fakeBackend(url,{subscriptions:[old]})));

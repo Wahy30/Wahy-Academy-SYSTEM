@@ -5,7 +5,7 @@
 //
 // قاعدة المطابقة واحدة في الحالتين: `browserSearchKey` (نفس تطبيع السيرفر — هالة=هاله، أحمد=احمد،
 // مطابقة جزئية في أي موضع من الاسم)، فاللي بيدوّر بلهجة عامية بيلاقي الاسم المكتوب بالفصحى والعكس.
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { TextField } from '../form/TextField';
 import type { UiErrorCode } from '../error-text';
@@ -50,7 +50,7 @@ const failureOf = (error: unknown): Failure => {
 /** المطابقة: جزئية في أي موضع بعد التطبيع. الفاضي = كل حاجة. */
 const matches = (label: string, needle: string) => needle === '' || browserSearchKey(label).includes(needle);
 
-export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, invalid, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
+export function SearchSelect({ label, value, onChange, options = [], load, placeholder, emptyLabel = 'اختار', noResultsLabel = 'مفيش أسماء قريبة من اللي كتبته.', searchingLabel = 'بيدوّر على الأسماء القريبة…', moreLabel = 'عرض المزيد', selectedLabel, allowEmpty = true, required, disabled, id, bare, inputRef: fieldRef, invalid, message, help, className, autoFocus, ariaLabel, describedBy, title }: {
   label: string;
   value: string;
   onChange: (key: string) => void;
@@ -70,6 +70,10 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   required?: boolean;
   disabled?: boolean;
   id?: string;
+  /** نفس `LabelSelect.bare`: الحقل جوه خلية جدول — الليبل بيتخفي بصريًا ويفضل اسم الحقل لقارئ الشاشة. */
+  bare?: boolean;
+  /** مرجع على الـinput نفسه — للفوكس على الحقل عند فتح حوار (بديل `LabelSelect.selectRef`). */
+  inputRef?: Ref<HTMLInputElement>;
   /** نفس `LabelSelect.invalid`: الحقل غلط من غير رسالة (الرسالة لوحدها كفاية لو موجودة). */
   invalid?: boolean;
   message?: string;
@@ -95,6 +99,12 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
   const [revision, setRevision] = useState(0);
   const wrap = useRef<HTMLDivElement | null>(null);
   const inputEl = useRef<HTMLInputElement | null>(null);
+  // مرجع واحد للـinput: الكومبوننت محتاجه للفوكس والقراءة، والشاشة ممكن تطلب واحد كمان (`inputRef`).
+  const setInputRef = useCallback((el: HTMLInputElement | null) => {
+    inputEl.current = el;
+    if (typeof fieldRef === 'function') fieldRef(el);
+    else if (fieldRef) (fieldRef as { current: HTMLInputElement | null }).current = el;
+  }, [fieldRef]);
   const menuRef = useRef<HTMLDivElement | null>(null);
   // ٩ ديسمبر ٢٠٢٦: القايمة بتترسم في portal على `document.body` بموضع ثابت وطبقة أعلى من الشريط.
   // قبل كده كانت absolute جوه الحقل، فأي حاوية بتعمل stacking context (أو بتقص overflow) كانت
@@ -238,9 +248,9 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
 
   return <div className={className ? 'search-select ' + className : 'search-select'} ref={wrap}
     onFocus={openList} onKeyDown={onKeyDown}>
-    <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled} invalid={invalid}
+    <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled} invalid={invalid} labelHidden={bare}
       error={message} help={help} autoFocus={autoFocus} autoComplete="off" describedBy={describedBy} title={title} placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
-      inputRef={inputEl}
+      inputRef={setInputRef}
       inputAttrs={{
         role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': open ? 'true' : 'false', 'aria-controls': listId,
         'aria-activedescendant': open && visible[active] ? optionId(active) : undefined, 'data-search-select-input': '',

@@ -1,4 +1,4 @@
-import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect, FormSection } from '../../../web/ui';
+import { Panel, PageHeader, EmptyState, ActionButton, LinkButton, AddButton, DateField, ScreenContainer, useConfirm, LabelSelect, SearchSelect, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
 import { useEffect, useRef, useState } from 'react';
@@ -76,7 +76,7 @@ export function Staff({ me, onOpenPayroll }: { me: Me; onOpenPayroll?: () => voi
   useToolbar({
     actions: canEdit && !adding ? <AddButton noun="عامل" busy={busy} onClick={() => form.openPanel('new')} /> : undefined,
     search: { label: 'بحث باسم العامل أو الوظيفة أو التليفون', value: query, onChange: setQuery, placeholder: 'اسم أو وظيفة أو رقم' },
-    filters: depts ? <LabelSelect label="القسم" allowEmpty={false} value={list} onChange={v => { setDepartment(v); if (form.open !== null && form.open !== 'new') form.closePanel(); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
+    filters: depts ? <SearchSelect label="القسم" allowEmpty={false} noResultsLabel="مفيش قسم قريب من الاسم ده." value={list} onChange={v => { setDepartment(v); if (form.open !== null && form.open !== 'new') form.closePanel(); }} options={depts.map((x) => ({key:x.code,label:x.label_ar}))}/> : null,
   }, JSON.stringify([query, list, canEdit, adding, busy, depts?.length ?? 0]));
   async function act(fn: () => Promise<unknown>, done: string) {
     setBusy(true); setNotice(null);

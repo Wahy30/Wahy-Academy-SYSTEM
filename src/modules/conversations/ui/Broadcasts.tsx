@@ -1,5 +1,5 @@
 // الإرسال لشريحة: شرائح من فلاتر ثابتة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← إرسال بدفعات.
-import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LabelSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate, useConfirm, RefreshButton, LinkButton } from '../../../web/ui';
+import { Panel, ActionButton, LOCAL_ACTION, EmptyState, ErrorState, LabelSelect, SearchSelect, LoadingState, PageHeader, StatusBadge, ltrIsolate, useConfirm, RefreshButton, LinkButton } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import { useRef, useState, type FormEvent } from 'react';
 import { api, type Me } from '../../../web/api';
@@ -84,8 +84,8 @@ export function Broadcasts({ me }: { me: Me }) {
 
     <Panel><h3>إضافة إرسال</h3>
       <div className="convo-send">
-        <LabelSelect label="الشريحة" id="broadcast-segment" value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
-        <LabelSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
+        <SearchSelect label="الشريحة" id="broadcast-segment" noResultsLabel="مفيش شريحة قريبة من الاسم ده." value={segment} disabled={busy} onChange={v => { setSegment(v); clearPreview(); }} options={segs.resource.status === 'ready' ? items(segs.resource.data).map(s => ({key:s.id,label:s.name})) : []} />
+        <SearchSelect label="قالب" id="broadcast-template" emptyLabel="رسالة حرة (للي نافذة الرد بتاعتهم مفتوحة بس)" noResultsLabel="مفيش قالب قريب من الاسم ده." value={tpl} disabled={busy} onChange={v => { setTpl(v); setPreview(null); }} options={tplList.map(t => ({key:t.id,label:templateLabel(t, stages.resource.status === 'ready' ? stages.resource.data : null)}))} />
         {!tpl && <TextArea label="الرسالة" id="broadcast-text" rows={3} maxLength={1024} value={text} disabled={busy} onChange={(v) => { setText(v); clearPreview(); }} />}
         {sendReason && <DisabledReason id="send-reason">{sendReason}</DisabledReason>}
         {draftReason && draftReason !== sendReason && <DisabledReason id="draft-reason">{draftReason}</DisabledReason>}

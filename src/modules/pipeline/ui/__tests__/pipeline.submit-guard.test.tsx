@@ -61,7 +61,18 @@ it('submit_does_not_forward_move_to_mutation_while_uncertain_until_review',async
   vi.stubGlobal('fetch',fetchMock);
   const button=(name:string)=>[...host.querySelectorAll('button')].find(b=>b.textContent===name);
   async function click(name:string){const b=button(name);expect(b).toBeDefined();await act(async()=>b!.click());}
-  async function choose(){const select=host.querySelector('select');expect(select).toBeTruthy();await act(async()=>{select!.value='qualified';select!.dispatchEvent(new Event('change',{bubbles:true}));});}
+// ٩ ديسمبر ٢٠٢٦: حقول المرحلة/السبب/الشيت بقت بحث (`SearchSelect`) — بنختار من قايمة الحقل نفسه.
+async function pick(box: HTMLInputElement, key: string) {
+  await act(async () => { box.focus(); });
+  const id = box.getAttribute('aria-controls');
+  const menu = id ? document.getElementById(id) : null;
+  const find = () => [...(menu?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find((o) => (o.dataset.key ?? '') === key);
+  let opt = find();
+  for (let i = 0; i < 40 && !opt; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); opt = find(); }
+  expect(opt, 'option ' + key).toBeTruthy();
+  await act(async () => { opt!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+}
+  async function choose(){const box=host.querySelector<HTMLInputElement>('input[role="combobox"]');expect(box).toBeTruthy();await pick(box!,'qualified');}
   await act(async()=>root.render(<Pipeline me={sales} onOpenFamily={vi.fn()}/>));
   await click('نقل بطاقة الأسرة');await choose();
   const retainedSubmit=probe.onMove;expect(typeof retainedSubmit).toBe('function');

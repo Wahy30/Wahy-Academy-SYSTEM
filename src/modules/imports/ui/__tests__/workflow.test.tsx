@@ -79,8 +79,32 @@ function options(m:ReturnType<typeof mockImport>,p:Preview,patch:Partial<RunnerO
   return {signal:new AbortController().signal,client:m.client,confirmed:confirmPreview(p,1,1,true,true),onSession:vi.fn(),onReport:vi.fn(),pause:m.tick,...patch};
 }
 
+// ٩ ديسمبر ٢٠٢٦: حقول المرحلة/السبب/الشيت بقت بحث (`SearchSelect`) — بنختار من قايمة الحقل نفسه.
+async function pick(box: HTMLInputElement, key: string) {
+  await act(async () => { box.focus(); });
+  const id = box.getAttribute('aria-controls');
+  const menuOf = () => (id ? document.getElementById(id) : null);
+  let menu = menuOf();
+  for (let i = 0; i < 40 && !menu; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); menu = menuOf(); }
+  expect(menu, 'قايمة ' + key).toBeTruthy();
+  const find = () => [...(menuOf()?.querySelectorAll<HTMLElement>('[role="option"]') ?? [])].find((o) => (o.dataset.key ?? '') === key);
+  // الاختيار الفاضي = «مسح الاختيار» جوه القايمة (مش خيار في الليستة).
+  if (key === '') {
+    const clear = menuOf()?.closest('.search-select-menu')?.querySelector<HTMLElement>('[aria-label="مسح الاختيار"]');
+    expect(clear, 'زرار المسح').toBeTruthy();
+    await act(async () => { clear!.click(); });
+    return;
+  }
+  let opt = find();
+  for (let i = 0; i < 40 && !opt; i++) { await act(async () => { await new Promise((r) => setTimeout(r, 10)); }); opt = find(); }
+  expect(opt, 'option ' + key).toBeTruthy();
+  await act(async () => { opt!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+}
 async function selectField(label:string,value:string){
-  const el=host.querySelector<HTMLSelectElement>('select[aria-label="'+label+'"]')!;expect(el).toBeTruthy();await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});
+  // ٩ ديسمبر ٢٠٢٦: الشيت والأعمدة بقوا حقول بحث (`SearchSelect`) — بنختار من قايمة الحقل نفسه.
+  const el=host.querySelector<HTMLElement>('[aria-label="'+label+'"]');expect(el,label).toBeTruthy();
+  if(el instanceof HTMLSelectElement){await act(async()=>{el.value=value;el.dispatchEvent(new Event('change',{bubbles:true}));});return;}
+  await pick(el as HTMLInputElement,value);
 }
 async function prepareWizard(){
   class FakeWorker{onmessage:((e:unknown)=>void)|null=null;onerror:null=null;terminate=vi.fn();postMessage(){this.onmessage?.({data:{ok:true,sheets:[{sheet:'Example',data:[['Name','Gender','Limit'],['Example Teacher','male',60]]}]}});}}

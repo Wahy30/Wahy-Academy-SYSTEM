@@ -61,8 +61,12 @@ it('معاينة الإرسال: الرجوع بيقفل الصندوق', async 
   }));
   await act(async () => root.render(<Broadcasts me={me} />));
   await act(async () => {});
-  const select = host.querySelector<HTMLSelectElement>('#broadcast-segment')!;
-  await act(async () => { select.value = 'S1'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+  // ٩ ديسمبر ٢٠٢٦: حقل الشريحة بقى بحث (`SearchSelect`) — الاختيار من القايمة زي الموظف.
+  const select = host.querySelector<HTMLInputElement>('#broadcast-segment')!;
+  await act(async () => { select.focus(); });
+  const option = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.dataset.key === 'S1');
+  expect(option, 'خيار الشريحة').toBeTruthy();
+  await act(async () => { option!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
   const text = host.querySelector<HTMLTextAreaElement>('#broadcast-text')!;
   await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(text, 'رسالة تجريبية'); text.dispatchEvent(new Event('input', { bubbles: true })); });
   const preview = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((b) => b.textContent === 'معاينة')!;

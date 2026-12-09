@@ -38,6 +38,9 @@ const inScope = p => (p.startsWith('src/web/') || /^src\/modules\/[^/]+\/ui\//.t
 const isUi = p => p.startsWith('src/web/ui/');
 // حقول الفورم البدائية (TextField/TextArea/…) هي المكان الوحيد المسموح فيه `<input>/<select>/<textarea>` خام.
 const isFormPrimitive = p => p.startsWith('src/web/form/');
+// ملف الليست نفسه هو تعريف البدائي: `<table>` جوّاه هو مكتبة الجدول مش جدول مكتوب بإيد برّه المكتبة.
+// موضعه على main هو `src/web/list/ListView.tsx` (نقل المكوّنات لـ`src/web/ui` برّه نطاق الليلة).
+const isListPrimitive = p => p === 'src/web/list/ListView.tsx' || p === 'src/web/ui/list/ListView.tsx';
 const DATE_INPUT_TYPES = new Set(['date', 'datetime-local', 'time', 'month']);
 const files = walk('src').filter(inScope);
 
@@ -115,7 +118,7 @@ for (const p of files) {
       // `<fieldset><legend>` كان مكتوب بإيده في ٣٥ موضع؛ بقى `FormSection` من src/web/ui.
       if (name === 'fieldset' && !isFormPrimitive(p)) hits.raw_fieldset.push(at);
       // جدول خام (٩ ديسمبر ٢٠٢٦): `<table>` بإيدها برّه `DataTable`/`ListView` — الجداول المشتركة على `--table-*`.
-      if (name === 'table' && !isFormPrimitive(p)) hits.raw_table.push(at);
+      if (name === 'table' && !isFormPrimitive(p) && !isListPrimitive(p)) hits.raw_table.push(at);
       if (name && /^[a-z]/.test(name)) {
         const cls = attr(op, 'className');
         if (cls && staticStrings(cls.value).some(s => s.split(/\s+/).some(PANEL_TOKEN))) hits.raw_panel.push(at);

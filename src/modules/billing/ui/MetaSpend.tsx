@@ -8,7 +8,8 @@ import { useMutation } from '../../../web/useMutation';
 import { useResource } from '../../../web/useResource';
 import { useToolbar } from '../../../web/shell/ControlPanel';
 import { Money } from '../../../shared/ui/MoneyView';
-import { TextField } from '../../../web/form';
+import { FormErrorSummary, TextField, useValidatedForm } from '../../../web/form';
+import { metaPeriodFields } from './meta-period-fields';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
 type SyncStatus = MetaConnectionStatus & {days: {date: string; spend: number}[]};
@@ -23,30 +24,31 @@ function MetaPeriodReport({connected}: {connected: boolean}) {
     api<MetaSpendPeriod>('GET', '/meta/spend/period?' + query, undefined, signal));
   const data = report.resource.status === 'ready' ? report.resource.data : null;
   const busy = report.resource.status === 'loading';
-  const invalid = !!from && !!to && !validMetaSpendPeriod(from, to);
+  // الخانات موصوفة في `meta-period-fields.ts`؛ الشاشة بتربط بس.
+  const periodForm = useValidatedForm(metaPeriodFields(), { from, to }, () => run());
+  const fromField = periodForm.field('from'), toField = periodForm.field('to');
 
   function run() {
     if (!connected || busy || !validMetaSpendPeriod(from, to)) return;
     if (filters?.from === from && filters.to === to) report.reload();
     else setFilters({from, to});
   }
-  function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); run(); }
   // سطر الفلتر في مكانه الواحد (شريط التحكم) زي باقي الشاشات؛ والزرار بقى type="button" لأنه بقى برة الـ<form>.
   // Enter في خانة التاريخ لسه بيبعت: الهاندلر راكب على سطر الفلتر نفسه، فهو بيتنقل مع الشريط ويشتغل في الحالتين.
   const filtersUi = <div className="inline-form" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); run(); } }}>
-      <DateField label="من تاريخ" required value={from} onChange={setFrom}/>
-      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo}/>
-      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!connected || busy || invalid || !from || !to) }} label={<>
+      <DateField label="من تاريخ" required value={from} onChange={setFrom} id={fromField.id} error={fromField.error} invalid={fromField.invalid}/>
+      <DateField label="إلى تاريخ" required value={to} min={from || undefined} onChange={setTo} id={toField.id} error={toField.error} invalid={toField.invalid}/>
+      <ActionButton shape="legacy" reasonVisible={false} className="primary-action" action={{ visible: true, allowed: !(!connected || busy) }} label={<>
         {busy ? 'جارٍ جلب التقرير…' : 'عرض تقرير Meta'}
       </>} onClick={run} />
     </div>;
-  const inPanel = useToolbar({ filters: filtersUi }, JSON.stringify([from, to, connected, busy, invalid]));
+  const inPanel = useToolbar({ filters: filtersUi }, JSON.stringify([from, to, connected, busy]));
 
   return <section aria-label="تقرير صرف Meta">
     <h4>صرف Meta خلال فترة</h4>
-    {inPanel ? null : <form noValidate onSubmit={submit}>{filtersUi}</form>}
+    {inPanel ? null : <form noValidate onSubmit={periodForm.onSubmit}>{filtersUi}</form>}
     <p className="hint">التاريخين محسوبين ضمن الفترة بتوقيت الحساب الإعلاني. الحد الأقصى {META_SPEND_MAX_DAYS} يوم.</p>
-    {invalid && <p role="alert">اختار فترة صحيحة بحد أقصى {META_SPEND_MAX_DAYS} يوم.</p>}
+    <FormErrorSummary {...periodForm.summary} />
     {report.resource.status === 'error' && (report.resource.code === 'validation'
       ? <p role="alert">راجع التواريخ. نهاية الفترة لازم تكون في يوم الحساب الحالي أو قبله.</p>
       : <ErrorState message="تقرير الفترة ما وصلش من Meta. راجع حالة ربط Meta في الإعدادات وجرّب تاني." retry={report.reload}/>)}

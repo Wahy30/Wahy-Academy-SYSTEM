@@ -30,6 +30,16 @@ describe('الاشتراك السابق', () => {
     expect(opened).toEqual([PREV_ID]);
   });
 
+  it('أثناء التحميل مفيش نص خالص — سكيلتون بس', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => teachers()));
+    await act(async () => root.render(view({ state: 'loading' })));
+    const text = host.textContent ?? '';
+    expect(text).not.toContain('جارٍ التحميل');
+    expect(text).not.toContain('SUB/2026/00179');
+    expect(text).not.toContain(PREV_ID);
+    expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+  });
+
   it('لو الاشتراك السابق مش موجود بنقولها بالكلام', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => teachers()));
     await act(async () => root.render(view({ state: 'missing' })));

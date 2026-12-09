@@ -54,7 +54,11 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   const change=<K extends keyof FamilyDraft,>(key: K,value: FamilyDraft[K])=>{setDraft(d=>({...d,[key]:value}));};
   const updatePhone=(i:number,patch:Partial<PhoneDraft>)=>change('contacts',draft.contacts.map((c,j)=>j===i?{...c,...patch}:c));
   const removePhone=(i:number)=>{setDraft(d=>({...d,contacts:d.contacts.filter((_,j)=>j!==i),primary:d.primary===i?0:d.primary>i?d.primary-1:d.primary}));};
+  // الكومبوننت بيعمل تقرير عن مشكلة النطاق، والشاشة بتسيب رسالتها في الحالة دي عشان مايبقاش فيه رسالتين.
+  const [boundIssue,setBoundIssue]=useState<string|null>(null);
   // الخانات موصوفة في `familyFields.ts`: الشاشة بتربط بس، والرسالة والترتيب والفوكس من العقد.
+  // مشكلة نطاق التاريخ بتيجي من الحقل نفسه: بتمرر للعقد عشان الملخص يقول السبب الحقيقي مش «إجباري».
+  const problems=boundIssue?{next_step_at:boundIssue}:undefined;
   const form=useValidatedForm(familyFields(me,draft,labels,people,original),draft,values=>{
     if(busy)return;
     const body=buildFamilyBody(me,values,labels,people,original);
@@ -66,8 +70,6 @@ export function FamilyForm({ me, labels, original, busy, onSave, onCancel, onDir
   const rowError=(i:number)=>errorForId(form.result,'family-phone-'+i)?.message;
   // الكومبوننتس اللي بتاخد `message` بدل `error` (قايمة/بحث) مابتعرفش `name`/`error`، فبنفك الربط على قد اللي بتاخده.
   const selectBinding=(name:'source_key'|'priority'|'assignee_id')=>{const b=form.field(name);return {id:b.id,required:b.required,invalid:b.invalid,message:b.error};};
-  // الكومبوننت بيعمل تقرير عن مشكلة النطاق، والشاشة بتسيب رسالتها في الحالة دي عشان مايبقاش فيه رسالتين.
-  const [boundIssue,setBoundIssue]=useState<string|null>(null);
   return <Panel as="form" className="sales-form" onSubmit={form.onSubmit} autoComplete="off" noValidate>
     <h3 className="form-title">{original?'تعديل بيانات الأسرة':'أسرة جديدة'}</h3>
     <FormErrorSummary {...form.summary} />

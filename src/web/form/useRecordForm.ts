@@ -27,8 +27,9 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
   leavePolicy?: LeavePolicy;
 }) {
   const [draft, setDraft] = useState(() => initial);
-  const [acknowledged, setAcknowledged] = useState<V | null>(null);
-  const baseline = acknowledged ?? initial;
+  // A background refresh must not silently rebase an in-progress draft.
+  // Mount a new editor for a new record, or advance only on an acknowledged save.
+  const [baseline, setBaseline] = useState(() => initial);
   const [submitting, setSubmitting] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const lock = useRef(false);
@@ -58,7 +59,7 @@ export function useRecordForm<V extends FieldValues>({ initial, fields, onSave, 
       receipt = await onSave(draft);
       if (receipt?.saved) {
         dirtyRef.current = false;
-        setAcknowledged(draft);
+        setBaseline(draft);
         form.reset();
         if (!leave && receipt.afterSave) afterSaveRef.current = receipt.afterSave;
       }

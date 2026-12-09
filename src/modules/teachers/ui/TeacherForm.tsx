@@ -6,7 +6,9 @@ import { FormSection } from '../../../web/ui';
 import { useResource } from '../../../web/useResource';
 import { canLoadTeacherUsers, teacherUsers, type TeacherLabels, type Teacher, type Staff } from './client';
 import { teacherBody, teacherDraft, teacherFields, type TeacherDraft } from './validation';
-export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChange,controlPanel=false}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[])=>RecordSaveResult|Promise<RecordSaveResult>;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void;controlPanel?:boolean}){
+export function TeacherForm({me,labels,original:loadedOriginal,busy,onSave,onCancel,onDirtyChange,controlPanel=false,saveBlocked=false}:{me:Me;labels:TeacherLabels;original?:Teacher;busy:boolean;onSave:(draft:TeacherDraft,staff:readonly Staff[],original?:Teacher)=>RecordSaveResult|Promise<RecordSaveResult>;onCancel:()=>void;onDirtyChange?:(dirty:boolean)=>void;controlPanel?:boolean;saveBlocked?:boolean}){
+  // Keep the original version used to construct this draft, even during SWR.
+  const [original]=useState(()=>loadedOriginal);
   const [rejected,setRejected]=useState(false);
   const {ask,node:confirmNode}=useConfirm();
   const canLink=canLoadTeacherUsers(me),{resource,reload}=useResource(canLink?'teacher-users':null,s=>teacherUsers(me,s)),staff=resource.status==='ready'?resource.data:[];
@@ -17,13 +19,13 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
   // الخانات موصوفة في `validation.ts`: الشاشة بتربط بس، والرسالة والفوكس من العقد.
   const gender=form.field('gender');
   async function save(values:TeacherDraft){
-    if(busy)return;
+    if(busy||saveBlocked)return {saved:false as const};
     // العقد قال إن الخانات سليمة والبيانات نفسها مرفوضة (ربط حساب مش مسموح، مادة أو لغة مش معروفة): رسالة عامة (D9).
     if(!teacherBody(values,original,staff,canLink)){setRejected(true);return;}
     setRejected(false);
     if(original&&original.user_id!==null&&values.user_id!==original.user_id&&!(await ask({title:values.user_id===null?(canLink?'هتفك ربط حساب المستخدم عن ملف المدرس. تقدر تربطه تاني بعدين. تكمّل؟':'هتفك ربط حساب المستخدم عن ملف المدرس. اللي يقدر يربطه تاني هو المالك بس. تكمّل؟'):'هتغيّر الحساب المرتبط بملف المدرس. تكمّل؟',confirmLabel:'تكملة'})))return;
     if(original&&values.active!==original.active&&!(await ask({title:'تأكيد تغيير حالة نشاط الملف؟',confirmLabel:'تأكيد'})))return;
-    return await onSave(values,staff);
+    return await onSave(values,staff,original);
   }
   return <Panel as="form" variant="card" className="coordination-form" id={controller.formId} onSubmit={controller.submit} noValidate><SectionTitle>{original?'تعديل ملف المدرس':'مدرس جديد'}</SectionTitle>{confirmNode}
     <FormErrorSummary {...form.summary}/>{rejected&&form.general&&<ErrorState code="form_invalid"/>}{controller.saveFailed&&<ErrorState code="internal"/>}
@@ -39,5 +41,5 @@ export function TeacherForm({me,labels,original,busy,onSave,onCancel,onDirtyChan
     {original?.user_id&&draft.user_id===null&&<p className="hint">لو فيه حجوزات على المدرس، الحفظ هيترفض وهتلاقي السبب هنا.</p>}
     {!canLink&&original?.user_id&&draft.user_id!==null&&<LinkButton type="button" onClick={()=>update('user_id',null)}>فك ربط الحساب</LinkButton>}
     {!canLink&&original?.user_id&&draft.user_id===null&&<LinkButton type="button" onClick={()=>update('user_id',original.user_id)}>إبقاء الربط</LinkButton>}
-    </FormSection>{!controller.hosted&&<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={controller.busy} label="حفظ" /><LinkButton type="button" disabled={controller.busy} onClick={controller.discard}>رجوع</LinkButton></div>}</Panel>;
+    </FormSection>{!controller.hosted&&<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={controller.busy||saveBlocked} label="حفظ" /><LinkButton type="button" disabled={controller.busy} onClick={controller.discard}>رجوع</LinkButton></div>}</Panel>;
 }

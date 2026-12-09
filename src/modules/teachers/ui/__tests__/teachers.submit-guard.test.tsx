@@ -33,15 +33,15 @@ const response=(data:unknown,status=200)=>new Response(JSON.stringify(data),{sta
 const range:SlotDraft={weekday:'0',start_local:'12:00',end_local:'13:00',tz:'Africa/Cairo'};
 function deferred<T>(){let resolve!:(v:T)=>void;const promise=new Promise<T>(r=>{resolve=r;});return {promise,resolve};}
 describe('teacher submit boundary',()=>{
-  let host:HTMLDivElement,root:Root,writes:number,reads:number,reviewFails:boolean,writeResponse:()=>Promise<Response>;
-  beforeEach(()=>{probe.profile=null;probe.form=null;probe.run.mockClear();writes=0;reads=0;reviewFails=false;writeResponse=async()=>response({error:{code:'internal'}},500);
+  let host:HTMLDivElement,root:Root,writes:number,reads:number,reviewFails:boolean,writeResponse:()=>Promise<Response>,bodies:Record<string,unknown>[],readProfile:Profile;
+  beforeEach(()=>{probe.profile=null;probe.form=null;probe.run.mockClear();writes=0;reads=0;reviewFails=false;bodies=[];readProfile=profile;writeResponse=async()=>response({error:{code:'internal'}},500);
     vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);host=document.createElement('div');document.body.append(host);root=createRoot(host);
     vi.stubGlobal('fetch',vi.fn(async(url:string,init?:RequestInit):Promise<Response>=>{
       if(url.startsWith('/api/settings/labels/'))return response({labels:[]});
       if(url==='/api/users')return response({users:[]});
-      if(url.startsWith('/api/teachers')&&init?.method&&init.method!=='GET'){writes++;return writeResponse();}
+      if(url.startsWith('/api/teachers')&&init?.method&&init.method!=='GET'){writes++;bodies.push(JSON.parse(String(init.body)));return writeResponse();}
       if(url.endsWith('/suspensions'))return response([]); // قراءة سجل التعليق مش جزء من عدّاد المراجعة
-      if(url.startsWith('/api/teachers/')&&init?.method==='GET'){reads++;return reviewFails?response({error:{code:'internal'}},500):response(profile);}
+      if(url.startsWith('/api/teachers/')&&init?.method==='GET'){reads++;return reviewFails?response({error:{code:'internal'}},500):response(readProfile);}
       if(url.startsWith('/api/teachers'))return response({teachers:[profile.teacher]});
       return response({error:{code:'not_found'}},404);
     }));
@@ -82,5 +82,41 @@ describe('teacher submit boundary',()=>{
   it('does_not_unlock_teacher_write_after_malformed_success_ack',async()=>{
     await open();writeResponse=async()=>response({teacher:profile.teacher,availability:profile.availability});const retained=probe.profile!;
     await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');await act(async()=>retained.onSuspend('other','سبب تجريبي'));expect(writes).toBe(1);expect(probe.run).toHaveBeenCalledTimes(1);
+  });
+  async function editName(name:string){
+    const input=host.querySelector<HTMLInputElement>('#teacher-name')!;
+    expect(input).not.toBeNull();
+    await act(async()=>{Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(input,name);input.dispatchEvent(new Event('input',{bubbles:true}));});
+    return input;
+  }
+  it('keeps the existing draft and its version after a definitive validation rejection',async()=>{
+    await open();await click('تعديل الملف');
+    await editName('مدرس بعد التعديل');
+    writeResponse=async()=>response({error:{code:'validation'}},400);
+    await click('حفظ');
+    expect(writes).toBe(1);
+    expect(bodies[0]).toMatchObject({name:'مدرس بعد التعديل',expected_updated_at:stamp});
+    expect(host.querySelector<HTMLInputElement>('#teacher-name')?.value).toBe('مدرس بعد التعديل');
+    expect(button('تحديث الملف')?.disabled).toBe(true);
+    expect(button('حفظ')?.disabled).toBe(false);
+  });
+  it('keeps conflicted draft visible, blocks another write, and reloads only after explicit discard',async()=>{
+    await open();await click('تعديل الملف');
+    await editName('تعديل الموظف الأول');
+    readProfile={...profile,teacher:{...profile.teacher,name:'تعديل الموظف الثاني',updated_at:'2026-11-25T12:01:00.000Z'}};
+    writeResponse=async()=>response({error:{code:'conflict'}},409);
+    const before=reads;
+    await click('حفظ');
+    expect(writes).toBe(1);
+    expect(bodies[0]).toMatchObject({name:'تعديل الموظف الأول',expected_updated_at:stamp});
+    expect(host.querySelector<HTMLInputElement>('#teacher-name')?.value).toBe('تعديل الموظف الأول');
+    expect(button('حفظ')?.disabled).toBe(true);
+    expect(reads).toBe(before);
+    await act(async()=>host.querySelector('form.coordination-form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true})));
+    expect(writes).toBe(1);
+    await click('رجوع');
+    await vi.waitFor(()=>expect(host.textContent).toContain('تعديل الموظف الثاني'));
+    expect(reads).toBe(before+1);
+    expect(host.querySelector('#teacher-name')).toBeNull();
   });
 });

@@ -1,7 +1,7 @@
 import { Panel, PageHeader, EmptyState, LabelSelect, SearchSelect, StatusBadge, DataTable, DateField, ActionButton, FormSection } from '../../../web/ui';
 import { DisabledReason, reasonAttrs } from '../../../web/ui/disabled-reason';
 import './billing.css';
-import { useRef, useState, type ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
 import { errorText, type Me } from '../../../web/api';
 import { ListView } from '../../../web/list/ListView';
@@ -13,7 +13,8 @@ import { parseMinor } from './money';
 import { formatDate } from '../../../web/format';
 import { usePanelHistory } from '../../../web/use-panel-history';
 import { canConfirmPrices, canTogglePackages, confirmPrice, createPackage, createPrice, loadPrices, setPackageActive, withdrawPrice, type PackageView, type PriceView, type PricesData } from './prices-client';
-import { FormNotices, TextField } from '../../../web/form';
+import { FormErrorSummary, FormNotices, TextField, useValidatedForm } from '../../../web/form';
+import { newPriceFields } from './prices-fields';
 // مقياس 7 ديسمبر: ساري أخضر · هيبدأ تيل · قديم محايد.
 const STATE_TONES: Record<string, 'success' | 'info' | 'neutral'> = { current: 'success', scheduled: 'info', past: 'neutral' };
 
@@ -86,25 +87,19 @@ function AddPackage({ me, busy, onSave }: { me: Me; busy: boolean; onSave: (body
 function AddPrice({ me, data, busy, onSave }: { me: Me; data: PricesData; busy: boolean; onSave: (b: { package_id: string; currency: Currency; amount: number; effective_from: string }) => void }) {
   const active = data.packages.filter((p) => p.active);
   const [pkg, setPkg] = useState(''), [currency, setCurrency] = useState<Currency>('USD'), [amount, setAmount] = useState(''), [from, setFrom] = useState(data.today);
-  // عيب QA 5 ديسمبر: التلميح البرتقالي كان بيظهر من أول ما الشاشة تفتح. بقى يظهر بعد محاولة حفظ أو بعد ما حد يلمس خانة ويسيبها.
-  const [shown, setShown] = useState(false);
-  const minor = parseMinor(amount), valid = !!pkg && minor !== null && from >= data.today;
-  // B8-08 (حالة 1): الزرار شغال لو المانع بيانات ناقصة، والضغط بيودّي على أول خانة ناقصة. تاريخ فات = قاعدة → معطّل.
-  const formRef = useRef<HTMLFormElement | null>(null);
-  const fixable = !pkg || minor === null;
-  function focusMissing() { const root = formRef.current; if (!root) return; const el = [...root.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')].find((x) => !x.value); (el ?? root.querySelector<HTMLElement>('input, select'))?.focus(); }
-  // B8-08: أول شرط ناقص بس.
-  const reason = !pkg ? 'اختار الباقة.' : minor === null ? 'اكتب مبلغ صحيح أكبر من صفر.'
-    : from < data.today ? (me.user.role === 'owner' ? 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.' : 'تاريخ بداية السعر لازم يكون النهارده أو بعده. لو السعر لازم ينسحب لتاريخ فات، كلّم المالك.')
-    : null;
-  return <Panel as="form" variant="billing" ref={formRef} noValidate className="billing-form" onBlur={() => setShown(true)} onSubmit={(e) => { e.preventDefault(); if (!valid) { setShown(true); focusMissing(); return; } onSave({ package_id: pkg, currency, amount: minor!, effective_from: from }); }}>
+  // الحقول موصوفة في `prices-fields.ts`: الباقة والسعر والتاريخ، والسعر مايبدأش قبل النهارده.
+  const fields = useMemo(() => newPriceFields(data.today, active), [data.today, active]);
+  const values = useMemo(() => ({ package_id: pkg, amount, effective_from: from }), [pkg, amount, from]);
+  const form = useValidatedForm(fields, values, (v) => onSave({ package_id: v.package_id, currency, amount: parseMinor(v.amount)!, effective_from: v.effective_from }));
+  const pkgField = form.field('package_id');
+  return <Panel as="form" variant="billing" noValidate className="billing-form" onSubmit={form.onSubmit}>
+    <FormErrorSummary {...form.summary} />
     <FormSection legend="سعر جديد"><div className="billing-fields">
-      <SearchSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} />
+      <SearchSelect label="الباقة" value={pkg} required options={active.map((p) => ({ key: p.id, label: packageName(p) }))} onChange={setPkg} id={pkgField.id} message={pkgField.error} />
       <LabelSelect label="العملة" value={currency} allowEmpty={false} options={CURRENCIES.map((c) => ({ key: c, label: c }))} onChange={(v) => setCurrency(v as Currency)} />
-      <TextField label="السعر الشهري" inputMode="decimal" dir="ltr" value={amount} onChange={setAmount} placeholder="0.00" invalid={amount !== '' && minor === null} />
-      <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} />
+      <TextField label="السعر الشهري" inputMode="decimal" dir="ltr" value={amount} onChange={setAmount} placeholder="0.00" {...form.field('amount')} />
+      <DateField label="يبدأ من (القاهرة)" min={data.today} value={from} onChange={setFrom} {...form.field('effective_from')} />
     </div>
-    {shown && reason && <DisabledReason id="price-reason">{reason}</DisabledReason>}
-    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || (!!reason && !fixable)) }} type="submit" onClick={(e) => { if (!valid) { e.preventDefault(); setShown(true); focusMissing(); } }} {...reasonAttrs(reason, 'price-reason')} label={<>حفظ السعر</>} /></div></FormSection>
+    <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>حفظ السعر</>} /></div></FormSection>
   </Panel>;
 }

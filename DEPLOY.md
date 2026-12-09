@@ -29,7 +29,12 @@
 - **كود معتمد على عمود/جدول جديد (مش متوافق مع الشكل القديم):** **migration الأول** ← Worker ← الواجهة اللي بتستخدمه. مثال حقيقي: 0140 (أعمدة `invoices.reference/journal` و`credit_notes.reference`) — الـ Worker نشر ١١:٣٤ م قبل ما الـ migration تتطبق ١١:٣٥:٢٣ م؛ مفيش كتابة حصلت في الفترة دي (اتأكدنا من `audit_log` و`credit_note_history`)، لكن أي كتابة كانت هتفشل.
 - **القاعدة:** ممنوع Worker جديد يقرأ/يكتب عمود مش موجود في البيئة اللي هو رايح لها. لو مش متأكد إن الكود متوافق مع الشكل القديم، الـ migration تسبقه.
 - أوامر الـ CLI: `npm run db:migrate:staging` ← تحقق ← `npm run db:migrate:production` ← `npm run deploy:api:production` ← بناء ونشر Pages. محتاج `CLOUDFLARE_API_TOKEN`.
-- **بوابة النشر على production (٩ ديسمبر ٢٠٢٦):** `deploy:api:production` و`deploy:pages:production` (مشروع `wahy-ui`) بيشغّلوا `npm run deploy:gate` الأول زي staging بالظبط؛ لو البوابة فشلت مفيش نشر. ممنوع نشر production من غير موافقة أحمد.
+- **بوابة النشر على production (٩ ديسمبر ٢٠٢٦، محدَّثة):** التلات أوامر الإنتاجية — `deploy:api:production` و`deploy:pages:production` (مشروع `wahy-ui`) و**`db:migrate:production`** — بيشغّلوا `npm run deploy:gate:production` الأول. البوابة دي فوق `deploy:gate` (الحراس ما اتلمسوش) وبتضيف:
+  1. **الكوميت لازم يكون مدفوع على فرع ريموت.** كوميت محلي مالوش وجود على GitHub = رفض فوري. النشر البرودكشن مش من شجرة محلية أبدًا.
+  2. **الكوميت لازم يكون عدّى الـ CI:** إيصال `known-failures` مربوط بنفس الكوميت (أو إيصال محلي مطابق للكوميت والشجرة والبيسلاين)، و`check-runs` على الكوميت كلها success وفيها `typecheck` و`known-failures` و`report`.
+  3. `npm run typecheck` (worker + web + test) قبل التسليم لبوابة الريبو.
+  مفيش `--force` ولا أي مسار بيتخطى فحص. ممنوع نشر production من غير موافقة أحمد.
+- **مفيش نشر برودكشن قبل ٥–٧ دقايق من الدمج:** الـ CI لازم يخلص ويطلع الإيصال والـ check-runs الأول. لو حاولت تنشر قبل كده البوابة هترفض — ده مقصود، مش عطل.
 
 الخطوات اللي تحت مرجع لإعادة الإعداد أو لـ staging. أي migration على production بعد تحقق staging وبموافقة المالك.
 

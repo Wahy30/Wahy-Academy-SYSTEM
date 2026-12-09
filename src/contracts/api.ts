@@ -73,6 +73,16 @@ export const API_ERROR_REASONS = [
   'discount_over_cap',
   // ٨ ديسمبر ٢٠٢٦: قرارات الأب — الكارت المدموج يوجّه للكارت الجديد، وتاريخ الموافقة ماضي بس (القاعدة على السيرفر).
   'family_merged', 'consent_date_in_future',
+  // ٨ ديسمبر ٢٠٢٦: بوابة الأهل — البوابة نفسها والمفاتيح اللي بتفتحها.
+  'portal_unavailable', 'portal_sign_in_again', 'staging_only', 'staging_family_missing', 'email_invalid',
+  // ٨ ديسمبر ٢٠٢٦: الدخول — كل سبب بيتفرّق عن التاني بدل سبب واحد للقفل أو للجلسة.
+  'invalid_credentials', 'account_locked', 'totp_code_invalid', 'totp_code_used', 'sign_in_again', 'not_found',
+  // ٨ ديسمبر ٢٠٢٦: core/api — معطيات الطلب والحدود وحساب المالك.
+  'value_out_of_range', 'owner_requires_human', 'query_invalid',
+  // ٨ ديسمبر ٢٠٢٦: families/service — الترشيح والمكافآت.
+  'referral_cycle', 'reward_self_approval',
+  // ٨ ديسمبر ٢٠٢٦: conversations و email و reports (قرار المالك).
+  'webhook_signature_invalid', 'spend_source_invalid', 'result_too_large', 'report_role_unavailable',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

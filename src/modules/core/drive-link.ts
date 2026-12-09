@@ -5,6 +5,8 @@
 //    refresh token and makes the "Wahy Academy Backups" folder. The backup then reads the link from here.
 // Wrangler secrets (GDRIVE_*) still win when all four are set.
 import { ApiError } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import type { JobRunner, RouteHandler } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -27,20 +29,20 @@ type Row = { revision: string; client_id: string; client_secret_ciphertext: stri
 const read = (db: D1Database) => db.prepare('SELECT * FROM drive_credentials WHERE id=?1').bind(ID).first<Row>();
 const SAME = 'SELECT 1 FROM drive_credentials WHERE id=?1 AND revision=?2 AND link_job_id IS ?3 AND state_hash IS ?4';
 const same = (r: Row) => [ID, r.revision, r.link_job_id, r.state_hash];
-const invalid = (m = 'invalid google drive link'): never => { throw new ApiError('validation', m); };
+const invalid = (m = 'invalid google drive link', reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const conflict = (m = 'google drive link changed; reload'): never => { throw new ApiError('conflict', m, 'record_changed'); };
 
 type C = Parameters<RouteHandler>[0];
 async function owner(c: C): Promise<string> {
   const a = c.var.auth, p = a?.principal;
-  if (!a || a.permission !== 'settings.manage' || a.scope !== 'all' || !p || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!a || a.permission !== 'settings.manage' || a.scope !== 'all' || !p || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(c.env.DB, p.userId);
-  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   c.var.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
   return p.userId;
 }
-const keyReady = (env: Env) => { if (!integrationKeyAvailable(env)) throw new ApiError('internal', 'integration key unavailable'); };
-const body = async (c: C, keys: string[]) => { const b = await readJsonObject(c.req.raw); if (Object.keys(b).some((k) => !keys.includes(k))) invalid(); return b as Record<string, unknown>; };
+const keyReady = (env: Env) => { if (!integrationKeyAvailable(env)) throw new ApiError('internal', REASON_TEXT.integration_not_configured, 'integration_not_configured'); };
+const body = async (c: C, keys: string[]) => { const b = await readJsonObject(c.req.raw); if (Object.keys(b).some((k) => !keys.includes(k))) invalid(undefined, 'field_unknown'); return b as Record<string, unknown>; };
 
 /** Status for the settings card. Never returns a secret; the client id is public by design. */
 export async function driveLinkStatus(env: Env) {
@@ -69,8 +71,8 @@ export const driveClientSave: RouteHandler = async (c) => {
   await owner(c); keyReady(c.env);
   const b = await body(c, ['client_id', 'client_secret']);
   const clientId = typeof b.client_id === 'string' ? b.client_id.trim() : '', secret = typeof b.client_secret === 'string' ? b.client_secret.trim() : '';
-  if (!CLIENT_ID.test(clientId)) invalid('client id should look like 1234-abc.apps.googleusercontent.com');
-  if (!SECRET.test(secret)) invalid('invalid client secret');
+  if (!CLIENT_ID.test(clientId)) invalid('client id should look like 1234-abc.apps.googleusercontent.com', 'field_invalid_format', 'client_id');
+  if (!SECRET.test(secret)) invalid('invalid client secret', 'field_invalid_format', 'client_secret');
   const old = await read(c.env.DB), revision = ulid(), at = new Date().toISOString(), tx = c.var.tx;
   const sealed = await sealIntegrationValue(c.env, P, 'client_secret:' + revision, secret);
   if (old) {
@@ -91,7 +93,7 @@ export const driveLinkStart: RouteHandler = async (c) => {
   const userId = await owner(c); keyReady(c.env);
   const b = await body(c, ['redirect_uri']), origin = c.req.header('Origin') ?? '';
   const redirect = typeof b.redirect_uri === 'string' ? b.redirect_uri : '';
-  if (!origin || redirect !== origin + '/' || !/^(https:\/\/[a-z0-9.-]+|http:\/\/localhost(:\d+)?)\/$/.test(redirect)) invalid('invalid return address');
+  if (!origin || redirect !== origin + '/' || !/^(https:\/\/[a-z0-9.-]+|http:\/\/localhost(:\d+)?)\/$/.test(redirect)) invalid('invalid return address', 'field_invalid_format', 'redirect');
   const r = await read(c.env.DB);
   if (!r) return conflict('save the Google client first');
   const state = b64url(randomBytes(32)), now = new Date(), tx = c.var.tx;
@@ -107,7 +109,7 @@ export const driveLinkFinish: RouteHandler = async (c) => {
   const userId = await owner(c); keyReady(c.env);
   const b = await body(c, ['code', 'state']);
   const code = typeof b.code === 'string' ? b.code : '', state = typeof b.state === 'string' ? b.state : '';
-  if (!CODE.test(code) || !STATE.test(state)) invalid();
+  if (!CODE.test(code) || !STATE.test(state)) invalid(undefined, 'link_invalid');
   const r = await read(c.env.DB), now = new Date();
   if (!r?.state_hash || r.state_hash !== await sha256Hex(state) || r.state_user_id !== userId || !r.state_expires_at || r.state_expires_at <= now.toISOString()) return conflict('this Google link expired; press the link button again');
   const tx = c.var.tx, sealed = await sealIntegrationValue(c.env, P, 'code:' + r.revision, code);

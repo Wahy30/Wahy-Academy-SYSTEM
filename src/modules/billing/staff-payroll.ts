@@ -2,6 +2,7 @@
 // Money logic reviewed by ChatGPT only, not an independent human review.
 // Draft-only staff backend; teacher payroll remains unchanged. No journal or settlement operation.
 import type { Currency } from '../../contracts/types';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import type { Ctx } from './service';
 import { ApiError } from '../../contracts/api';
@@ -16,19 +17,19 @@ import { effectiveScope } from '../../contracts/effective-grants';
 
 // قرارات المنسق (رِلي 3:21:01 م): بند 4 — نطاق مستقل payroll.* بدل billing.recordPayment؛ بند 2 — الأدمن مسودة بس (إنشاء/تعديل/إلغاء/قراءة)، والاعتماد/العكس/الصرف للمالك والمحاسب في م230.
 // قرار المنسق 3:26:36 م: م230 يمشي بالمالك بس للاعتماد/العكس/الصرف — دور «accountant» مش موجود في ROLES وإضافته مؤجلة لصف م233 لحد وجود محاسب فعلي.
-function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.auth.permission!==permission||ctx.auth.scope!=='all')throw new ApiError('forbidden','staff payroll scope is not supported');}
+function staffScope(ctx:Ctx,permission:'payroll.read'|'payroll.manage'){if(ctx.auth.permission!==permission||ctx.auth.scope!=='all')throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');}
 async function staffPayrollWrite(ctx:Ctx){
   staffScope(ctx,'payroll.manage');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!payrollAllowed('manage',p.role,q=>effectiveScope(p,q))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff payroll administration required');
+  if(p.kind!=='user'||!payrollAllowed('manage',p.role,q=>effectiveScope(p,q))||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const args=[p.userId,p.role];
-  if(!await ctx.db.prepare("SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL").bind(...args).first())throw new ApiError('forbidden','staff payroll actor unavailable');
+  if(!await ctx.db.prepare("SELECT 1 FROM users WHERE id=?1 AND role=?2 AND active=1 AND deleted_at IS NULL").bind(...args).first())throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   return args;
 }
 async function staffPayrollRead(ctx:Ctx){
   staffScope(ctx,'payroll.read');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!payrollAllowed('read',p.role,q=>effectiveScope(p,q)))throw new ApiError('forbidden','staff payroll read required');
+  if(p.kind!=='user'||!payrollAllowed('read',p.role,q=>effectiveScope(p,q)))throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 // 0068 (قرار المنسق 3:34:20 م): نوع الاستحقاق — حصص/مرتب ثابت/عمولة/مكافأة. التصنيف بيتحدد من (القسم، pay_type) عبر staff_pay_categories.
 export const STAFF_PAY_TYPES=['sessions','fixed_salary','commission','bonus'] as const;

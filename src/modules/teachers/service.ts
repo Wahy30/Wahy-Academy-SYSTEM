@@ -98,7 +98,7 @@ export async function getProfile(ctx: Ctx, id: string) {
 export async function setDefaultJoinUrl(ctx: Ctx, teacherId: string, input: Input) {
   const raw = input.default_join_url;
   const url = raw === null || raw === '' ? null : typeof raw === 'string' ? raw.trim() : undefined;
-  if (url === undefined || (url !== null && !validJoinUrl(url))) throw new ApiError('validation', 'default_join_url must be an https:// link (max 500 characters) or null');
+  if (url === undefined || (url !== null && !validJoinUrl(url))) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'default_join_url');
   await availabilityWriter(ctx.db, ctx.tx, ctx.auth, teacherId);
   const t = await getTeacherScoped(ctx.db, ctx.auth, teacherId);
   if ((t.default_join_url ?? null) !== url) {
@@ -113,9 +113,9 @@ export async function setDefaultJoinUrl(ctx: Ctx, teacherId: string, input: Inpu
 /** «بياناتي» — ملف المدرس المربوط بالحساب ده. */
 export async function getMine(ctx: Ctx) {
   const p = ctx.auth.principal;
-  if (p.kind !== 'user') throw new ApiError('not_found', 'teacher not found');
+  if (p.kind !== 'user') throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const row = await ctx.db.prepare('SELECT id FROM teachers WHERE user_id = ?1 AND deleted_at IS NULL').bind(p.userId).first<{ id: string }>();
-  if (!row) throw new ApiError('not_found', 'teacher not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return getProfile(ctx, row.id);
 }
 
@@ -129,7 +129,7 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
   if (!q.family_id) return null;
   // authorize بترمي forbidden لو الدور مالوش families.read؛ null بترجع مع public بس — الشرط ده للوضوح.
   const famAuth = authorize(ctx.auth.principal, 'families.read');
-  if (!famAuth) throw new ApiError('forbidden', 'families.read required for family_id');
+  if (!famAuth) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const f = await getFamilyScoped(ctx.db, famAuth, await canonicalFamilyId(ctx.db, q.family_id));
   if (!f.timezone) fail('family has no timezone yet; set it on the card or send client_tz');
   return f.timezone;
@@ -259,16 +259,16 @@ async function checkSlots(db: D1Database, tx: Tx, teacherId: string, slots: Slot
   const tz = slots[0]!.tz;
   const mismatch = await db.prepare(`SELECT tz FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL AND tz <> ?2
     AND id NOT IN (SELECT value FROM json_each(?3)) LIMIT 1`).bind(teacherId, tz, self).first<{ tz: string }>();
-  if (mismatch) throw new ApiError('conflict', `this teacher's availability uses ${mismatch.tz}; remove the ranges first to change the time zone`);
+  if (mismatch) throw new ApiError('conflict', REASON_TEXT.invalid_state, 'invalid_state');
   tx.assert(`SELECT 1 WHERE NOT EXISTS (${TZ_MISMATCH_SQL})`, [teacherId, tz, self]);
   if (adding) {
     const n = await db.prepare('SELECT COUNT(*) AS n FROM teacher_availability WHERE teacher_id = ?1 AND deleted_at IS NULL').bind(teacherId).first<{ n: number }>();
-    if (n!.n + adding > MAX_SLOTS_PER_TEACHER) throw new ApiError('conflict', `max ${MAX_SLOTS_PER_TEACHER} availability ranges per teacher`);
+    if (n!.n + adding > MAX_SLOTS_PER_TEACHER) throw new ApiError('conflict', REASON_TEXT.invalid_limit, 'invalid_limit');
     tx.assert(SLOT_LIMIT_SQL, [teacherId, adding, MAX_SLOTS_PER_TEACHER]);
   }
   for (const s of slots) {
     const p = [teacherId, s.weekday, s.start_local, s.end_local, self];
-    if (await db.prepare(OVERLAP_SQL).bind(...p).first()) throw new ApiError('conflict', 'overlaps another availability range of this teacher');
+    if (await db.prepare(OVERLAP_SQL).bind(...p).first()) throw new ApiError('conflict', REASON_TEXT.invalid_state, 'invalid_state');
     tx.assert(`SELECT 1 WHERE NOT EXISTS (${OVERLAP_SQL})`, p);
   }
 }
@@ -364,7 +364,7 @@ async function protectAssignments(db: D1Database, tx: Tx, teacherId: string, now
 export async function listTeacherSuspensions(ctx: Ctx, id: string) {
   const { db, auth } = ctx;
   const p = auth.principal;
-  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   await getTeacherScoped(db, auth, id);
   const rows = (await db.prepare("SELECT s.id, s.user_id, s.suspended_at, s.lifted_at, s.reason_key, s.note, s.actor, u.name AS actor_name FROM teacher_suspensions s LEFT JOIN users u ON u.id = substr(s.actor, 6) WHERE s.teacher_id = ?1 AND s.deleted_at IS NULL ORDER BY s.suspended_at DESC LIMIT 50").bind(id).all()).results as { id: string; user_id: string | null; suspended_at: string; lifted_at: string | null; reason_key: string | null; note: string | null; actor: string | null; actor_name: string | null }[];
   // مطابقة بالثانية: سطر الجدول والـaudit بيتكتبوا في نفس اللحظة، لكن ممكن يختلفوا في أجزاء الثانية.
@@ -389,7 +389,7 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   if (before.active !== 1) throw new ApiError('conflict', 'teacher is already inactive', 'teacher_already_inactive');
   const reasonKey = oneOf(input.reason_key, SUSPEND_REASON_KEYS, 'reason_key');
   const note = text(input.note, 'note', 300);
-  if (note.length < 5) throw new ApiError('validation', 'note must explain the reason (min 5 characters)');
+  if (note.length < 5) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'note');
   const at = now.toISOString();
   tx.expect('teachers', id, exp);
   // H-03: سطر تعليق على الحساب (teacher_suspensions — append-only) في نفس الـ batch ← جلسات الحساب القديمة ميتة من لحظة الـ commit
@@ -442,7 +442,7 @@ async function slotOf(db: D1Database, teacherId: string, slotId: string): Promis
     .prepare('SELECT id, teacher_id, weekday, start_local, end_local, tz, updated_at FROM teacher_availability WHERE id = ?1 AND teacher_id = ?2 AND deleted_at IS NULL')
     .bind(slotId, teacherId)
     .first<AvailabilityRow>();
-  if (!r) throw new ApiError('not_found', 'availability not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return r;
 }
 
@@ -506,12 +506,12 @@ const rateView = (r: { id: string; rate_per_hour: number; currency: string; effe
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Operational lesson totals only, not payroll; service tokens do not receive individual totals.
 export async function getHours(ctx: Ctx, teacherId: string, q: Record<string, string[]>) {
-  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'user session required');
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (Object.keys(q).some(k => k !== 'month') || (q.month !== undefined && q.month.length !== 1)) fail('invalid hours query parameters');
   const month = q.month?.[0] ?? localDate(ctx.now).slice(0, 7);
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month) || month < '1001-01' || month > '9998-12') fail('month must be valid YYYY-MM (Cairo)');
   const row = await heldMinutesForTeacher(ctx.db, ctx.auth, teacherId, month);
-  if (!row) throw new ApiError('not_found', 'teacher not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return { teacher_id: teacherId, month, taught_minutes: row.taught_minutes };
 }
 

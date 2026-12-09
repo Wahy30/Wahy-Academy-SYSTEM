@@ -33,13 +33,13 @@ export interface Ctx {
   scheduledChange?: { id: string; by: string; at: string; effectiveDate: string };
 }
 
-export const fail = (m: string): never => {
-  throw new ApiError('validation', m);
+export const fail = (m: string, field?: string): never => {
+  throw new ApiError('validation', m, 'field_invalid_format', field);
 };
 const isAdmin = (auth: Authorization) => auth.principal.kind === 'user' && (auth.principal.role === 'owner' || auth.principal.role === 'admin');
 
 export function oneOf<T extends string>(v: unknown, keys: readonly T[], field: string): T {
-  if (!(keys as readonly unknown[]).includes(v)) fail(`${field}: one of ${keys.join(', ')}`);
+  if (!(keys as readonly unknown[]).includes(v)) fail(`${field}: one of ${keys.join(', ')}`, field);
   return v as T;
 }
 export async function warnPercent(db: D1Database) {

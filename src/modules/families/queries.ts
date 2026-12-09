@@ -1,5 +1,6 @@
 // استعلامات قراءة بس — وحدات تانية (pipeline، tasks، reports) تقدر تستخدمها.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { parseLimit } from '../../shared/limit';
 import { b64url, fromB64url } from '../../shared/crypto';
@@ -78,10 +79,10 @@ export async function getFamilyScoped(db: D1Database, auth: Authorization, id: s
     .prepare(`SELECT * FROM families WHERE id = ? AND ${s.sql}`)
     .bind(id, ...s.params)
     .first<FamilyRow>();
-  if (!row) throw new ApiError('not_found', 'family not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (row.deleted_at) {
     if (row.merged_into_id) throw new ApiError('not_found', 'family merged into another card', 'family_merged', undefined, { merged_into_family_id: row.merged_into_id });
-    throw new ApiError('not_found', 'family not found');
+    throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   }
   return row;
 }
@@ -253,7 +254,7 @@ function lostCursor(raw: string | undefined): LostCursor | undefined {
     if (typeof id !== 'string' || id.length !== 26 || !/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/.test(id) || encodeLostCursor(at, id) !== raw) throw new Error();
     return [at, id];
   } catch {
-    throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
+    throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'cursor');
   }
 }
 

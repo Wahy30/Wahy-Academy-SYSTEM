@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { addDays,CAIRO_TZ,cairoToday,zonedToUtc } from '../../shared/time';
 import { MAX_EVENT_ATTEMPTS } from '../../contracts/events';
@@ -22,9 +23,9 @@ type CronReading=Awaited<ReturnType<typeof readCronHealth>>[CronName];
 async function requireHealthAccess({db,auth}:Ctx){
   const p=auth.principal;
   if(auth.permission!=='system.health'||auth.scope!=='all'||p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||effectiveScope(p,'system.health')!=='all')
-    throw new ApiError('forbidden','system health is not available for this role');
+    throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const user=await getUserRef(db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','system health is not available for this role');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -59,7 +60,7 @@ async function readSchedulingHealth(db:Ctx['db'],now:Date){
 // GET is observational only. It never writes, refreshes caches, creates alerts or dispatches work.
 export async function readSystemHealth(ctx:Ctx,q:URLSearchParams,now=new Date()){
   await requireHealthAccess(ctx);
-  if(q.toString()!=='')throw new ApiError('validation','invalid system health query');
+  if(q.toString()!=='')throw new ApiError('validation', REASON_TEXT.query_invalid, 'query_invalid');
   const {db}=ctx,today=cairoToday(now);
   // قرار 4 Dec 2026 (Odoo): «غير معروف» اتشالت من التنبيهات المفتوحة — الحالة بتتحسب من تاريخ الاستحقاق
   // بتوقيت القاهرة: المتأخر + المستحق النهارده = «يحتاج انتباه»، والمخطط بيتعرض لوحده.

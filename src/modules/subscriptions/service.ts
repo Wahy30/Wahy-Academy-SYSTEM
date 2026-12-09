@@ -186,13 +186,13 @@ async function lessonViews(db: D1Database, auth: Authorization, rows: LessonRow[
 async function getSubscriptionScoped(db: D1Database, auth: Authorization, subId: string): Promise<SubscriptionRow> {
   const s = subscriptionScopeWhere(auth);
   const row = await db.prepare(`SELECT * FROM subscriptions WHERE id = ? AND deleted_at IS NULL AND ${s.sql}`).bind(subId, ...s.params).first<SubscriptionRow>();
-  if (!row) throw new ApiError('not_found', 'subscription not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return row;
 }
 async function getLessonScoped(db: D1Database, auth: Authorization, lessonId: string): Promise<LessonRow> {
   const s = lessonScopeWhere(auth);
   const row = await db.prepare(`SELECT * FROM lessons WHERE id = ? AND deleted_at IS NULL AND ${s.sql}`).bind(lessonId, ...s.params).first<LessonRow>();
-  if (!row) throw new ApiError('not_found', 'lesson not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return row;
 }
 
@@ -815,7 +815,7 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
   const n = note(input.note);
   const sc = subscriptionScopeWhere(ctx.auth, 'lesson_conflicts');
   const c = await db.prepare(`SELECT * FROM lesson_conflicts WHERE id = ? AND deleted_at IS NULL AND ${sc.sql}`).bind(conflictId, ...sc.params).first<ConflictRow>();
-  if (!c) throw new ApiError('not_found', 'conflict not found');
+  if (!c) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const exp = expected(input.expected_updated_at);
   if (exp !== c.updated_at) throw new ApiError('conflict', 'conflict changed since you loaded it; reload', 'record_changed');
   if (c.status !== 'open') throw new ApiError('conflict', `conflict is already ${c.status}`, 'conflict_already_resolved');
@@ -830,7 +830,7 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
     if (familyId !== c.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
     tx.assert(CANONICAL_FAMILY_SQL, [familyId]);
     const start = action === 'makeup' ? utcInstant(input.starts_at, 'starts_at') : new Date(c.starts_at);
-    if (start.getTime() <= now.getTime()) throw new ApiError(action === 'makeup' ? 'validation' : 'conflict', 'lesson time is in the past');
+    if (start.getTime() <= now.getTime()) throw new ApiError(action === 'makeup' ? 'validation' : 'conflict', 'lesson time is in the past', 'invalid_state');
     const teacherId = action === 'makeup' && has(input, 'teacher_id') ? id(input.teacher_id, 'teacher_id') : sub.teacher_id;
     const end = new Date(start.getTime() + c.duration_min * 60_000);
     await assertBookable(ctx, teacherId);
@@ -875,7 +875,7 @@ export async function resolveConflict(ctx: Ctx, conflictId: string, input: Input
  */
 export async function createPackage(ctx: Ctx, input: Input) {
   const p = ctx.auth.principal;
-  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const allowed = ['lesson_minutes', 'lessons_per_week', 'active'];
   if (Object.keys(input).some(k => !allowed.includes(k)) || !('lesson_minutes' in input) || !('lessons_per_week' in input)) fail('body must be {lesson_minutes, lessons_per_week, active?}');
   const minutes = input.lesson_minutes, lessons = input.lessons_per_week;
@@ -883,7 +883,7 @@ export async function createPackage(ctx: Ctx, input: Input) {
   if (typeof lessons !== 'number' || !Number.isInteger(lessons) || lessons < 1 || lessons > 7) fail('lessons_per_week must be 1..7');
   if (input.active !== undefined && typeof input.active !== 'boolean') fail('active must be boolean');
   const key = 'm' + minutes + '_w' + lessons;
-  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', 'package already exists', 'duplicate_record');
+  if (await ctx.db.prepare('SELECT id FROM packages WHERE key = ?1').bind(key).first<{ id: string }>()) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
   // قرار 5 ديسمبر: الباقة بلا سعر مش باقة — بتتعمل مسودة (active=0) لحد ما يتحط لها سعر، والتفعيل من «تفعيل البيع».
   const id = ulid(), at = ctx.now.toISOString(), active = input.active === true ? 1 : 0;
   ctx.tx.run('INSERT INTO packages(id, key, lesson_minutes, lessons_per_week, active, created_at, created_by, updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?6)',
@@ -895,7 +895,7 @@ export async function createPackage(ctx: Ctx, input: Input) {
 
 export async function setPackageActive(ctx: Ctx, id: string, input: Input) {
   const p = ctx.auth.principal;
-  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || ctx.auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const keys = Object.keys(input);
   if (keys.length !== 2 || !keys.includes('active') || !keys.includes('expected_updated_at')) fail('body must be exactly {active, expected_updated_at}');
   if (typeof input.active !== 'boolean') fail('active must be boolean');

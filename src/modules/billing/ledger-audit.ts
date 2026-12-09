@@ -1,5 +1,6 @@
 // M25 (master plan): owner-only read of the existing audit log for ledger source switches, month lock/reopen and account catalog changes.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import type { Ctx } from './service';
 import { fields,ledgerReadAuth } from './ledger-common';
@@ -45,7 +46,7 @@ const INVOICE_ACTIVITY_WHERE=`(
 export async function readInvoiceActivity(ctx:Ctx,invoiceId:string,limit:number=INVOICE_ACTIVITY_LIMIT,after:string|null=null){
   const p=ctx.auth.principal;
   // قرار 5 ديسمبر 2026 (فحص QA للمحاسب): البوابة على الصلاحية مش على اسم الدور — المحاسب عنده billing.readLedger بس كان بياخد 403 على سجل الفاتورة.
-  if(p.kind!=='user'||effectiveScope(p,'billing.readLedger')!=='all')throw new ApiError('forbidden','ledger read requires billing.readLedger');
+  if(p.kind!=='user'||effectiveScope(p,'billing.readLedger')!=='all')throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if(!Number.isSafeInteger(limit)||limit<1||limit>100)return invalid('invalid activity limit');
   let at:string|null=null,id:string|null=null;
   if(after!==null){if(typeof after!=='string'||after.length>80||!/^[0-9TZ:.\-]+\|[A-Za-z0-9_\-]+$/.test(after))return invalid('invalid activity cursor');[at,id]=after.split('|') as [string,string];}

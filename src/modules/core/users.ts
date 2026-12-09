@@ -63,7 +63,7 @@ function checkPassword(p: unknown): string {
   return p;
 }
 function checkRole(r: unknown): Role {
-  if (!(ROLES as readonly unknown[]).includes(r)) throw new ApiError('validation', 'unknown role');
+  if (!(ROLES as readonly unknown[]).includes(r)) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'role');
   return r as Role;
 }
 function checkName(n: unknown): string {
@@ -93,7 +93,7 @@ export async function createUser(db: D1Database, tx: Tx, input: Record<string, u
   const role = checkRole(input.role);
   // الدور المخزّن في العمود القديم: المحاسب بيتسجل 'coordinator' عشان قيد الجدول، والفعلي في role_key.
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
+  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'active');
   const password = checkPassword(input.password);
   const email = checkEmail(input.email);
   const exists = await db.prepare('SELECT 1 AS x FROM users WHERE username = ?1').bind(username).first();
@@ -124,14 +124,14 @@ async function activeOwners(db: D1Database): Promise<number> {
 /** تعديل الاسم/الدور/التفعيل. تغيير الدور أو التعطيل بيقفل كل جلسات المستخدم. */
 export async function updateUser(db: D1Database, tx: Tx, actorUserId: string, id: string, input: Record<string, unknown>, now: Date): Promise<UserView> {
   const before = await getUserView(db, id);
-  if (!before) throw new ApiError('not_found', 'user not found');
+  if (!before) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (typeof input.expected_updated_at === 'string' && input.expected_updated_at !== before.updated_at) {
     throw new ApiError('conflict', 'user changed since you loaded it; reload', 'record_changed');
   }
   const name = input.name === undefined ? before.name : checkName(input.name);
   const role = input.role === undefined ? before.role : checkRole(input.role);
   const email = input.email === undefined ? before.email : checkEmail(input.email);
-  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', 'active must be true or false');
+  if (input.active !== undefined && typeof input.active !== 'boolean') throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'active');
   const active = input.active === undefined ? before.active : input.active;
   // حساب قديم من غير إيميل: أي تعديل يستلزم تضيفه الأول — ما عدا التعطيل، لازم يفضل متاح للطوارئ (Dot على 87748b6).
   if (!email && !(input.active === false && input.name === undefined && input.role === undefined && input.email === undefined)) throw new ApiError('validation', REASON_TEXT.field_required, 'field_required', 'email');
@@ -190,7 +190,7 @@ export interface IssuedResetCode { code: string; expires_at: string }
 
 /** إصدار كود استعادة لمستخدم (users.manage). الكود بيرجع في الرد مرة واحدة بس ومبيتحفظش أبدًا بصيغة مقروءة. */
 export async function issueResetCode(db: D1Database, tx: Tx, issuerId: string, issuerSessionId: string | null, req: Request, id: string, now: Date): Promise<IssuedResetCode> {
-  if (!(await getUserView(db, id))) throw new ApiError('not_found', 'user not found');
+  if (!(await getUserView(db, id))) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const at = now.toISOString(), codeId = ulid(), code = generateResetCode(), expiresAt = new Date(now.getTime() + RESET_CODE_TTL_MIN * 60_000).toISOString();
   tx.run(CANCEL_CODES, [id, at], {
     entity: 'password_reset_codes', entityId: id, action: 'revoke_previous',
@@ -212,8 +212,8 @@ export async function issueResetCode(db: D1Database, tx: Tx, issuerId: string, i
 export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Request, input: Record<string, unknown>, now: Date) {
   const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
   const keys = [await usernameKey(username || 'unknown'), await ipKey(req)];
-  await assertNotLocked(db, keys, now);
-  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', 'الكود مش صالح أو انتهت مدته. اطلب كود جديد.'); };
+  await assertNotLocked(db, keys, now, keys[0]);
+  const fail = async (reason: string): Promise<never> => { recordFailure(tx, keys, now, reason); await tx.commit(); throw new ApiError('validation', REASON_TEXT.totp_code_invalid, 'totp_code_invalid'); };
   const user = username ? await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL AND active = 1`).bind(username).first<UserRow>() : null;
   if (!user) return fail('bad_reset_code');
   const row = await db
@@ -253,7 +253,7 @@ export async function redeemResetCode(db: D1Database, tx: Tx, env: Env, req: Req
 
 /** موبايل ضاع: يمسح الـ 2FA. المالك/الإدارة هيتطلب منهم تفعيل جديد أول دخول. */
 export async function resetTwoFactor(db: D1Database, tx: Tx, id: string, now: Date) {
-  if (!(await getUserView(db, id))) throw new ApiError('not_found', 'user not found');
+  if (!(await getUserView(db, id))) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   tx.run(
     `UPDATE users SET totp_secret_enc = NULL, totp_pending_enc = NULL, totp_last_step = NULL, updated_at = ?2 WHERE id = ?1`,
     [id, now.toISOString()],
@@ -269,9 +269,9 @@ export async function resetTwoFactor(db: D1Database, tx: Tx, id: string, now: Da
  */
 export async function changeOwnPassword(db: D1Database, tx: Tx, req: Request, userId: string, sessionId: string | null, input: Record<string, unknown>, now: Date) {
   const row = await db.prepare('SELECT * FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(userId).first<UserRow>();
-  if (!row) throw new ApiError('unauthorized', 'login required');
+  if (!row) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   const keys = [await usernameKey(row.username), await ipKey(req)];
-  await assertNotLocked(db, keys, now);
+  await assertNotLocked(db, keys, now, keys[0]);
   if (typeof input.current !== 'string' || !(await verifyPassword(input.current, row.password_hash))) {
     recordFailure(tx, keys, now, 'bad_current_password');
     await tx.commit();

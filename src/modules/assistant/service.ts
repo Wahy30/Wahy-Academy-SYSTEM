@@ -2,6 +2,7 @@
 // ممنوع يبعت أي حاجة لوحده: المسودة بتتعرض للموظف وهو اللي بيبعتها من شاشة المحادثة.
 // اقتراح الأولوية حدث (family.prioritySuggested) ← families هي اللي بتكتبه، والموظف بيأكد. حد يومي للـ neurons من settings.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { DailyHook, EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
 import { readConfigs } from '../../config/read';
 import { ulid } from '../../shared/ulid';
@@ -155,7 +156,7 @@ const getDraft = (db: D1Database, id: string) => db.prepare('SELECT id, family_i
 
 export async function draftView(ctx: Omit<Ctx, 'tx'>, id: string) {
   const d = await getDraft(ctx.db, id);
-  if (!d || !d.family_id) throw new ApiError('not_found', 'draft not found');
+  if (!d || !d.family_id) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   await getFamilyScoped(ctx.db, ctx.auth, d.family_id);
   return d;
 }
@@ -167,7 +168,7 @@ export async function familyDrafts(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 }
 
 export async function closeDraft(ctx: Ctx, id: string, input: Record<string, unknown>) {
-  if (input.status !== 'used' && input.status !== 'dismissed') throw new ApiError('validation', 'status: used / dismissed');
+  if (input.status !== 'used' && input.status !== 'dismissed') throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'status');
   const d = await draftView(ctx, id);
   if (d.status !== 'ready' && d.status !== 'failed') throw new ApiError('conflict', 'draft not ready', 'draft_not_ready');
   const at = ctx.now.toISOString();
@@ -338,15 +339,15 @@ const SYSTEM_GUIDE = [
 ].join('\n');
 
 export async function chatList(ctx: Omit<Ctx, 'tx'>) {
-  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const { results } = await ctx.db.prepare(`SELECT id, question, answer, status, created_at, updated_at FROM assistant_chats WHERE user_id = ?1 AND deleted_at IS NULL ORDER BY created_at DESC LIMIT 20`).bind(ctx.auth.principal.userId).all();
   return { items: results.reverse() };
 }
 
 export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
-  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const q = typeof input.question === 'string' ? input.question.trim() : '';
-  if (!q || q.length > 1000) throw new ApiError('validation', 'question: 1..1000 chars');
+  if (!q || q.length > 1000) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'question');
   const page = typeof input.page === 'string' ? input.page.slice(0, 60) : null;
   const b = await budget(ctx.db, ctx.now);
   if (!b.enabled) throw new ApiError('conflict', 'assistant_disabled', 'assistant_disabled');
@@ -362,7 +363,7 @@ export async function chatAsk(ctx: Ctx, input: Record<string, unknown>) {
 }
 
 export async function chatClear(ctx: Ctx) {
-  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', 'users only');
+  if (ctx.auth.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE assistant_chats SET deleted_at = ?2, question = '[REDACTED]', answer = NULL, safe_history = NULL, updated_at = ?2 WHERE user_id = ?1 AND deleted_at IS NULL`, [ctx.auth.principal.userId, at],
     { entity: 'assistant_chats', entityId: ctx.auth.principal.userId, action: 'clear', after: { deleted_at: at, question: '[REDACTED]', answer: null, safe_history: null } });

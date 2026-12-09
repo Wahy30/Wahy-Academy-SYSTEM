@@ -2,6 +2,7 @@
 // Internal observed first-receipt cohorts only; not a published LTV, matched CAC cohort or frozen snapshot.
 // Money logic reviewed by ChatGPT only, not an independent human review.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Currency } from '../../contracts/types';
 import { cairoToday } from '../../shared/time';
 import { POSTED_LEDGER_LINES_SQL } from '../billing/ledger-reports';
@@ -47,7 +48,7 @@ const revenueSql=FAMILY_ROOTS_CTE+`,
 /** أداء: المستدعي اللي عنده نفس النتائج جاهزة (لوحة القرارات) بيمرّرها بدل ما الاستعلامات دي تتكرر تاني. */
 export interface CohortPrefetch{first?:readonly FirstPaymentFact[];touches?:readonly {family_id:string;ad_account:string|null}[]}
 export async function cohortFacts(db:D1Database,cutoffIso:string,matureMonthsAfter=3,pre:Readonly<CohortPrefetch>={}):Promise<CohortFact[]>{
-  if(!Number.isSafeInteger(matureMonthsAfter)||matureMonthsAfter<0)throw new ApiError('validation','invalid cohort maturity months');
+  if(!Number.isSafeInteger(matureMonthsAfter)||matureMonthsAfter<0)throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'mature_months');
   const first=pre.first??await firstQualifyingPayments(db,cutoffIso);if(!first.length)return [];
   const at=new Date(cutoffIso),day=cairoToday(new Date(at.getTime()-1)),currentMonth=monthIndex(cairoToday(at).slice(0,7));
   const [cash,touches,revenue]=await Promise.all([

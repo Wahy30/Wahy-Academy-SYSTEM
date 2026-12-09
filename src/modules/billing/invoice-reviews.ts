@@ -27,7 +27,7 @@ export async function readInvoiceReview(ctx: Ctx, invoiceId: string): Promise<In
   return (await ctx.db.prepare(REVIEW_SQL).bind(invoiceId).first<InvoiceReview>()) ?? null;
 }
 export async function markInvoiceReviewed(ctx: Ctx, id: string, input: unknown) {
-  if (!canReview(ctx)) throw new ApiError('forbidden', 'review requires the billing review permission');
+  if (!canReview(ctx)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (!isId(id)) return invalid('invalid invoice id');
   const raw = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>).note : undefined;
   const note = typeof raw === 'string' ? raw.trim() : '';

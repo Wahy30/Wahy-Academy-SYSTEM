@@ -4,6 +4,7 @@
 // families returns small_sample with no amount; when exactly one campaign of a currency is hidden, the next smallest is hidden too so the hidden
 // one cannot be recovered by subtracting from the month total.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { CAIRO_TZ,zonedToUtc } from '../../shared/time';
 import { getUserRef } from '../core/queries';
@@ -30,9 +31,9 @@ UNION ALL SELECT 'campaign',campaign,currency,${families?'COUNT(DISTINCT root)':
 export const SQL_PAY=q(PAY_SRC,'p',true),SQL_REF=q(REF_SRC,'rf',false),SQL_UNDO=q(UNDO_SRC,'rf',false),SQL_LEGACY=q(LEGACY_SRC,'p',false);
 export async function requireReportsReader(ctx:Ctx){
   const a=ctx.auth,p=a.principal;
-  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||effectiveScope(p,'reports.read')!=='all')throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(a.permission!=='reports.read'||p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||effectiveScope(p,'reports.read')!=='all')throw new ApiError('forbidden', REASON_TEXT.report_role_unavailable, 'report_role_unavailable');
   const u=await getUserRef(ctx.db,p.userId);
-  if(!u?.active||u.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(!u?.active||u.role!==p.role)throw new ApiError('forbidden', REASON_TEXT.report_role_unavailable, 'report_role_unavailable');
 }
 export async function marketingRevenue(ctx:Ctx,q:Record<string,string[]|undefined>){
   await requireReportsReader(ctx);
@@ -41,7 +42,7 @@ export async function marketingRevenue(ctx:Ctx,q:Record<string,string[]|undefine
   const start=zonedToUtc(month+'-01','00:00',CAIRO_TZ).toISOString(),end=zonedToUtc(next+'-01','00:00',CAIRO_TZ).toISOString();
   type Row={level:'month'|'campaign';campaign_id:string|null;currency:'USD'|'EGP';families:number;net:number};
   const [pay,ref,undo,legacy]=(await ctx.db.batch([ctx.db.prepare(SQL_PAY).bind(start,end),ctx.db.prepare(SQL_REF).bind(start,end),ctx.db.prepare(SQL_UNDO).bind(start,end),ctx.db.prepare(SQL_LEGACY).bind(start,end)])).map((r)=>r.results as Row[]);
-  if(pay.length>500||pay.length+ref.length+undo.length+legacy.length>1500)throw new ApiError('conflict','النتيجة كبيرة');
+  if(pay.length>500||pay.length+ref.length+undo.length+legacy.length>1500)throw new ApiError('conflict', REASON_TEXT.result_too_large, 'result_too_large');
   const merged=new Map<string,Row>(),mkey=(r:Row)=>r.level+'|'+(r.campaign_id??'')+'|'+r.currency;
   for(const r of pay)merged.set(mkey(r),r);
   for(const r of [...ref,...legacy]){const k2=mkey(r),m=merged.get(k2);if(m)m.net-=r.net;else merged.set(k2,{...r,families:0,net:-r.net});}

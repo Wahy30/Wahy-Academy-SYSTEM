@@ -1,4 +1,5 @@
 import { familyNames } from '../families/queries';
+import { REASON_TEXT } from '../../shared/reason-text';
 // Sales invoice routes INV-01..06 (docs/CLAUDE-CODE-API-REQUESTS.md §3). Pilot only, owner unconfirmed; fictional data in tests.
 // Thin adapters over invoice-drafts/invoice-lifecycle: no SQL money logic here, no issueInvoice, no generic journal posting.
 import { STALE_WRITE_MESSAGE } from '../../shared/messages';
@@ -17,7 +18,7 @@ import { body, bindId, notFound, readShim } from './finance-auth';
 import { readConfigs } from '../../config/read';
 import { siblingPolicyFrom } from '../../shared/sibling-discount';
 
-const actorArgs = (ctx: Ctx) => { const p = ctx.auth.principal; if (p.kind !== 'user') throw new ApiError('forbidden', 'ledger administration required'); return [p.userId, p.role]; };
+const actorArgs = (ctx: Ctx) => { const p = ctx.auth.principal; if (p.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted'); return [p.userId, p.role]; };
 export async function invoicePolicy(ctx: Ctx) {
   const p = await discountPolicy(readShim(ctx), actorArgs(ctx));
   const c = await readConfigs(ctx.db, ['finance.sibling_discount_mode', 'finance.sibling_discount_bps', 'finance.sibling_discount_fixed_usd', 'finance.sibling_discount_fixed_egp', 'finance.sibling_discount_scope', 'finance.payment_terms_days']);
@@ -79,7 +80,7 @@ export async function createDraftIdempotent(ctx: Ctx, input: unknown) {
 }
 /** B01/I02 (technical decision, owner unconfirmed): only the owner may revise, cancel or confirm an owner-override draft; null metadata fails closed. */
 function ownerOverrideGuard(ctx: Ctx, d: DraftRow) {
-  if (d.status === 'draft' && actorArgs(ctx)[1] !== 'owner' && d.owner_override !== 0) throw new ApiError('forbidden', 'owner override confirmation required');
+  if (d.status === 'draft' && actorArgs(ctx)[1] !== 'owner' && d.owner_override !== 0) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 export async function reviseDraft(ctx: Ctx, id: string, input: unknown) {
   const v = bindId(body(input), 'draft_id', id, false), d = await liveDraft(ctx, id);ownerOverrideGuard(ctx, d);
@@ -146,9 +147,9 @@ export async function firstReturnGuard(db: D1Database, invoiceId: string): Promi
 export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown) {
   // قرار المنسق (رِلي 6:31 م): الإرجاع لمسودة للمالك أو أمين الحسابات، مش المالك بس — الحراسات والسبب الإجباري والتدقيق بيمنعوا سوء الاستخدام.
   const role = actorArgs(ctx)[1];
-  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', 'مينفعش ترجّع الفاتورة لمسودة بحسابك. الإجراء ده للمالك أو أمين الحسابات، كلّم واحد منهم.');
+  if (role !== 'owner' && role !== 'admin') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const v = body(input), why = v.reason;
-  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'سبب الإرجاع ناقص. اكتب سبب من ٣ حروف لحد ٣٠٠ حرف، وهيظهر في سجل التغييرات.');
+  if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'why');
   const h = await ctx.db.prepare("SELECT draft_id FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first<{ draft_id: string }>();
   // replay أولًا: صف returned مش شايل invoice_id فبيتلاقى من خلال المسودة المؤكدة؛ وفاتورة اترجعت قبل كده بتفتح نفس المسودة البديلة بدل ما تفشل — حتى لو حالتها void دلوقتي.
   if (h) {
@@ -197,7 +198,7 @@ export async function returnToDraft(ctx: Ctx, invoiceId: string, input: unknown)
  *  الفاتورة اللي عليها دفعة سارية بتتعكس الدفعة الأول من شاشة المدفوعات بموظف مخوّل تاني، وبعدها الإرجاع يبقى متاح. */
 export async function voidInvoice(ctx: Ctx, invoiceId: string, input: unknown) {
   const role = actorArgs(ctx)[1] as Role;
-  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', 'مينفعش تلغي الفاتورة بحسابك. الإلغاء للمالك أو أمين الحسابات اللي معاه صلاحية الإلغاء، كلّم واحد منهم.');
+  if (!scopeFor(role, 'billing.voidInvoice')) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   body(input);
   const issued = await ctx.db.prepare("SELECT 1 AS x FROM invoice_draft_history WHERE invoice_id=?1 AND status='confirmed'").bind(invoiceId).first();
   if (issued) return conflict('الإلغاء المباشر للفاتورة الصادرة مقفول. المسار المعتمد: ارجع الفاتورة لمسودة، وبعدها الغي المسودة البديلة. ولو عليها دفعة سارية، اعكس الدفعة الأول من شاشة المدفوعات.','invalid_state');

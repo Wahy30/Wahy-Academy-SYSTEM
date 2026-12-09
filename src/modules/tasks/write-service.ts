@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskScope, type TaskTypeKey } from '../../contracts/types';
@@ -19,10 +20,10 @@ type Ack={task_id:string};
 type Operation='create'|'assign'|'complete'|'reschedule';
 type RequestIdentity={key:string;hash:string};
 
-const invalid=():never=>{throw new ApiError('validation','invalid task request');};
-const denied=():never=>{throw new ApiError('forbidden','task administration required');};
+const invalid=():never=>{throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format');};
+const denied=():never=>{throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');};
 const conflict=():never=>{throw new ApiError('conflict','task changed or request conflicts', 'record_changed');};
-const missing=():never=>{throw new ApiError('not_found','task not found');};
+const missing=():never=>{throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');};
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const NO_RECEIPT='SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM task_write_requests WHERE key_hash=?1)';
 

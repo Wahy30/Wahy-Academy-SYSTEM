@@ -17,8 +17,8 @@ type Counts={total:number;succeeded:number;existing:number;failed:number;pending
 type Session={id:string;status:string;rows_count:number;updated_at:string}&Partial<Record<`declared_${ImportKind}`,number|null>>;
 const declaredOf=(r:Session)=>Object.fromEntries(KINDS.map(k=>[k,r[`declared_${k}`]??null])) as Record<ImportKind,number|null>;
 export function declaredCounts(v:unknown):number[]{
-  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==KINDS.length||Object.keys(v).some(k=>!KINDS.includes(k as ImportKind)))throw invalid();
-  return KINDS.map(k=>{const n=(v as Record<string,unknown>)[k];if(typeof n!=='number'||!Number.isSafeInteger(n)||n<0||n>100000)throw invalid();return n;});
+  if(!v||typeof v!=='object'||Array.isArray(v)||Object.keys(v).length!==KINDS.length||Object.keys(v).some(k=>!KINDS.includes(k as ImportKind)))throw invalid('field_invalid_format');
+  return KINDS.map(k=>{const n=(v as Record<string,unknown>)[k];if(typeof n!=='number'||!Number.isSafeInteger(n)||n<0||n>100000)throw invalid('field_invalid_format');return n;});
 }
 async function session(c:Parameters<RouteHandler>[0]){
   const userId=importUser(c.var.auth),db=c.env.DB,tx=c.var.tx,id=c.req.param('importId'),actor='user:'+userId;
@@ -41,7 +41,7 @@ function summarize(rows:(Counts&{kind:ImportKind})[]){
 async function counts(db:D1Database,id:string){return summarize((await db.prepare(COUNTS).bind(id).all<Counts&{kind:ImportKind}>()).results);}
 export const rejectImportRow:RouteHandler=async c=>{
   const s=await session(c),b=await boundedBody(c);guard(s,'open');
-  if(Object.keys(b).some(k=>!['kind','row_number','reason_key'].includes(k))||!KINDS.includes(b.kind as ImportKind)||!REASONS.includes(b.reason_key as typeof REASONS[number]))throw invalid();
+  if(Object.keys(b).some(k=>!['kind','row_number','reason_key'].includes(k))||!KINDS.includes(b.kind as ImportKind)||!REASONS.includes(b.reason_key as typeof REASONS[number]))throw invalid('field_invalid_format');
   const kind=b.kind as ImportKind,row=rowNumber(b.row_number),reason=b.reason_key as typeof REASONS[number];
   const staged='SELECT 1 FROM '+TABLES[kind]+' WHERE import_id=?1 AND row_number=?2';
   const rejected='SELECT 1 FROM import_rejections WHERE import_id=?1 AND kind=?2 AND row_number=?3';
@@ -54,7 +54,7 @@ export const rejectImportRow:RouteHandler=async c=>{
 };
 export const sealImport:RouteHandler=async c=>{
   const s=await session(c),body=await boundedBody(c);guard(s,'open');
-  if(Object.keys(body).length!==KINDS.length||Object.keys(body).some(k=>!KINDS.includes(k as ImportKind)))throw invalid();
+  if(Object.keys(body).length!==KINDS.length||Object.keys(body).some(k=>!KINDS.includes(k as ImportKind)))throw invalid('field_invalid_format');
   const declared=declaredCounts(body),upfront=declaredOf(s.row);
   if(KINDS.some((k,i)=>upfront[k]!==null&&upfront[k]!==declared[i]))throw conflict();
   const current=await counts(s.db,s.id);
@@ -67,7 +67,7 @@ export const sealImport:RouteHandler=async c=>{
 };
 const INCOMPLETE="SELECT 1 FROM ("+UNION+") r LEFT JOIN jobs j ON j.id=r.job_id WHERE r.status='pending' OR (r.job_id IS NOT NULL AND (j.id IS NULL OR j.status NOT IN ('done','failed')))";
 export const completeImport:RouteHandler=async c=>{
-  const s=await session(c),b=await boundedBody(c);if(Object.keys(b).length)throw invalid();guard(s,'sealed');
+  const s=await session(c),b=await boundedBody(c);if(Object.keys(b).length)throw invalid('field_invalid_format');guard(s,'sealed');
   const current=await counts(s.db,s.id);
   if(current.total!==s.row.rows_count||await s.db.prepare(INCOMPLETE+' LIMIT 1').bind(s.id).first())throw conflict();
   s.tx.assert('SELECT 1 WHERE NOT EXISTS ('+INCOMPLETE+')',[s.id]);
@@ -78,7 +78,7 @@ export const completeImport:RouteHandler=async c=>{
 };
 export const importReport:RouteHandler=async c=>{
   const s=await session(c),afterKind=c.req.query('after_kind')??'',afterRaw=c.req.query('after_row')??'0';
-  if((afterKind!==''&&!KINDS.includes(afterKind as ImportKind))||!/^\d{1,6}$/.test(afterRaw)||Number(afterRaw)>100000||(!afterKind&&afterRaw!=='0'))throw invalid();
+  if((afterKind!==''&&!KINDS.includes(afterKind as ImportKind))||!/^\d{1,6}$/.test(afterRaw)||Number(afterRaw)>100000||(!afterKind&&afterRaw!=='0'))throw invalid('field_invalid_format');
   type Detail={kind:ImportKind;row_number:number;status:string;reason_key:string|null;origin:string};
   const [sessionR,countsR,detail]=await s.db.batch([
     s.db.prepare(OWNER_SQL).bind(s.id,s.actor),

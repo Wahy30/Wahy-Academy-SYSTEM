@@ -8,7 +8,7 @@ import { ASSERT_PLAN, listRows, lookup, type Lookup } from './queries';
 import { conflict, FIELDS, invalid, MAX_CSV_ROWS, MAX_PAGE_SIZE, MAX_RANGE_DAYS, type InputRow, type Spend } from './validation';
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 export function requireScope(auth: Authorization, permission: 'adSpend.read'|'adSpend.manage') {
-  if(auth.permission!==permission || auth.scope!=='all') throw new ApiError('forbidden','ad spend scope is not supported', undefined, undefined, { detail: 'ad spend scope is not supported' });
+  if(auth.permission!==permission || auth.scope!=='all') throw new ApiError('forbidden',REASON_TEXT.not_permitted,'not_permitted', undefined, { detail: 'ad spend scope is not supported' });
 }
 const key = (r: Spend) => JSON.stringify([r.date,r.account,r.campaign_id,r.adset_id,r.ad_id]);
 const equal = (a: Spend,b: Spend) => FIELDS.every(k=>a[k]===b[k]);
@@ -17,7 +17,7 @@ const overlaps = (a: Spend,b: Spend) => a.date===b.date && a.account===b.account
   && (['campaign_id','adset_id','ad_id'] as const).every(k=>!a[k] || !b[k] || a[k]===b[k]);
 interface Group { value: Spend; rows: number[] }
 function groupRows(rows: InputRow[]): Group[] {
-  if(!rows.length || rows.length>MAX_CSV_ROWS) return invalid('invalid row count');
+  if(!rows.length || rows.length>MAX_CSV_ROWS) return invalid('invalid row count', 'value_out_of_range');
   const groups=new Map<string,Group>(), bad:number[]=[];
   for(const r of rows) {
     const k=key(r.value), prior=groups.get(k);
@@ -75,20 +75,20 @@ export async function ingest(ctx: Ctx, rows: InputRow[]) {
 }
 export async function list(ctx: Ctx,q: Record<string,string[]|undefined>) {
   requireScope(ctx.auth,'adSpend.read');
-  if(Object.keys(q).some(k=>!['from','to','account','limit','cursor'].includes(k) || q[k]?.length!==1)) return invalid('invalid query parameters');
+  if(Object.keys(q).some(k=>!['from','to','account','limit','cursor'].includes(k) || q[k]?.length!==1)) return invalid('invalid query parameters', 'query_param_unsupported');
   const from=q.from?.[0], to=q.to?.[0];
-  if(!isIsoDate(from) || !isIsoDate(to)) return invalid('from/to must be valid Cairo dates');
+  if(!isIsoDate(from) || !isIsoDate(to)) return invalid('from/to must be valid Cairo dates', 'field_invalid_format');
   const days=(Date.parse(to)-Date.parse(from))/86400000;
-  if(days<=0 || days>MAX_RANGE_DAYS) return invalid('range must be 1–31 calendar days, to exclusive');
+  if(days<=0 || days>MAX_RANGE_DAYS) return invalid('range must be 1–31 calendar days, to exclusive', 'value_out_of_range');
   const account=q.account?.[0]??null;
-  if(account!==null && account!=='usd' && account!=='egp') return invalid('invalid account');
+  if(account!==null && account!=='usd' && account!=='egp') return invalid('invalid account', 'field_invalid_format');
   const raw=q.limit?.[0]??'50', limit=Number(raw);
-  if(!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(limit) || limit>MAX_PAGE_SIZE) return invalid('invalid page size');
+  if(!/^[1-9][0-9]*$/.test(raw) || !Number.isSafeInteger(limit) || limit>MAX_PAGE_SIZE) return invalid('invalid page size', 'value_out_of_range');
   const cursor=q.cursor?.[0];
   let afterDate=from,afterId='';
   if(cursor!==undefined) {
     const match=/^(\d{4}-\d{2}-\d{2}):([0-9A-HJKMNP-TV-Z]{26})$/.exec(cursor);
-    if(!match || !isIsoDate(match[1]) || match[1]<from || match[1]>=to) return invalid('invalid cursor');
+    if(!match || !isIsoDate(match[1]) || match[1]<from || match[1]>=to) return invalid('invalid cursor', 'field_invalid_format');
     afterDate=match[1]; afterId=match[2]!;
   }
   const rows=await listRows(ctx.db,from,to,account,afterDate,afterId,limit+1), page=rows.slice(0,limit), last=page[page.length-1];

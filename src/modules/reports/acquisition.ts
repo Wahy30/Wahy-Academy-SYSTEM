@@ -1,8 +1,9 @@
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { addDays,CAIRO_TZ,zonedToUtc } from '../../shared/time';
 import { BAD_SPEND,dayCoverage,periodDays } from './spend-coverage';
 export const acquisitionStatus='modelled, not D1, definitions unconfirmed by the owner (proposed by engineer, ChatGPT and Gemini; owners have NOT seen it)' as const;
-const cap=500,tooLarge=()=>new ApiError('conflict','النتيجة كبيرة، اختار فترة أضيق');
+const cap=500,tooLarge=()=>new ApiError('conflict', REASON_TEXT.result_too_large, 'result_too_large');
 type Account='usd'|'egp'|null;
 type Currency='USD'|'EGP'|null;
 type Activity={level:'daily'|'campaign'|'total'|'trial_total';day:string|null;ad_account:Account;campaign_id:string|null;currency:Currency;spend:number|null;conversations:number|null;leads:number|null;observed_days:number;scheduled_attempts:number;attended:number;no_show:number;cancelled:number;rescheduled:number;booked_unresolved:number;report_submitted:number;offer_sent:number;family_count:number;small_cells:number};
@@ -63,7 +64,7 @@ export async function readActivity(db:D1Database,from:string,to:string,now:Date)
  let activity:Activity[];
  try{
   const result=await db.batch<Activity>([db.prepare(ACTIVITY).bind(JSON.stringify(days),now.toISOString()),db.prepare(BAD_SPEND).bind(from,to)]);
-  if(result[1]!.results.length)throw new ApiError('conflict','مصدر الصرف مش صالح. اختار مصدر من القائمة.');
+  if(result[1]!.results.length)throw new ApiError('conflict', REASON_TEXT.spend_source_invalid, 'spend_source_invalid');
   activity=result[0]!.results;
  }catch(e){if(/integer overflow/i.test(String(e)))throw new ApiError('conflict','report amount exceeds safe range','report_data_inconsistent');throw e;}
  if(activity.length>cap)throw tooLarge();

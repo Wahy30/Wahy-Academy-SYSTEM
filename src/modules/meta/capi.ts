@@ -4,6 +4,7 @@
 // - الإرسال job بعد الطلب (Cron كل ٥ دقايق بيشغله): بيتأكد وقت الإرسال من opt-out والإخفاء والدمج، وبيشفر الرقم والإيميل وقتها.
 // - فشل نهائي (أو ٥ محاولات) ← failed + مهمة تنبيه للإدارة (مرة في اليوم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
 import { REASON_TEXT } from '../../shared/reason-text';
 import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import { suppressionMatchIdentities } from '../families/opt-out';
@@ -50,13 +51,13 @@ export const readCapi = (db: D1Database) => db.prepare(`SELECT * FROM ${TABLE} W
 let injectedFetcher: Fetcher | undefined;
 export function setMetaCapiFetcher(f: Fetcher | undefined) { injectedFetcher = f; }
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 
 async function owner(ctx: CapiCtx, write = false) {
   const p = ctx.auth.principal;
-  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(ctx.db, p.userId);
-  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (write) ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
 }
 function guardRevision(tx: HandlerTx, s: StoredCapi | null) {
@@ -101,36 +102,36 @@ const ALLOWED = ['access_token', 'dataset_id', 'waba_id', 'graph_version', 'test
 const numericId = (v: unknown, field: string, prev: string | null): string | null => {
   if (v === undefined) return prev;
   if (v === null || v === '') return null;
-  if (typeof v !== 'string' || !/^[0-9]{1,32}$/.test(v.trim())) return invalid(field + ' must be a numeric ID');
+  if (typeof v !== 'string' || !/^[0-9]{1,32}$/.test(v.trim())) return invalid(field + ' must be a numeric ID', 'field_invalid_format', field);
   return v.trim();
 };
 export async function saveCapi(ctx: CapiCtx, env: Env, input: Record<string, unknown>) {
   await owner(ctx, true);
-  if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields', 'field_unknown');
   if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readCapi(ctx.db);
   let token: string | undefined;
   if (input.access_token !== undefined && input.access_token !== null && input.access_token !== '') {
     const t = input.access_token;
-    if (typeof t !== 'string' || t.trim().length < 8 || t.length > 4096 || !/^[A-Za-z0-9._~+/-]+=*$/.test(t.trim())) invalid('access_token invalid');
+    if (typeof t !== 'string' || t.trim().length < 8 || t.length > 4096 || !/^[A-Za-z0-9._~+/-]+=*$/.test(t.trim())) invalid('access_token invalid', 'field_invalid_format', 'access_token');
     token = (t as string).trim();
   }
-  if (!old?.token_ciphertext && !token) invalid('access_token required');
+  if (!old?.token_ciphertext && !token) invalid('access_token required', 'field_required', 'access_token');
   const dataset = numericId(input.dataset_id, 'dataset_id', old?.dataset_id ?? null);
-  if (!dataset) invalid('dataset_id required');
+  if (!dataset) invalid('dataset_id required', 'field_required', 'dataset_id');
   const waba = numericId(input.waba_id, 'waba_id', old?.waba_id ?? null);
   const paidAud = numericId(input.paid_audience_id, 'paid_audience_id', old?.paid_audience_id ?? null);
   const curAud = numericId(input.current_audience_id, 'current_audience_id', old?.current_audience_id ?? null);
-  if (paidAud && paidAud === curAud) invalid('the two audiences must be different');
+  if (paidAud && paidAud === curAud) invalid('the two audiences must be different', 'field_invalid_format', 'audiences');
   let version = old?.graph_version ?? META_CAPI_DEFAULT_VERSION;
-  if (input.graph_version !== undefined) { if (!validGraphVersion(input.graph_version)) invalid('graph_version like v21.0'); version = input.graph_version as string; }
+  if (input.graph_version !== undefined) { if (!validGraphVersion(input.graph_version)) invalid('graph_version like v21.0', 'field_invalid_format', 'graph_version'); version = input.graph_version as string; }
   let code = old?.test_event_code ?? null;
   if (input.test_event_code !== undefined) {
     if (input.test_event_code === null || input.test_event_code === '') code = null;
     else if (typeof input.test_event_code === 'string' && /^[A-Za-z0-9_]{4,40}$/.test(input.test_event_code.trim())) code = input.test_event_code.trim();
-    else invalid('test_event_code invalid');
+    else invalid('test_event_code invalid', 'field_invalid_format', 'test_event_code');
   }
-  const flag = (v: unknown, prev: number, f: string) => { if (v === undefined) return prev; if (typeof v !== 'boolean') invalid(f + ' must be true/false'); return v ? 1 : 0; };
+  const flag = (v: unknown, prev: number, f: string) => { if (v === undefined) return prev; if (typeof v !== 'boolean') invalid(f + ' must be true/false', 'field_invalid_format', f); return v ? 1 : 0; };
   const enabled = flag(input.capi_enabled, old?.capi_enabled ?? 0, 'capi_enabled');
   const adsOnly = flag(input.ads_only, old?.ads_only ?? 1, 'ads_only');
   const revision = ulid(), at = ctx.now.toISOString();
@@ -203,7 +204,7 @@ export async function retryFailed(ctx: CapiCtx, env: Env) {
 /** طلب مزامنة جمهور (المالك أو الإدارة من الشاشة) — الشغل نفسه job بدفعات. */
 export async function queueAudienceSync(ctx: CapiCtx, env: Env, key: unknown) {
   await owner(ctx, true);
-  if (key !== 'paid' && key !== 'current') invalid('audience must be paid or current');
+  if (key !== 'paid' && key !== 'current') invalid('audience must be paid or current', 'field_invalid_format', 'audience');
   const s = await readCapi(ctx.db);
   const audienceId = key === 'paid' ? s?.paid_audience_id : s?.current_audience_id;
   if (!s?.token_ciphertext || !audienceId) throw new ApiError('conflict', 'save the token and the audience ID first', 'integration_setup_incomplete');

@@ -2,6 +2,7 @@
 // discount limits and the sibling discount from settings. Owner and admin only; every change needs a reason
 // and lands in settings_change_history (append-only) through stageConfigChange.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { CONFIG_GROUPS, CONFIG_REGISTRY, type ConfigGroup } from '../../config/registry';
 import { resolveConfigValue } from '../../config/read';
@@ -15,11 +16,11 @@ const OWNER_ONLY_KEYS: readonly string[] = ['finance.invoice_discount_owner_cap_
 const EDITABLE = CONFIG_REGISTRY.filter((d) => d.class === 2 && (d.type === 'int' || d.type === 'bool'));
 function requireAdmin(auth: Authorization | null | undefined) {
   const p = auth?.principal;
-  if (!auth || !p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  if (!auth || !p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || auth.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 export async function listConfig(db: D1Database, auth: Authorization | null | undefined, group: string | undefined) {
   requireAdmin(auth);
-  if (group !== undefined && !(CONFIG_GROUPS as readonly string[]).includes(group)) throw new ApiError('validation', 'unknown config group');
+  if (group !== undefined && !(CONFIG_GROUPS as readonly string[]).includes(group)) throw new ApiError('validation', REASON_TEXT.field_unknown, 'field_unknown', 'group');
   const defs = EDITABLE.filter((d) => group === undefined || d.group === (group as ConfigGroup));
   const stored = defs.length ? (await db.prepare('SELECT key,value_json FROM settings WHERE deleted_at IS NULL AND key IN (SELECT value FROM json_each(?1))').bind(JSON.stringify(defs.map((d) => d.key))).all<{ key: string; value_json: string }>()).results : [];
   const raw = new Map(stored.map((r) => [r.key, r.value_json]));
@@ -32,10 +33,10 @@ export async function listConfig(db: D1Database, auth: Authorization | null | un
 export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | null | undefined, key: string, input: Record<string, unknown>, now: Date) {
   requireAdmin(auth);
   const keys = Object.keys(input);
-  if (keys.length !== 3 || !['value', 'expected_value', 'reason'].every((k) => keys.includes(k))) throw new ApiError('validation', 'body must be exactly {value, expected_value, reason}');
+  if (keys.length !== 3 || !['value', 'expected_value', 'reason'].every((k) => keys.includes(k))) throw new ApiError('validation', REASON_TEXT.field_required, 'field_required');
   const d = EDITABLE.find((x) => x.key === key);
-  if (!d) throw new ApiError('not_found', 'unknown or non-editable setting');
-  if (OWNER_ONLY_KEYS.includes(key) && (auth!.principal as { role?: string }).role !== 'owner') throw new ApiError('forbidden', 'owner required for this setting');
+  if (!d) throw new ApiError('not_found', REASON_TEXT.field_unknown, 'field_unknown', 'key');
+  if (OWNER_ONLY_KEYS.includes(key) && (auth!.principal as { role?: string }).role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const current = await db.prepare('SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL').bind(key).first<{ value_json: string }>();
   if (resolveConfigValue(d, current?.value_json ?? null) !== input.expected_value) throw new ApiError('conflict', 'setting changed; reload', 'record_changed');
   const ADMIN_CAP = 'finance.invoice_discount_cap_bps', OWNER_CAP = 'finance.invoice_discount_owner_cap_bps';
@@ -47,7 +48,7 @@ export async function setConfig(db: D1Database, tx: Tx, auth: Authorization | nu
     otherStored = await db.prepare('SELECT id,value_json,updated_at,deleted_at FROM settings WHERE key=?1').bind(other).first<{ id: string; value_json: string; updated_at: string; deleted_at: string | null }>();
     const otherValue = Number(resolveConfigValue(od, otherStored && otherStored.deleted_at === null ? otherStored.value_json : null));
     const [admin, owner] = (key === ADMIN_CAP ? [input.value, otherValue] : [otherValue, input.value]) as [number, number];
-    if (owner < admin) throw new ApiError('validation', 'حد المالك أصغر من حد الإدارة. خلّي حد المالك أكبر من حد الإدارة أو يساويه.');
+    if (owner < admin) throw new ApiError('validation', 'حد المالك أصغر من حد الإدارة. خلّي حد المالك أكبر من حد الإدارة أو يساويه.', 'field_invalid_format', 'owner_limit');
   }
   const h = await stageConfigChange(db, tx, { id: ulid(), key, newValue: input.value, reason: input.reason, now });
   if (isCapWrite) {

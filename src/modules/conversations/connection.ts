@@ -1,6 +1,7 @@
 // ربط respond.io من شاشة الإعدادات (قاعدة v2.3 — أحمد، ٢٩ نوفمبر ٢٠٢٦): التوكن ومفتاح توقيع الـ webhook بيتكتبوا مرة،
 // بيتخزنوا مشفرين بس، ومبيرجعوش للواجهة تاني. المالك بس. الاختبار job بعد الطلب (مفيش اتصال جوه طلب المستخدم).
 import { ApiError, type Authorization } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
 import { REASON_TEXT } from '../../shared/reason-text';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, Tx } from '../../contracts/module';
@@ -39,9 +40,9 @@ export function setRespondioFetcher(f: Fetcher | undefined) { injectedFetcher = 
 
 async function owner(ctx: ConnCtx, write = false) {
   const p = ctx.auth.principal;
-  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(ctx.db, p.userId);
-  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (write) ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
   return p.userId;
 }
@@ -93,36 +94,36 @@ export async function connectionStatus(ctx: ConnCtx, env: Env): Promise<Connecti
 }
 
 const ALLOWED = ['api_token', 'webhook_key', 'channel_id', 'business_number', 'sending_enabled', 'lifecycle_sync'];
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 
 export async function saveConnection(ctx: ConnCtx, env: Env, input: Record<string, unknown>): Promise<ConnectionView> {
   await owner(ctx, true);
-  if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !ALLOWED.includes(k))) invalid('unexpected fields', 'field_unknown');
   if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readStored(ctx.db);
   const revision = ulid(), at = ctx.now.toISOString();
   const secret = (v: unknown, field: string) => {
     if (v === undefined || v === null || v === '') return undefined;
-    if (typeof v !== 'string' || v.trim().length < 8 || v.length > 4096 || /\s/.test(v.trim())) invalid(field + ' invalid');
+    if (typeof v !== 'string' || v.trim().length < 8 || v.length > 4096 || /\s/.test(v.trim())) invalid(field + ' invalid', 'field_invalid_format', field);
     return (v as string).trim();
   };
   const token = secret(input.api_token, 'api_token');
   const hook = secret(input.webhook_key, 'webhook_key');
-  if (!old?.api_token_ciphertext && !token) invalid('api_token required');
+  if (!old?.api_token_ciphertext && !token) invalid('api_token required', 'field_required', 'api_token');
   let channel = old?.channel_id ?? null;
   if (input.channel_id !== undefined) {
     if (input.channel_id === null || input.channel_id === '') channel = null;
     else if (typeof input.channel_id === 'number' && Number.isSafeInteger(input.channel_id) && input.channel_id > 0) channel = input.channel_id;
-    else invalid('channel_id must be a positive number');
+    else invalid('channel_id must be a positive number', 'field_invalid_format', 'channel_id');
   }
   let number = old?.business_number ?? null;
   if (input.business_number !== undefined) {
     if (input.business_number === null || input.business_number === '') number = null;
-    else { try { number = normalizePhone(input.business_number); } catch { invalid('business_number invalid'); } }
+    else { try { number = normalizePhone(input.business_number); } catch { invalid('business_number invalid', 'field_invalid_format', 'business_number'); } }
   }
   const flag = (v: unknown, prev: number | undefined, field: string) => {
     if (v === undefined) return prev ?? 0;
-    if (typeof v !== 'boolean') invalid(field + ' must be true/false');
+    if (typeof v !== 'boolean') invalid(field + ' must be true/false', 'field_invalid_format', field);
     return v ? 1 : 0;
   };
   const sending = flag(input.sending_enabled, old?.sending_enabled, 'sending_enabled');

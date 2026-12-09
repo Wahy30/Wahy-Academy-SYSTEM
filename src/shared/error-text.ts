@@ -13,6 +13,9 @@ const FIELD_LABELS: Record<string, string> = {
   username: 'اسم المستخدم', password: 'كلمة السر', current_password: 'كلمة السر الحالية', code: 'الكود', number: 'الرقم', description: 'الوصف', allocations: 'توزيعات الدفعة',
   // أسماء الحقول اللي بتظهر للموظف فعلًا في الشاشات (قائمة المالك المصححة، 4 Dec 2026)
   account_id: 'الحساب المستلم', duplicate_ack: 'الإقرار', reason_code: 'سبب المرتجع', reason_note: 'الملاحظة',
+  // ٨ ديسمبر ٢٠٢٦: الأرقام اللي بتظهر في رسائل الخانات الغلط على شاشات الأسر والاشتراكات والفلوس.
+  family_id: 'رقم الأسرة', child_id: 'الطفل', subscription_id: 'الاشتراك', invoice_id: 'الفاتورة',
+  teacher_id: 'المدرس', lesson_id: 'الحصة',
   requester_user_id: 'مقدم الطلب', status: 'الحالة', posting_date: 'تاريخ الترحيل', source_id: 'رقم السجل', payment_id: 'رقم الدفعة', reference: 'المرجع', active: 'حالة الحساب',
 };
 
@@ -35,6 +38,12 @@ const fieldLabel = (field: unknown) => typeof field === 'string' ? FIELD_LABELS[
 export function reasonText(reason: unknown, field?: unknown): string | undefined {
   if (!isReason(reason)) return undefined;
   const name = fieldLabel(field);
+  if (reason === 'field_unknown') {
+    // قرار الأب ٨ ديسمبر ٢٠٢٦: الرسالة كانت بتقول «حدّث الصفحة» بدل ما تسمّي الخانة الغلط.
+    return name === undefined
+      ? 'الطلب فيه خانة النظام مش عارفها، فالحفظ اتوقف. حمّل الصفحة تاني وجرّب؛ لو المشكلة فضلت كلّم الإدارة.'
+      : `الطلب فيه خانة اسمها «${name}» النظام مش عارفها، فالحفظ اتوقف. حمّل الصفحة تاني وجرّب؛ لو الخانة دي مش في الشاشة عندك كلّم الإدارة.`;
+  }
   if (name !== undefined) {
     if (reason === 'field_required') return `${name} مطلوب. املأ الخانة المعلّمة وبعدها احفظ.`;
     if (reason === 'field_too_long') return `${name} أطول من المسموح. اختصر النص وبعدها احفظ.`;

@@ -5,7 +5,7 @@ import { declaredCounts } from './import-report';
 export const createImport: RouteHandler = async c => {
   const userId = importUser(c.var.auth), body = await boundedBody(c);
   // QA-I16: the workbook's row counts are recorded up front so a run that stops midway reports what never arrived.
-  if (Object.keys(body).some(k => k !== 'declared')) throw invalid();
+  if (Object.keys(body).some(k => k !== 'declared')) throw invalid('field_invalid_format');
   const declared = body.declared === undefined ? null : declaredCounts(body.declared);
   const id = ulid(), at = new Date().toISOString(), tx = c.var.tx;
   assertImporter(tx,userId);

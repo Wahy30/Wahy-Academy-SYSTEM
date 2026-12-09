@@ -1,6 +1,7 @@
 // كشف حساب الأسرة (طلب أحمد 5 ديسمبر 8:30 ص، المجموعة 1): شاشة كاملة فيها الفواتير والدفعات
 // والإشعارات الدائنة والمرتجعات والرصيد لكل عملة. قراءة بس، من نفس جداول المحاسبة الموجودة.
 import { paymentNotReversedSql, paymentReversedSql } from './queries';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import { LOTS_SQL } from './invoice-page';
 import type { Currency } from '../../contracts/types';
@@ -103,7 +104,7 @@ export async function readFamilyStatement(ctx: Ctx, familyId: string, range: Sta
   const names = await familyNameStates(ctx.db, [familyId]);
   const fam = names.get(familyId);
   // مجهّلة أو محذوفة ← مش متاحة (نفس قاعدة باقي شاشات الفلوس)؛ مفيش أسرة بالمعرّف ده ← not_found.
-  if (!fam || fam.state === 'erased') throw new ApiError('not_found', 'family unavailable');
+  if (!fam || fam.state === 'erased') throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
 
   const args = [familyId];
   const invoices = (await ctx.db.prepare(

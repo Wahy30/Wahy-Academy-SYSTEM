@@ -124,7 +124,7 @@ function chatterOf(activity: Record<string, unknown>[] | null, notes: { id: stri
 async function readDraftPage(ctx: Ctx, id: string, base: { status: string; invoice_id: string | null; family_id: string; reference: string | null }) {
   const g = grants(ctx);
   const d = await ctx.db.prepare(DRAFT_SQL).bind(id).first<{ id: string; family_id: string; reference: string | null; period_start: string; period_end: string; due_date: string; invoice_date: string | null; currency: string; subtotal: number; discount_total: number; total: number; status: string | null; origin_invoice_id: string | null }>();
-  if (!d) throw new ApiError('not_found', 'invoice not found');
+  if (!d) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const p = ctx.auth.principal, human = p.kind === 'user';
   const fam = human ? (await familyNameStates(ctx.db, [d.family_id])).get(d.family_id) : undefined;
   const status = d.status ?? base.status;
@@ -236,7 +236,7 @@ export async function readInvoicePage(ctx: Ctx, id: string) {
 /** ملاحظة داخلية على الفاتورة: صلاحية billing.notes مستقلة — مش لازم معاها أي صلاحية فلوس. append-only ومسجّلة في audit_log. */
 export async function addInvoiceNote(ctx: Ctx, id: string, input: unknown) {
   const g = grants(ctx);
-  if (!g.notes) throw new ApiError('forbidden', 'invoice notes require the notes permission');
+  if (!g.notes) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (!isId(id)) return invalid('invalid invoice id');
   const body = input && typeof input === 'object' && !Array.isArray(input) ? (input as Record<string, unknown>).body : undefined;
   const text = typeof body === 'string' ? body.trim() : '';
@@ -273,10 +273,10 @@ const LEDGER_LINES_SQL = `SELECT l.entry_id,l.debit,l.credit,a.code AS account_c
 /** تبويب «القيود»: قيود الفاتورة نفسها + قيود دفعاتها وإشعاراتها. محتاج billing.readLedger (نفس بوابة الشاتر). */
 export async function readInvoiceLedger(ctx: Ctx, id: string) {
   const g = grants(ctx);
-  if (!g.ledger) throw new ApiError('forbidden', 'ledger read requires billing.readLedger');
+  if (!g.ledger) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (!isId(id)) return invalid('invalid invoice id');
   const inv = await ctx.db.prepare('SELECT id FROM invoices WHERE id=?1 AND deleted_at IS NULL').bind(id).first();
-  if (!inv) throw new ApiError('not_found', 'invoice not found');
+  if (!inv) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const entries = (await ctx.db.prepare(LEDGER_ENTRIES_SQL).bind(id).all<{ id: string; posting_date: string; currency: string; posting_kind: string; source_type: string; status: string; amount: number }>()).results;
   const lines = entries.length ? (await ctx.db.prepare(LEDGER_LINES_SQL).bind(JSON.stringify(entries.map(e => e.id))).all<{ entry_id: string; debit: number; credit: number; account_code: string | null; account_number: string | null; account_label: string | null }>()).results : [];
   // اسم الحساب بس؛ كود الحساب معرّف داخلي وممنوع يظهر كبديل.

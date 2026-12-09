@@ -47,9 +47,10 @@ it('Cairo first-receipt cohorts retain refunded members, signed posted facts, ro
   await pay(d,di,50000,'USD','2026-01-31T21:59:59.999Z');
   await pay(b,eg,2000,'EGP','2026-01-31T22:00:00.000Z');
   const allocation=await stmt('SELECT id FROM payment_allocations WHERE payment_id=?1',refundPayment).first<{id:string}>();
-  const body={payment_id:refundPayment,amount:10000,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation!.id,amount:10000}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin'};
+  const body={payment_id:refundPayment,amount:10000,currency:'USD',reason_code:'service_cancelled',allocations:[{allocation_id:allocation!.id,amount:10000}],idempotency_key:crypto.randomUUID(),requester_user_id:'u_admin2'};
+  await run("INSERT INTO users(id,name,username,password_hash,role,active,created_at,updated_at) VALUES('u_admin2','Fake second admin','u_admin2','x','admin',1,'2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z')");
   const approved=await createRefundApproval(ctx(owner),body);
-  await recordRefund(ctx(),{approval_id:approved.approval_id,idempotency_key:body.idempotency_key});
+  await recordRefund(ctx({kind:'user',userId:'u_admin2',role:'admin'} as Parameters<typeof ctx>[0]),{approval_id:approved.approval_id,idempotency_key:body.idempotency_key});
   await touch(a,'usd','2026-01-01T12:00:00.000Z');await touch(b,'egp','2026-01-02T12:00:00.000Z');
   await touch(c,'egp','2026-01-01T12:00:00.000Z');await touch(d,'usd','2026-01-01T12:00:00.000Z','subsequent');
   await run('UPDATE families SET merged_into_id=?2,deleted_at=?3,updated_at=?3 WHERE id=?1',a,b,'2026-03-11T12:00:00.000Z');

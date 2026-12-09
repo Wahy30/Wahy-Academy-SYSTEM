@@ -8,13 +8,13 @@ import { BACKUP_KEYS, backupKeyValid, queueDriveBackup, readBackupStatus } from 
 
 const human = (c: Parameters<RouteHandler>[0]) => {
   const p = c.var.auth?.principal;
-  if (!p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || c.var.auth?.scope !== 'all') throw new ApiError('forbidden', 'owner or admin required');
+  if (!p || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || c.var.auth?.scope !== 'all') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 };
 export const backupStatusGet: RouteHandler = async (c) => {
   human(c);
   // QA-I39: قراءة إعدادات النسخ الاحتياطي للمالك بس — بتكشف أسماء مفاتيح البيئة وحالة الربط.
-  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
-  if (Object.keys(c.req.queries()).length) throw new ApiError('validation', 'invalid query parameters');
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
+  if (Object.keys(c.req.queries()).length) throw new ApiError('validation', REASON_TEXT.query_invalid, 'query_invalid');
   const env = c.env, cfg = await readConfigs(env.DB, BACKUP_KEYS);
   const link = await driveLinkStatus(env), missing = [...(link.linked ? [] : ['google_drive_link']), ...(backupKeyValid(env) ? [] : ['BACKUP_ENC_KEY'])];
   const owner = c.var.auth?.principal.kind === 'user' && c.var.auth.principal.role === 'owner';
@@ -23,7 +23,7 @@ export const backupStatusGet: RouteHandler = async (c) => {
 export const backupRunNow: RouteHandler = async (c) => {
   human(c);
   // قاعدة المراجعة (س١): تشغيل النسخ الاحتياطي للمالك بس زي القراءة (QA-I39) — الإدارة ممنوعة.
-  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
+  if (c.var.auth?.principal.kind !== 'user' || c.var.auth.principal.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const result = await queueDriveBackup({ env: c.env, tx: c.var.tx, now: new Date() }, true);
   if (result === 'not_configured') { await c.var.tx.commit(); throw new ApiError('conflict', REASON_TEXT.backup_state, 'backup_state'); }
   if (result === 'already_running') throw new ApiError('conflict', REASON_TEXT.backup_state, 'backup_state');

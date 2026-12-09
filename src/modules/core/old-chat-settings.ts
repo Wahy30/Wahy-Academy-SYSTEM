@@ -8,7 +8,7 @@ export const oldChatSettingsGet:RouteHandler=async c=>{ownerId(c.var.auth,'setti
 export const oldChatSettingsSet:RouteHandler=async c=>{
   const id=ownerId(c.var.auth,'settings.manage'),input=await boundedBody(c);
   // Only nonsecret allowlisted values. Reject credentials and arbitrary models/endpoints.
-  if(!configValid(input)||input.provider==='fake'&&c.env.APP_ENV!=='local'||input.provider==='workers_ai'&&c.env.APP_ENV!=='staging')throw invalid();
+  if(!configValid(input)||input.provider==='fake'&&c.env.APP_ENV!=='local'||input.provider==='workers_ai'&&c.env.APP_ENV!=='staging')throw invalid('field_invalid_format');
   const before=await readOldChatConfig(c.env),at=new Date().toISOString(),tx=c.var.tx;
   assertOwner(tx,id);
   tx.run('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?4) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL',[ulid(),OLD_CHAT_SETTING,JSON.stringify(input),at,tx.actor],{entity:'settings',entityId:OLD_CHAT_SETTING,action:'update',before,after:input});

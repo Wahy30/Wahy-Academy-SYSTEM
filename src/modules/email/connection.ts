@@ -3,6 +3,8 @@
 // ٣) جوجل بيرجع بكود مرة واحدة ← بيتشفر ويتسلم لـ job (مفيش اتصال بجوجل جوه طلب المستخدم) يبدله بـ refresh token.
 // عنوان الرجوع (أصل الموقع) بيتحفظ ويتستخدم كمان لعمل لينكات إلغاء الاشتراك ودخول البوابة في الإيميلات.
 import { ApiError } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
 import type { HandlerCtx, JobBatchResult, JobRecord, RouteHandler } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -29,7 +31,7 @@ export interface GmailRow {
 export const readGmail = (db: D1Database) => db.prepare('SELECT * FROM gmail_credentials WHERE id=?1').bind(ID).first<GmailRow>();
 const SAME = 'SELECT 1 FROM gmail_credentials WHERE id=?1 AND revision=?2 AND link_job_id IS ?3 AND state_hash IS ?4';
 const same = (r: GmailRow) => [ID, r.revision, r.link_job_id, r.state_hash];
-const invalid = (m = 'invalid gmail link'): never => { throw new ApiError('validation', m); };
+const invalid = (m = 'invalid gmail link', reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const conflict = (m = 'gmail link changed; reload'): never => { throw new ApiError('conflict', m, 'record_changed'); };
 
 let injected: Fetcher | undefined;
@@ -39,14 +41,14 @@ export function setGmailFetcher(f: Fetcher | undefined) { injected = f; }
 type C = Parameters<RouteHandler>[0];
 async function owner(c: C): Promise<string> {
   const a = c.var.auth, p = a?.principal;
-  if (!a || a.permission !== 'settings.manage' || a.scope !== 'all' || !p || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!a || a.permission !== 'settings.manage' || a.scope !== 'all' || !p || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(c.env.DB, p.userId);
-  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   c.var.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
   return p.userId;
 }
 const keyReady = (env: Env) => { if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured'); };
-const body = async (c: C, keys: string[]) => { const b = await readJsonObject(c.req.raw); if (Object.keys(b).some((k) => !keys.includes(k))) invalid('unexpected fields'); return b as Record<string, unknown>; };
+const body = async (c: C, keys: string[]) => { const b = await readJsonObject(c.req.raw); if (Object.keys(b).some((k) => !keys.includes(k))) invalid('unexpected fields', 'field_unknown'); return b as Record<string, unknown>; };
 
 /** للشاشة: من غير أي سر. Client ID عام بطبيعته. */
 export async function gmailStatus(env: Env) {
@@ -120,12 +122,12 @@ export const gmailClientSave: RouteHandler = async (c) => {
   const clientId = typeof b.client_id === 'string' ? b.client_id.trim() : old?.client_id ?? '';
   const replace = b.client_secret !== undefined || (b.client_id !== undefined && clientId !== old?.client_id);
   const secret = typeof b.client_secret === 'string' ? b.client_secret.trim() : '';
-  if (!CLIENT_ID.test(clientId)) invalid('client id should look like 1234-abc.apps.googleusercontent.com');
-  if ((replace || !old) && !SECRET.test(secret)) invalid('invalid client secret');
+  if (!CLIENT_ID.test(clientId)) invalid('client id should look like 1234-abc.apps.googleusercontent.com', 'field_invalid_format', 'client_id');
+  if ((replace || !old) && !SECRET.test(secret)) invalid('invalid client secret', 'field_invalid_format', 'client_secret');
   const from = b.from_address === undefined ? old?.from_address ?? null : typeof b.from_address === 'string' ? b.from_address.trim().toLowerCase() : '';
-  if (!from || !EMAIL_RE.test(from) || from.length > 120) invalid('from address must be the Gmail address you will link');
+  if (!from || !EMAIL_RE.test(from) || from.length > 120) invalid('from address must be the Gmail address you will link', 'field_invalid_format', 'from');
   const name = b.from_name === undefined ? old?.from_name ?? null : typeof b.from_name === 'string' && b.from_name.trim() ? b.from_name.trim() : null;
-  if (name !== null && (name.length > 60 || /[\r\n<>"]/.test(name))) invalid('invalid sender name');
+  if (name !== null && (name.length > 60 || /[\r\n<>"]/.test(name))) invalid('invalid sender name', 'field_invalid_format', 'name');
   const revision = ulid(), at = new Date().toISOString(), tx = c.var.tx;
   if (old && !replace) {
     // عنوان/اسم الإرسال بس — الربط بيفضل زي ما هو (نفس الـ revision عشان القيم المشفرة).
@@ -154,7 +156,7 @@ export const gmailLinkStart: RouteHandler = async (c) => {
   const userId = await owner(c); keyReady(c.env);
   const b = await body(c, ['redirect_uri']), origin = c.req.header('Origin') ?? '';
   const redirect = typeof b.redirect_uri === 'string' ? b.redirect_uri : '';
-  if (!origin || redirect !== origin + '/' || !/^(https:\/\/[a-z0-9.-]+|http:\/\/localhost(:\d+)?)\/$/.test(redirect)) invalid('invalid return address');
+  if (!origin || redirect !== origin + '/' || !/^(https:\/\/[a-z0-9.-]+|http:\/\/localhost(:\d+)?)\/$/.test(redirect)) invalid('invalid return address', 'field_invalid_format', 'redirect');
   const r = await readGmail(c.env.DB);
   if (!r) return conflict('save the Google client first');
   const state = b64url(randomBytes(32)), now = new Date(), tx = c.var.tx;
@@ -170,7 +172,7 @@ export const gmailLinkFinish: RouteHandler = async (c) => {
   const userId = await owner(c); keyReady(c.env);
   const b = await body(c, ['code', 'state']);
   const code = typeof b.code === 'string' ? b.code : '', state = typeof b.state === 'string' ? b.state : '';
-  if (!CODE.test(code) || !STATE.test(state)) invalid();
+  if (!CODE.test(code) || !STATE.test(state)) invalid(undefined, 'link_invalid');
   const r = await readGmail(c.env.DB), now = new Date();
   if (!r?.state_hash || r.state_hash !== await sha256Hex(state) || r.state_user_id !== userId || !r.state_expires_at || r.state_expires_at <= now.toISOString()) return conflict('this Google link expired; press the link button again');
   const tx = c.var.tx, sealed = await sealIntegrationValue(c.env, P, 'code:' + r.revision, code);
@@ -257,7 +259,7 @@ export const stagingAllowlistSave: RouteHandler = async (c) => {
   await owner(c);
   const b = await body(c, ['addresses']);
   const list: unknown = b.addresses;
-  if (!Array.isArray(list) || list.length > 20 || list.some((x: unknown) => typeof x !== 'string' || !EMAIL_RE.test((x as string).trim().toLowerCase()) || (x as string).trim().length > 120)) invalid('expected up to 20 valid email addresses');
+  if (!Array.isArray(list) || list.length > 20 || list.some((x: unknown) => typeof x !== 'string' || !EMAIL_RE.test((x as string).trim().toLowerCase()) || (x as string).trim().length > 120)) invalid('expected up to 20 valid email addresses', 'field_invalid_format', 'recipients');
   const clean = [...new Set((list as string[]).map((x) => x.trim().toLowerCase()))];
   const db = c.env.DB, at = new Date().toISOString(), tx = c.var.tx;
   const beforeRow = await db.prepare('SELECT value_json FROM settings WHERE key = ?1 AND deleted_at IS NULL').bind('email.staging_allowlist_extra').first<{ value_json: string }>();

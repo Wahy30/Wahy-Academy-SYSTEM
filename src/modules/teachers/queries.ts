@@ -1,4 +1,5 @@
 // استعلامات قراءة بس من جداول teachers — الوحدات التانية (trials، subscriptions، reports) بتستخدمها بدل ما تقرا الجداول.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { ACTIVE_USER_IDS_SQL } from '../core/queries';
 import { addDays, CAIRO_TZ, utcToZoned, weekdayOf, zonedToUtc, type LocalView } from '../../shared/time';
@@ -54,7 +55,7 @@ export async function getTeacherScoped(db: D1Database, auth: Authorization, id: 
     .prepare(`SELECT * FROM teachers WHERE id = ? AND deleted_at IS NULL AND ${s.sql}`)
     .bind(id, ...s.params)
     .first<TeacherRow>();
-  if (!row) throw new ApiError('not_found', 'teacher not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return row;
 }
 

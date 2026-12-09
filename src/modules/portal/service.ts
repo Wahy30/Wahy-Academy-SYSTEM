@@ -38,7 +38,7 @@ const SEND_BATCH = 20;
 type C = Parameters<RouteHandler>[0];
 
 async function enabled(db: D1Database) { return (await readConfig(db, 'integrations.parent_portal_enabled')) === 1; }
-async function requireEnabled(c: C) { if (!(await enabled(c.env.DB))) throw new ApiError('not_found', 'not found'); }
+async function requireEnabled(c: C) { if (!(await enabled(c.env.DB))) throw new ApiError('not_found', REASON_TEXT.portal_unavailable, 'portal_unavailable'); }
 
 function readCookie(req: Request): string | null {
   for (const part of (req.headers.get('Cookie') ?? '').split(';')) {
@@ -71,8 +71,8 @@ export const portalSessionGuard: RouteGuard = async (c) => {
   if (c.req.method !== 'GET' && c.req.raw.body !== null && c.req.header('content-length') !== '0') await readJsonObject(c.req.raw);
   const s = await currentSession(c, new Date());
   // A staging owner preview session (created_by 'user:<id>:preview', APP_ENV=staging only) works while the portal switch stays OFF; real parent sessions never do.
-  if (!(await enabled(c.env.DB)) && !(c.env.APP_ENV === 'staging' && isPreviewSession(s))) throw new ApiError('not_found', 'not found');
-  if (!s) throw new ApiError('unauthorized', 'sign in again');
+  if (!(await enabled(c.env.DB)) && !(c.env.APP_ENV === 'staging' && isPreviewSession(s))) throw new ApiError('not_found', REASON_TEXT.portal_unavailable, 'portal_unavailable');
+  if (!s) throw new ApiError('unauthorized', REASON_TEXT.portal_sign_in_again, 'portal_sign_in_again');
 };
 
 // ===== staging فقط: المالك يعاين البوابة كأسرة وهمية (من غير إيميل ومن غير تشغيل مفتاح البوابة) =====
@@ -95,24 +95,24 @@ export async function endPreviewSessionOnStaffLogout(c: C): Promise<string | nul
 }
 /** Staging only, owner only: the fake families (example.com / example.test) the owner can open the portal as. Names only, no email or phone. */
 export const previewFamilies: RouteHandler = async (c) => {
-  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', REASON_TEXT.staging_only, 'staging_only');
   const p = c.var.auth?.principal;
-  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner only');
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const rows = (await c.env.DB.prepare("SELECT f.id, f.parent_name AS name, (SELECT COUNT(*) FROM invoices i WHERE i.family_id = f.id AND i.status <> 'void') AS invoices FROM families f WHERE f.merged_into_id IS NULL AND f.deleted_at IS NULL AND f.anonymized_at IS NULL AND (lower(f.email) LIKE '%@example.com' OR lower(f.email) LIKE '%@example.test') ORDER BY invoices DESC, f.id LIMIT 60").all<{ id: string; name: string | null; invoices: number }>()).results;
   return c.json({ families: rows });
 };
 export const previewAsFamily: RouteHandler = async (c) => {
-  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'not found');
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', REASON_TEXT.staging_only, 'staging_only');
   const p = c.var.auth?.principal;
-  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner only');
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const b = c.req.raw.body === null ? {} : await readJsonObject(c.req.raw);
-  if (Object.keys(b).some((k) => k !== 'family_id') || (b.family_id !== undefined && typeof b.family_id !== 'string')) throw new ApiError('validation', 'family_id must be a string');
+  if (Object.keys(b).some((k) => k !== 'family_id') || (b.family_id !== undefined && typeof b.family_id !== 'string')) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'family_id');
   const db = c.env.DB, now = new Date(), at = now.toISOString();
   const live = "merged_into_id IS NULL AND deleted_at IS NULL AND anonymized_at IS NULL AND (lower(email) LIKE '%@example.com' OR lower(email) LIKE '%@example.test')";
   const fam = b.family_id !== undefined
     ? await db.prepare(`SELECT id, portal_auth_version FROM families WHERE id = ?1 AND ${live}`).bind(b.family_id).first<{ id: string; portal_auth_version: number }>()
     : await db.prepare(`SELECT f.id, f.portal_auth_version FROM families f WHERE ${live.replace(/\b(merged_into_id|deleted_at|anonymized_at|email)\b/g, 'f.$1')} ORDER BY (SELECT COUNT(*) FROM invoices i WHERE i.family_id = f.id AND i.status IN ('open','partial') AND i.deleted_at IS NULL) DESC, f.id LIMIT 1`).first<{ id: string; portal_auth_version: number }>();
-  if (!fam) throw new ApiError('not_found', 'no fake staging family (example.com / example.test) found');
+  if (!fam) throw new ApiError('not_found', REASON_TEXT.staging_family_missing, 'staging_family_missing');
   const token = randomToken(), sid = ulid(), tx = c.var.tx;
   // one preview at a time per owner: end any earlier preview session of this user
   const earlier = await db.prepare('SELECT id FROM portal_sessions WHERE created_by = ?1 AND revoked_at IS NULL').bind(tx.actor + PREVIEW_SUFFIX).all<{ id: string }>();
@@ -131,7 +131,7 @@ export const requestLogin: RouteHandler = async (c) => {
   const b = await readJsonObject(c.req.raw);
   if (Object.keys(b).some((k) => k !== 'email')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : '';
-  if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', 'enter a valid email');
+  if (!EMAIL_RE.test(email) || email.length > 254) throw new ApiError('validation', REASON_TEXT.email_invalid, 'email_invalid', 'email');
   const now = new Date(), at = now.toISOString(), db = c.env.DB, tx = c.var.tx;
   const windowStart = new Date(now.getTime() - 3_600_000).toISOString();
   const ip = ((c.req.header('cf-connecting-ip') ?? c.req.header('x-forwarded-for')?.split(',')[0]) ?? '').trim() || 'unknown';
@@ -353,7 +353,7 @@ const first = (s: string | null) => (s ?? '').trim().split(/\s+/)[0]?.slice(0, 4
 export const me: RouteHandler = async (c) => {
   const now = new Date(), db = c.env.DB;
   const s = await currentSession(c, now);
-  if (!s) throw new ApiError('unauthorized', 'sign in again');
+  if (!s) throw new ApiError('unauthorized', REASON_TEXT.portal_sign_in_again, 'portal_sign_in_again');
   const fam = s.family_id;
   const f = await db.prepare('SELECT parent_name, timezone FROM families WHERE id = ?1').bind(fam).first<{ parent_name: string | null; timezone: string | null }>();
   const children = (await db.prepare('SELECT id, name FROM children WHERE family_id = ?1 AND deleted_at IS NULL ORDER BY created_at').bind(fam).all<{ id: string; name: string | null }>()).results;

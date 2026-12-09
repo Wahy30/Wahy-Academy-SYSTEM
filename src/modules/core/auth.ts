@@ -279,16 +279,17 @@ async function sessionUser(db: D1Database, s: SessionRow): Promise<UserRow | nul
 export const loginRateLimitGuard: RouteGuard = async (c) => {
   const now = new Date();
   const keys = [await ipKey(c.req.raw)];
+  let accountKey: string | undefined;
   if (c.req.path.endsWith('/auth/login')) {
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // The handler must reject invalid JSON; keep the IP lock check even if no username can be read.
     const body = await readJsonObject(c.req.raw).catch(e=>{if(e instanceof ApiError&&e.code==='validation')return {} as Record<string,unknown>;throw e;});
-    if (typeof body.username === 'string') keys.push(await usernameKey(body.username));
+    if (typeof body.username === 'string') { accountKey = await usernameKey(body.username); keys.push(accountKey); }
   } else {
     const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);
     if (s) {
       const u = await c.env.DB.prepare('SELECT username FROM users WHERE id = ?1').bind(s.user_id).first<{ username: string }>();
-      if (u) keys.push(await usernameKey(u.username));
+      if (u) { accountKey = await usernameKey(u.username); keys.push(accountKey); }
     }
   }
   await assertNotLocked(c.env.DB, keys, now, keys[1]);
@@ -302,7 +303,7 @@ export const loginRateLimitGuard: RouteGuard = async (c) => {
       verdict.account
         ? `الحساب مقفول مؤقتًا بعد محاولات دخول غلط كتير. حاول تاني بعد ${minutesText(verdict.minutes)}، أو اطلب من المالك يفتحه.`
         : `محاولات دخول غلط كتير من الشبكة دي. حاول تاني بعد ${minutesText(verdict.minutes)}، أو جرّب شبكة تانية.`,
-      'too_many_attempts');
+      verdict.account ? 'account_locked' : 'too_many_attempts');
   }
 };
 
@@ -372,7 +373,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
   const tx = c.var.tx;
   const username = typeof input.username === 'string' ? input.username.trim() : '';
   const password = typeof input.password === 'string' ? input.password : '';
-  if (!username || !password || username.length > 100 || password.length > 200) throw new ApiError('validation', 'username and password required');
+  if (!username || !password || username.length > 100 || password.length > 200) throw new ApiError('validation', REASON_TEXT.field_required, 'field_required', 'username');
 
   const user = await db.prepare(`SELECT * FROM users WHERE username = ?1 AND deleted_at IS NULL`).bind(username).first<UserRow>();
   // نفس الوقت ونفس الرسالة سواء اليوزر موجود ولا لأ.
@@ -386,7 +387,7 @@ export async function login(c: Context<AppEnv>, input: Record<string, unknown>, 
     // العداد اتحجز قبل التحقق (reserveAttempt)، فمفيش زيادة تانية هنا — تدقيق بس.
     auditFailure(tx, [uKey, await ipKey(c.req.raw)], 'bad_credentials');
     await tx.commit();
-    throw new ApiError('unauthorized', 'اسم المستخدم أو كلمة السر غلط. اتأكد من البيانات وجرّب تاني.');
+    throw new ApiError('unauthorized', REASON_TEXT.invalid_credentials, 'invalid_credentials');
   }
   // migration 0156: الدور الفعلي من role_key (سقوط آمن على role القديم) — من غيره المحاسب كان بيدخل بصلاحيات «التنسيق» ومن غير إلزام التحقق.
   const effective: UserRow = { ...user, role: (user.role_key ?? user.role) as Role };
@@ -412,7 +413,7 @@ async function failCode(c: Context<AppEnv>, user: UserRow, now: Date, reason: st
   recordFailure(c.var.tx, [await usernameKey(user.username)], now, reason);
   recordFailure(c.var.tx, [await ipKey(c.req.raw)], now, reason, IP_RATE_LIMIT);
   await c.var.tx.commit();
-  throw new ApiError('unauthorized', 'invalid code', 'invalid_code');
+  throw new ApiError('unauthorized', REASON_TEXT.totp_code_invalid, 'totp_code_invalid');
 }
 
 /** الدخول اتلغى/اتغير (reset، تعطيل، تغيير دور) أثناء الطلب ← trigger 0009 رفض الجلسة. */
@@ -425,7 +426,7 @@ async function commitAuth(tx: Tx, sessionFenced = false) {
   try {
     await tx.commit();
   } catch (e) {
-    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', 'login again');
+    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
     throw e;
   }
 }
@@ -438,10 +439,10 @@ async function commitTotpStep(c: Context<AppEnv>, sessionFenced = false) {
   try {
     await c.var.tx.commit();
   } catch (e) {
-    if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', 'invalid code', 'invalid_code');
+    if (String((e as Error)?.message ?? e).includes('totp_replay')) throw new ApiError('unauthorized', REASON_TEXT.totp_code_used, 'totp_code_used');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     // TxImpl maps the session assertion failure to conflict for fenced MFA commits.
-    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', 'login again');
+    if (isAuthChanged(e) || (sessionFenced && isSessionFenceFailure(e))) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
     throw e;
   }
 }
@@ -465,9 +466,9 @@ async function upgradeSession(c: Context<AppEnv>, s: SessionRow, user: UserRow, 
 // ---------- الخطوة ٢: كود الـ TOTP ----------
 export async function verifySecondFactor(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending'], now);
-  if (!s) throw new ApiError('unauthorized', 'login first');
+  if (!s) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   const user = await sessionUser(c.env.DB, s);
-  if (!user || !user.totp_secret_enc) throw new ApiError('unauthorized', 'login first');
+  if (!user || !user.totp_secret_enc) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   const secret = await decryptSecret(user.totp_secret_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, user.totp_last_step);
   if (step === null) return failCode(c, user, now, 'bad_totp');
@@ -491,9 +492,9 @@ function setLastStep(tx: Tx, userId: string, step: number, now: Date) {
 /** إجباري للمالك والإدارة أول دخول (جلسة mfa_enroll)، واختياري للباقي من جلسة full. */
 export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secret: string; uri: string }> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
-  if (!s) throw new ApiError('unauthorized', 'login first');
+  if (!s) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   const user = await sessionUser(c.env.DB, s);
-  if (!user) throw new ApiError('unauthorized', 'login first');
+  if (!user) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   if (user.totp_secret_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const raw = randomBytes(20);
   const sealed = await encryptSecret(raw, c.env.TOTP_ENC_KEY, user.id);
@@ -510,9 +511,9 @@ export async function enrollStart(c: Context<AppEnv>, now: Date): Promise<{ secr
 
 export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date): Promise<LoginResult | { ok: true }> {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_enroll', 'full'], now);
-  if (!s) throw new ApiError('unauthorized', 'login first');
+  if (!s) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   const user = await sessionUser(c.env.DB, s);
-  if (!user) throw new ApiError('unauthorized', 'login again');
+  if (!user) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   if (!user.totp_pending_enc) throw new ApiError('conflict', REASON_TEXT.totp_state, 'totp_state');
   const secret = await decryptSecret(user.totp_pending_enc, c.env.TOTP_ENC_KEY, user.id);
   const step = await verifyTotp(secret, String(code ?? ''), now, null);
@@ -547,14 +548,14 @@ export async function enrollConfirm(c: Context<AppEnv>, code: unknown, now: Date
 // Only logout may accept a partial session. Never promote it to a principal; no login-rate lock on revocation.
 export const logoutSessionGuard: RouteGuard = async (c) => {
   const p=c.var.principal;
-  if(p?.kind==='service')throw new ApiError('forbidden','user session required');
-  if(c.req.raw.headers.has('Authorization'))throw new ApiError('unauthorized','login required');
+  if(p?.kind==='service')throw new ApiError('forbidden',REASON_TEXT.not_permitted,'not_permitted');
+  if(c.req.raw.headers.has('Authorization'))throw new ApiError('unauthorized',REASON_TEXT.sign_in_again,'sign_in_again');
   if(p?.kind==='user'){
-    if(!scopeFor(p.role,'account.self'))throw new ApiError('forbidden','account.self required');
+    if(!scopeFor(p.role,'account.self'))throw new ApiError('forbidden',REASON_TEXT.not_permitted,'not_permitted');
     return;
   }
   const s=await findSession(c.env.DB,c.req.raw,['mfa_pending','mfa_enroll'],new Date());
-  if(!s||!await sessionUser(c.env.DB,s))throw new ApiError('unauthorized','login required');
+  if(!s||!await sessionUser(c.env.DB,s))throw new ApiError('unauthorized',REASON_TEXT.sign_in_again,'sign_in_again');
 };
 export async function logout(c: Context<AppEnv>, now: Date) {
   const s = await findSession(c.env.DB, c.req.raw, ['mfa_pending', 'mfa_enroll', 'full'], now);

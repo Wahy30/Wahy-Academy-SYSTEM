@@ -2,6 +2,7 @@
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import { recordHealthCheck, checkCronHealth, readFailedJobCounts } from './service';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import { endPreviewSessionOnStaffLogout } from '../portal/service';
 import { clearSessionCookie, currentSessionId, enrollConfirm, enrollStart, login, logout, sessionCookie, verifySecondFactor } from './auth';
@@ -65,13 +66,13 @@ export const healthCheck: RouteHandler = async (c) => {
 
 /** POST /api/system/jobs/run-once — staging بس، مالك بس: يشغّل دفعة واحدة من طابور الـ jobs يدويًا لما الـ cron مقفول. */
 export const jobsRunOnce: RouteHandler = async (c) => {
-  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', 'غير موجود');
+  if (c.env.APP_ENV !== 'staging') throw new ApiError('not_found', REASON_TEXT.staging_only, 'staging_only');
   const p = c.var.principal;
-  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'للمالك فقط');
+  if (p?.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   // QA-I38: long report backfills advance one batch per job per tick; let QA drain them faster, bounded.
   const raw = c.req.query('batches');
   const batches = raw === undefined ? undefined : Number(raw);
-  if (batches !== undefined && (!Number.isInteger(batches) || batches < 1 || batches > 100)) throw new ApiError('validation', 'عدد الدفعات من 1 لـ 100');
+  if (batches !== undefined && (!Number.isInteger(batches) || batches < 1 || batches > 100)) throw new ApiError('validation', REASON_TEXT.value_out_of_range, 'value_out_of_range', 'batches');
   const rt = c.var.runtime as import('../../worker/registry').Runtime;
   const { runJobs, JOBS_PER_TICK } = await import('../../worker/jobs');
   const n = batches ?? JOBS_PER_TICK;
@@ -81,7 +82,7 @@ export const jobsRunOnce: RouteHandler = async (c) => {
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const outboxRequeue: RouteHandler = async (c) => {
   const p = c.var.principal, tx = c.var.tx;
-  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || !(tx instanceof TxImpl)) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || !(tx instanceof TxImpl)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   await tx.requeueDeadEvent(c.req.param('id')!);
   await tx.commit();
   return c.json({ok:true});
@@ -90,9 +91,9 @@ export const outboxRequeue: RouteHandler = async (c) => {
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const outboxDead: RouteHandler = async (c) => {
   const p = c.var.principal;
-  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+  if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const after = c.req.query('after') ?? '';
-  if (after.length > 128) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة وافتح الصفحة تاني.');
+  if (after.length > 128) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'after');
   return c.json(await listDeadEvents(c.env.DB, after));
 };
 
@@ -102,7 +103,7 @@ export const outboxDead: RouteHandler = async (c) => {
 const body = (c: Parameters<RouteHandler>[0]) => readJsonObject(c.req.raw);
 const meId = (c: Parameters<RouteHandler>[0]) => {
   const p = c.var.principal;
-  if (p?.kind !== 'user') throw new ApiError('forbidden', 'user session required');
+  if (p?.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   return p.userId;
 };
 
@@ -145,7 +146,7 @@ export const authLogout: RouteHandler = async (c) => {
 /** GET /api/auth/me — account.self: بياناتي + صلاحياتي (الواجهة بتخفي اللي مش ليه؛ الـ API هو اللي بيمنع). */
 export const authMe: RouteHandler = async (c) => {
   const me = await getUserView(c.env.DB, meId(c));
-  if (!me) throw new ApiError('unauthorized', 'login required');
+  if (!me) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   // الفعلي مش الافتراضي: لو المالك قفل صلاحية من شاشة الصلاحيات، الواجهة تخفيها فورًا.
   const principal=c.var.principal;
   const scopes=principal?.kind==='user'&&principal.userId===me.id&&principal.role===me.role&&principal.grants!==undefined?principal.grants:await resolveGrants(c.env.DB,me.role);
@@ -170,7 +171,7 @@ export const usersList: RouteHandler = async (c) => {
 const requireHumanForOwner = async (c: Parameters<RouteHandler>[0], targetId?: string, bodyRole?: unknown) => {
   if (c.var.principal?.kind === 'user') return;
   const role = bodyRole ?? (targetId ? (await c.env.DB.prepare('SELECT COALESCE(role_key, role) AS role FROM users WHERE id = ?1 AND deleted_at IS NULL').bind(targetId).first<{ role: string }>())?.role : undefined);
-  if (role === 'owner') throw new ApiError('forbidden', 'owner accounts require a signed-in user, not a service token');
+  if (role === 'owner') throw new ApiError('forbidden', REASON_TEXT.owner_requires_human, 'owner_requires_human');
 };
 export const usersCreate: RouteHandler = async (c) => {
   const b = await body(c);
@@ -223,7 +224,7 @@ export const labelsSet: RouteHandler = async (c) =>
 /** GET /api/settings/config?group=finance — settings.manage، المالك والإدارة. */
 export const configList: RouteHandler = async (c) => {
   const q = c.req.queries();
-  if (Object.keys(q).some((k) => k !== 'group' || q[k]?.length !== 1)) throw new ApiError('validation', 'invalid query parameters');
+  if (Object.keys(q).some((k) => k !== 'group' || q[k]?.length !== 1)) throw new ApiError('validation', REASON_TEXT.query_invalid, 'query_invalid');
   return c.json(await listConfig(c.env.DB, c.var.auth, c.req.query('group')));
 };
 /** PATCH /api/settings/config/:key — settings.manage، بسبب مكتوب وسجل تغييرات. */

@@ -2,7 +2,7 @@ import { Panel, ActionButton, ResourceResult, LabelSelect, FormSection } from '.
 import { useState } from 'react';
 import { errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
-import { canEditFinanceSettings, loadFinanceSettings, saveFinanceSetting, type ConfigItem } from './config-settings-client';
+import { canEditFinanceSettings, loadSettingsGroup, saveFinanceSetting, type ConfigFlag, type ConfigItem } from './config-settings-client';
 import '../../../shared/ui/config.css';
 import { FormNotices, TextField } from '../../../web/form';
 
@@ -62,14 +62,29 @@ const shown = (kind: Kind, v: number) => kind === 'bps' ? `${v / 100}%` : kind =
 
 /** Registered int settings of one group (owner/admin with settings.manage). Each change needs a reason and is recorded. */
 export function ConfigGroup({ me, group }: { me: Me; group: string }) {
-  const { resource, reload } = useResource(canEditFinanceSettings(me) ? 'config-settings:' + group + ':' + me.user.id : null, (s) => loadFinanceSettings(me, s, group));
+  const { resource, reload } = useResource(canEditFinanceSettings(me) ? 'config-settings:' + group + ':' + me.user.id : null, (s) => loadSettingsGroup(me, s, group));
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   if (!canEditFinanceSettings(me)) return null;
   return <>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'config', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
-    <ResourceResult resource={resource} reload={reload}>{items=><div className="config-settings">{[...items].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
-      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}</div>}</ResourceResult>
+    <ResourceResult resource={resource} reload={reload}>{g=><div className="config-settings">
+      {g.invalidKeys.length > 0 && <FormNotices items={[{ key: 'invalid-keys', tone: 'config', role: 'status', content: 'فيه إعدادات محفوظة بشكل مش مفهوم، فرجّعناها للافتراضي: ' + g.invalidKeys.map((k) => META[k]?.label ?? 'إعداد مش معروف').join('، ') + '. راجع القيمة قبل ما تعتمد عليها.' }]} />}
+      {[...g.ints].sort((a, b) => (ORDER.indexOf(a.key) + 1 || 99) - (ORDER.indexOf(b.key) + 1 || 99)).map((it) =>
+      <SettingRow key={it.key + ':' + it.value} item={it} onSave={async (v, reason) => { setNotice(null); try { await saveFinanceSetting(me, it, v, reason); setNotice({ ok: true, text: 'اتحفظ.' }); reload(); } catch (e) { setNotice({ ok: false, text: errorText(e) }); } }} />)}
+      {g.flags.map((f) => <FlagRow key={f.key} flag={f} />)}
+    </div>}</ResourceResult>
   </>;
+}
+/** إعداد مش رقمي (زي «المرتجعات» bool): بيتعرض بقيمته الحالية بدل ما يختفي من الشاشة. */
+function FlagRow({ flag }: { flag: ConfigFlag }) {
+  const m = META[flag.key] ?? { label: 'إعداد مش معروف', kind: 'toggle' as Kind };
+  const value = flag.type === 'bool' ? (flag.value === true ? 'مفعّل' : 'مقفول') : Array.isArray(flag.value) ? flag.value.join('، ') : String(flag.value);
+  return <Panel variant="config" aria-label={m.label}>
+    <fieldset><legend>{m.label}</legend>{m.hint && <p className="hint">{m.hint}</p>}
+      <p className="hint">الحالي: <bdi>{value}</bdi>{flag.customized ? '' : ' (الافتراضي)'}</p>
+      <p className="hint">الإعداد ده تشغيل/إيقاف مش رقم، فبيتعرض هنا للعلم وبيتغيّر من إعدادات النظام.</p>
+    </fieldset>
+  </Panel>;
 }
 function SettingRow({ item, onSave }: { item: ConfigItem; onSave: (v: number, reason: string) => Promise<void> }) {
   const m = META[item.key] ?? { label: item.key, kind: 'int' as Kind }, [text, setText] = useState(toText(m.kind, item.value)), [reason, setReason] = useState(''), [busy, setBusy] = useState(false), [tried, setTried] = useState(false);

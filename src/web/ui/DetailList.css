@@ -16,3 +16,32 @@
 [data-detail-variant='pairs'] dd {
   margin: 0;
 }
+
+/* شكل «الصندوق» (٩ ديسمبر ٢٠٢٦): كان `.sub-details` / `.coordination-details` / `.trial-details`
+   في `styles.css`، كلهم مربوطين بجذر شاشة. الشكل بقى ملك الكومبوننت. القواعد القديمة بتتشال
+   بعد ما التمانية مواقع يتحولوا. */
+[data-detail-variant='boxed'] {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1fr) 2.5fr;
+  gap: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+[data-detail-variant='boxed'] > * {
+  padding: .6rem .85rem;
+  border-bottom: 1px solid var(--border);
+  margin: 0;
+}
+
+[data-detail-variant='boxed'] dt {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: .84rem;
+  font-weight: 600;
+}
+
+[data-detail-variant='boxed'] dd {
+  overflow-wrap: anywhere;
+}

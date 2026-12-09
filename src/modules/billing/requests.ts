@@ -89,7 +89,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const twin=await samePersonPendingTwin(ctx,v,createdBy);
   if(twin)return conflict(twinMessage(twin),'duplicate_record');
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
-  if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
+  if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params], 'family_changed');}
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
     [id,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,createdBy],{entity:'payment_requests',entityId:id,action:'create',after:{family_id:v.family_id,amount:v.amount,currency:v.currency,paid_at:v.paid_at,status:'pending'}});

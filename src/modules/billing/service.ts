@@ -110,12 +110,12 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await options.beforeWrite?.();
   const ledgerActive=await sourceEnabled(ctx.db,'payment');
-  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0], 'ledger_changed');
   if(ledgerActive)guardActor(ctx,await paymentWriteAuth(ctx));
   const accountId=v.account_id??null;
   if(accountId!==null){
     if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account','invalid_state');
-    ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
+    ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId], 'ledger_changed');
   }
   // مرجع العملية الخارجي (قرار 7 ديسمبر 2026): نفس المرجع على نفس الحساب/العملة = مرفوض برسالة واضحة.
   // الفهرس الفريد في 0182 هو الحارس الأخير لو اتنين سجّلوا في نفس اللحظة.

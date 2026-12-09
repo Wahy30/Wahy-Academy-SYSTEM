@@ -105,6 +105,10 @@ export const API_ERROR_REASONS = [
   'price_changed',
   'family_changed',
   'staff_changed',
+  // ٩ ديسمبر ٢٠٢٦ (D4 مرحلة ٢): سجلات مالهاش كود في المرحلة الأولى.
+  'ledger_changed',
+  'department_changed',
+  'rejection_reason_changed',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

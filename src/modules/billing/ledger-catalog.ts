@@ -37,7 +37,7 @@ export async function updateLedgerAccount(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx,true),v=fields(input,['account_id','label','active','expected_updated_at']),id=ref(v.account_id),name=label(v.label),active=flag(v.active),old=await account(ctx.db,id);
   if(!old||old.updated_at!==v.expected_updated_at)return conflict('account changed');
   if(old.label===name&&old.active===active)return {account_id:id};
-  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM ledger_accounts WHERE id=?1 AND updated_at=?2 AND label=?3 AND active=?4',[id,old.updated_at,old.label,old.active]);
+  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM ledger_accounts WHERE id=?1 AND updated_at=?2 AND label=?3 AND active=?4',[id,old.updated_at,old.label,old.active], 'ledger_changed');
   ctx.tx.run('UPDATE ledger_accounts SET label=?2,active=?3,updated_at=?4 WHERE id=?1',[id,name,active,ctx.now.toISOString()],{entity:'ledger_accounts',entityId:id,action:'update',before:{label:old.label,active:old.active},after:{label:name,active}});
   await commitCatalog(ctx);return {account_id:id};
 }
@@ -100,7 +100,7 @@ export async function setFinancialSourceActive(ctx:Ctx,input:unknown){
   ).bind(c).first<{posted_entries:number;unposted_entries:number;last_posting_date:string|null}>();
   const before=!active?await counts(true):null;
   if(before&&before.unposted_entries>0)return conflict('source type has unposted entries','source_has_unposted_entries');
-  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM financial_source_types WHERE id=?1 AND updated_at=?2 AND active=?3',[old.id,old.updated_at,old.active]);
+  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM financial_source_types WHERE id=?1 AND updated_at=?2 AND active=?3',[old.id,old.updated_at,old.active], 'ledger_changed');
   ctx.tx.run('UPDATE financial_source_types SET active=?2,updated_at=?3 WHERE id=?1',[old.id,active,ctx.now.toISOString()],{entity:'financial_source_types',entityId:old.id,action:'update',before:{active:old.active},after:{active}});
   await commitCatalog(ctx);
   return {source_type_id:old.id,...(before?{posted_entries:before.posted_entries,unposted_events:0,last_posting_date:before.last_posting_date}:{})};

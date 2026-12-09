@@ -40,7 +40,7 @@ export async function reviseDepartment(ctx:Ctx,input:unknown){
   const actor=await ledgerAuth(ctx,true),v=fields(input,['code','expected_version',...FACTS]),c=code(v.code),n=version(v.expected_version),f=facts(v),old=await byCode(ctx,c);
   if(!old||old.version!==n||old.payroll_backend!==f.payroll_backend)return conflict('department changed');
   await category(ctx,f);if(FACTS.every(k=>old[k]===f[k]))return {code:c,version:n};
-  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2',[c,n]);
+  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2',[c,n], 'department_changed');
   ctx.tx.run('UPDATE departments SET label_ar=?2,expense_category_code=?3,counts_as_acquisition_cost=?4,active=?5,version=?6,updated_at=?7,updated_by=?8 WHERE code=?1 AND version=?9',
     [c,f.label_ar,f.expense_category_code,f.counts_as_acquisition_cost,f.active,n+1,ctx.now.toISOString(),ctx.tx.actor,n],
     {entity:'departments',entityId:c,action:'revise',before:{label_ar:old.label_ar,expense_category_code:old.expense_category_code,counts_as_acquisition_cost:old.counts_as_acquisition_cost,active:old.active,version:n},after:{...f,version:n+1}});
@@ -65,7 +65,7 @@ export async function createStaffMember(ctx:Ctx,input:unknown){
   const d=await byCode(ctx,department);if(!d||d.active!==1)return conflict('department unavailable');
   if((d.payroll_backend==='teacher')!==(teacher!==null))return conflict('staff backend mismatch');
   const id=ulid(),at=ctx.now.toISOString();guardActor(ctx,actor);
-  ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2 AND active=1',[department,d.version]);
+  ctx.tx.assert('SELECT 1 FROM departments WHERE code=?1 AND version=?2 AND active=1',[department,d.version], 'department_changed');
   // Identity, uniqueness and linked-user consistency are checked atomically by the insert trigger.
   ctx.tx.run('INSERT INTO staff_members(id,user_id,teacher_id,display_label,department_code,active,phone,job_title,hire_date,version,created_at,created_by,updated_at,updated_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,1,?10,?11,?10,?11)',
     [id,user,teacher,name,department,active,phone,jobTitle,hireDate,at,ctx.tx.actor],{entity:'staff_members',entityId:id,action:'create',after:{department_code:department,active,job_title:jobTitle,hire_date:hireDate,phone_set:phone!==null,version:1}});
@@ -115,7 +115,7 @@ export async function anonymizeStaff(ctx:Ctx,id:unknown,input:unknown){
   if(old.active!==0||old.version>=Number.MAX_SAFE_INTEGER||await ctx.db.prepare(STAFF_ERASE_OPEN).bind(staffId).first())return conflict('staff must be inactive with no open payroll');
   const at=ctx.now.toISOString();
   guardActor(ctx,actor);
-  ctx.tx.assert('SELECT 1 FROM staff_members WHERE id=?1 AND version=?2 AND active=0 AND anonymized_at IS NULL',[staffId,old.version]);
+  ctx.tx.assert('SELECT 1 FROM staff_members WHERE id=?1 AND version=?2 AND active=0 AND anonymized_at IS NULL',[staffId,old.version], 'staff_changed');
   ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+STAFF_ERASE_OPEN+')',[staffId]);
   ctx.tx.run('UPDATE staff_members SET display_label=CASE WHEN user_id IS NULL AND teacher_id IS NULL THEN ?2 ELSE NULL END,anonymized_at=?3,version=version+1,updated_at=?3,updated_by=?4 WHERE id=?1 AND version=?5 AND active=0 AND anonymized_at IS NULL',[staffId,REDACTED,at,ctx.tx.actor,old.version],
     {entity:'staff_members',entityId:staffId,action:'anonymize',after:{reason:v.reason,version:old.version+1}});

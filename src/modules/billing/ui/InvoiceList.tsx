@@ -147,7 +147,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
   // الفاتورة نفسها (شريط الحالة)، مش على صف في اللست. الكانبان بياخد نفس القرار لأنه نفس الشاشة.
   // ترتيب الأعمدة (طلب أحمد 7 ديسمبر، زي أودو): التاريخ أول، بعده المستند والأسرة، بعده الاستحقاق والمبالغ والحالة.
   const columns: ListColumn<Row>[] = [
-    { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
+    { key: 'invoice_date', label: 'تاريخ الفاتورة', sortable: true, render: r => r.kind === 'draft' ? <span className="hint">مسودة</span> : formatDate(r.inv.invoice_date ?? undefined) },
     // طلب أحمد 7 ديسمبر 2026 (سكرين شوت): «الفاتورة» و«الأسرة» عمودين منفصلين، والفاتورة بعد التاريخ على طول.
     { key: 'reference', label: 'الفاتورة', sortable: true, render: r => {
       const v = value(r);
@@ -165,7 +165,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         ? <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onEditDraft(r.draft.family_id, r.draft.id)}>{v.family}</LinkButton>
         : <LinkButton type="button" className="billing-family billing-heading-link" onClick={() => onOpenInvoice(r.inv.id)}>{v.family}</LinkButton>;
     } },
-    { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due, 'مش محدد') },
+    { key: 'due_date', label: 'الاستحقاق', sortable: true, render: r => formatDate(value(r).due) },
     { key: 'total', label: 'قيمة الفاتورة', align: 'end', sortable: true, render: r => { const v = value(r); return <Money amount={v.total} currency={v.currency}/>; } },
     // طلب أحمد 7 ديسمبر 2026: «حالة المستند» و«حالة التسوية» بعد «قيمة الفاتورة» مباشرة —
     // والاتنين بنفس الوسم الموحّد (`StatusPill`): النص من القاموس، والشكل واللون من الكومبوننت.
@@ -192,7 +192,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     ...(typed ? [{ id: 'search', label: text.search, value: typed, onRemove: () => updateSearch('') }] : []),
   ];
   const csvColumns = [
-    { key: 'invoice_date', label: 'تاريخ الفاتورة', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : formatDate(r.inv.invoice_date ?? undefined, 'مش محدد') },
+    { key: 'invoice_date', label: 'تاريخ الفاتورة', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : formatDate(r.inv.invoice_date ?? undefined) },
     { key: 'family', label: 'الأسرة', value: (r: Row) => value(r).family },
     { key: 'reference', label: 'رقم الفاتورة', value: (r: Row) => value(r).reference },
     { key: 'total', label: 'قيمة الفاتورة', value: (r: Row) => moneyText(value(r).total, value(r).currency) },
@@ -200,7 +200,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
     { key: 'paid', label: 'المسدد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (typeof (r.inv as { paid_amount?: number | null }).paid_amount === 'number' ? moneyText((r.inv as { paid_amount: number }).paid_amount, r.inv.currency) : 'مش متاح') },
     { key: 'credit_note', label: 'مخصوم بإشعار دائن', value: (r: Row) => { if (r.kind === 'draft') return 'مسودة'; const v = (r.inv as { credit_note_amount?: number | null }).credit_note_amount; return typeof v === 'number' ? moneyText(v, r.inv.currency) : 'مش متاح'; } },
     { key: 'credit_applied', label: 'رصيد مطبّق', value: (r: Row) => { if (r.kind === 'draft') return 'مسودة'; const v = (r.inv as { credit_applied_amount?: number | null }).credit_applied_amount; return typeof v === 'number' ? moneyText(v, r.inv.currency) : 'مش متاح'; } },
-    { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due, 'مش محدد') },
+    { key: 'due', label: 'الاستحقاق', value: (r: Row) => formatDate(value(r).due) },
     { key: 'status', label: 'حالة السداد', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : (text.invoiceFilters[r.inv.status]) },
     // حالة الاسم في الملف بس — مش عمود في الجدول (قرار المنسق 5 ديسمبر).
     { key: 'name_state', label: 'حالة الاسم', value: (r: Row) => r.kind === 'draft' ? 'مسودة' : nameStateLabel(r.inv.family_name_state) },
@@ -313,7 +313,7 @@ export function InvoiceList({ state, me, revision, name, onOpenInvoice, onEditDr
         const isolated = (n: number) => '\u2066' + moneyText(n, v.currency) + '\u2069';
         return {
         title: v.family,
-        date: formatDate(v.due, 'مش محدد'),
+        date: formatDate(v.due),
         amount: isolated(v.total),
         badge: r.kind === 'draft' ? <StatusPill tone="draft">{documentText('draft')}</StatusPill> : (() => { const st = settleOf(r.inv as { status: string; document?: string | null; settlement?: string | null }); return <StatusPill tone={st.tone}>{st.text}</StatusPill>; })(),
         sub: (r.kind === 'draft' ? (v.reference !== 'مسودة' ? v.reference : undefined) : 'فاتورة ' + v.reference)

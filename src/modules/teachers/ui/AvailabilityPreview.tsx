@@ -19,7 +19,7 @@ export function AvailabilityPreview({me,profile}:{me:Me;profile:Profile}){
     {resource.status==='ready'&&<ListView label="أوقات التدريس المتاحة الفعلية" rows={resource.data} rowKey={slot=>slot.starts_at+':'+slot.ends_at} tableLayout="responsive" empty={<EmptyState message="مفيش إتاحة في الفترة المحددة."/>} columns={[
       { key: 'teacher', label: 'توقيت المدرس', render: slot => <><TimeRange side={slot.teacher}/> ({slot.teacher.tz})</> },
       { key: 'cairo', label: 'توقيت القاهرة', render: slot => <TimeRange side={slot.cairo}/> },
-      { key: 'client', label: 'توقيت الأسرة', render: slot => slot.client ? <><TimeRange side={slot.client}/> ({slot.client.tz})</> : 'غير محدد' },
+      { key: 'client', label: 'توقيت الأسرة', render: slot => slot.client ? <><TimeRange side={slot.client}/> ({slot.client.tz})</> : '' },
     ]}/>}</>}
   </Panel>;
 }

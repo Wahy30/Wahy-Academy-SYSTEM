@@ -88,7 +88,7 @@ function OverdueSection({ me }: { me: Me }) {
     <Result resource={resource} reload={reload}>{(d) => d.invoices.length === 0 ? <EmptyState message={`مفيش فواتير متأخرة بالـ ${d.currency} (المهلة ${d.grace_days} يوم).`} /> :
       <><OverdueTotal summary={overdueSummary(d)} /><ListView label="الفواتير المتأخرة" rows={d.invoices} rowKey={i=>i.id} tableLayout="responsive" tableAdapter={OverdueTable} empty={<EmptyState message="مفيش فواتير متأخرة."/>} columns={[
           {key:'family',label:'الأسرة',headerScope:'col',mobileLabel:'الأسرة',render:i=><>{dir.family(i.family_id)?.parent_name ?? 'أسرة بدون اسم'}</>},
-          {key:'due',label:'الاستحقاق',headerScope:'col',cellClassName:'cell-date',mobileLabel:'الاستحقاق',render:i=><>{formatDate(i.due_date,'مش محدد')}</>},
+          {key:'due',label:'الاستحقاق',headerScope:'col',cellClassName:'cell-date',mobileLabel:'الاستحقاق',render:i=><>{formatDate(i.due_date)}</>},
           {key:'total',label:'الإجمالي',headerScope:'col',mobileLabel:'الإجمالي',render:i=><><Money amount={i.total} currency={i.currency} /></>},
           {key:'allocated',label:'المسدد',headerScope:'col',mobileLabel:'المسدد',render:i=><><Money amount={i.allocated} currency={i.currency} /></>},
           {key:'balance',label:'المتبقي',headerScope:'col',mobileLabel:'المتبقي',render:i=><><strong><Money amount={i.balance} currency={i.currency} /></strong></>},

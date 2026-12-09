@@ -103,12 +103,12 @@ describe('families sales guards',()=>{
     await click('إضافة رقم');await click('إضافة طفل');
     expectArabicControlNames(host,24);
   });
-  it('Gemini 130: a family with no priority shows «غير محددة» in the list, not a dash',async()=>{
+  it('Gemini 130: a family with no priority leaves the list cell empty, not a word and not a dash',async()=>{
     current={...current,family:{...current.family,priority:null}};
     await render('owner');
     const cell=host.querySelector('td[data-label="الأولوية"]');
     expect(cell).not.toBeNull();
-    expect(cell!.textContent).toBe('مش محددة');
+    expect(cell!.textContent).toBe('');
   });
   it('Gemini 131: the الحالة cell is never empty — no flags says «بدون علامات»',async()=>{
     current={...current,family:{...current.family,contact_opt_out:false,out_of_market:false}};

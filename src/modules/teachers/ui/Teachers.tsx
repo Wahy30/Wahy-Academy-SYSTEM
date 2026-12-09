@@ -86,7 +86,7 @@ export function Teachers({me,record,onOpen,onCreate,onBack}:{me:Me;record?:strin
       {list.resource.status==='loading'&&<LoadingState/>}{list.resource.status==='error'&&<ErrorState code={list.resource.code} read network={list.resource.network} retry={list.reload}/>}
       {list.resource.status==='ready'&&(()=>{const rows=list.resource.data;return <>{list.resource.data.length>=500&&<p className="hint">القائمة بتعرض أول 500 نتيجة بس. البحث بيشمل كل المدرسين.</p>}{rows.length===0?<EmptyState/>:<ListView label="قائمة المدرسين" rows={rows} rowKey={t=>t.id} tableLayout="responsive" columns={[
       { key:'teacher', label:'المدرس', render:t=><><NameText>{t.name}</NameText></> },
-      { key:'subjects', label:'المواد', render:t=><>{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||'غير محدد'}</> },
+      { key:'subjects', label:'المواد', render:t=><>{t.subjects.map(k=>labelFor(catalogs.teacher_subjects,k)).join('، ')||''}</> },
       { key:'status', label:'الحالة', render:t=><><StatusBadge tone={t.active?'success':'neutral'}>{t.active?'نشط':'مش نشط'}</StatusBadge></> },
       { key:'profile', label:'الملف', render:t=><><LinkButton type="button" disabled={busy} onClick={()=>leave(()=>onOpen(t.id))}>فتح الملف</LinkButton></> }
     ]}/>}</>;})()}</>}

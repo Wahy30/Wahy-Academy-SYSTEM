@@ -126,7 +126,7 @@ export function OwnerDashboard({ me, onNavigate }: { me: Me; onNavigate: Nav }) 
         <ResourceResult resource={paused.resource} reload={paused.reload}>{d => d.rows.length === 0 ? <EmptyState message="مفيش اشتراكات موقوفة مؤقتًا." /> :
           <><ListView label="اشتراكات محتاجة متابعة" rows={d.rows.slice(0, 8)} rowKey={r=>r.id} tableLayout="plain" columns={[
             {key:'family',label:'الأسرة',render:r=><bdi>{dir.family(r.family_id)?.parent_name ?? 'أسرة بدون اسم'}</bdi>},{key:'child',label:'الطفل',render:r=><bdi>{dir.child(r.family_id,r.child_id) ?? 'طفل بدون اسم'}</bdi>},
-            {key:'zone',label:'منطقة الجدول',dir:'ltr',render:r=>r.schedule_tz || 'مش محدد'},{key:'return',label:'الرجوع المتوقع',render:r=>formatDate(r.pause_return_date,'مش محدد')},{key:'amount',label:'المتفق عليه',render:r=>r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency}/> : 'مش محدد'}
+            {key:'zone',label:'منطقة الجدول',dir:'ltr',render:r=>r.schedule_tz || ''},{key:'return',label:'الرجوع المتوقع',render:r=>formatDate(r.pause_return_date)},{key:'amount',label:'المتفق عليه',render:r=>r.agreed_amount !== undefined && r.currency ? <Money amount={r.agreed_amount} currency={r.currency}/> : 'مش محدد'}
           ]}/>{(d.total ?? d.rows.length)>8 && <p className="hint" data-showing>بيعرض أول {Math.min(8,d.rows.length)} من {numberText(d.total ?? d.rows.length)}{d.total === undefined && d.limitReached ? '+' : ''} اشتراك.</p>}</>}</ResourceResult>
       </DashPanel>}
 

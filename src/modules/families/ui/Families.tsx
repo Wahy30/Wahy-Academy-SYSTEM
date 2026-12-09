@@ -49,9 +49,9 @@ function FamilyList({me,labels,onOpen,onCreate,onImport}:{me:Me;labels:FamilyLab
     {resource.status==='ready'&&(()=>{const rows=(resource.data.families ?? []).filter(f=>inFamilyScope(me,f));
       // زي أودو (طلب أحمد 7 ديسمبر): تاريخ الإضافة أول عمود، والسيرفر بيرتب الأحدث الأول (f.id DESC = ترتيب الإنشاء).
       const columns: ListColumn<(typeof rows)[number]>[] = [{key:'created',label:'تاريخ الإضافة',headerClassName:'families-created',cellClassName:'families-created',render:f=>formatDate(cairoDay(f.created_at)||null,'مش متاح')},{key:'family',label:'الأسرة',headerClassName:'families-name',cellClassName:'families-name',render:f=><><LinkButton type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></LinkButton>{f.matched_child&&<p className="hint">الطفل: <NameText>{f.matched_child}</NameText>{phones&&f.primary_phone?' · آخر 4 أرقام: '+f.primary_phone.replace(/[^0-9]/g,'').slice(-4):''}</p>}</>}];
-      if(phones) columns.push({key:'phone',label:'رقم التواصل',dir:'ltr',render:f=>f.primary_phone??'مش محدد'});
-      columns.push({key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'priority',label:'الأولوية',render:f=>(f.priority&&PRIORITY_LABELS[f.priority])||'مش محددة'});
-      if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
+      if(phones) columns.push({key:'phone',label:'رقم التواصل',dir:'ltr',render:f=>f.primary_phone??''});
+      columns.push({key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'priority',label:'الأولوية',render:f=>(f.priority&&PRIORITY_LABELS[f.priority])||''});
+      if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||''});
       columns.push({key:'followup',label:'المتابعة (القاهرة)',render:f=>formatInstantShort(f.next_step_at,undefined,'مفيش متابعة')},{key:'flags',label:'الحالة',render:f=>!f.contact_opt_out&&!f.out_of_market?'بدون علامات':<>{f.contact_opt_out&&<StatusBadge tone="warning">عدم التواصل</StatusBadge>} {f.out_of_market&&<StatusBadge tone="neutral">خارج السوق</StatusBadge>}</>});
       return <>{rows.length===0?<EmptyState message={filtering?'مفيش أسر مطابقة للبحث.':undefined}/>:<div className={mode==='kanban'?'families-table force-cards':'families-table'}><ListView label="الأسر" rows={rows} rowKey={f=>f.id} columns={columns} tableLayout="responsive"/></div>}{resource.data.total!==undefined&&<p className="hint" role="status">الإجمالي بالفلتر الحالي: {new Intl.NumberFormat('ar-EG-u-nu-latn').format(resource.data.total)} أسرة.</p>}</>;
     })()}</>;
@@ -60,7 +60,7 @@ function LostFamilies({me,labels,onOpen}:{me:Me;labels:FamilyLabels|null;onOpen:
   const {resource,reload}=useResource(readFamilies(me)?'lost-families':null,s=>lostFamilies(me,s)),phones=seePhones(me);
   type LostRow = Awaited<ReturnType<typeof lostFamilies>>[number];
   const columns: ListColumn<LostRow>[] = [{key:'family',label:'الأسرة',render:f=><LinkButton type="button" onClick={()=>onOpen(f.id)}><NameText>{f.parent_name??'أسرة بدون اسم'}</NameText></LinkButton>},{key:'stage',label:'المرحلة',render:f=>labels?labelFor(labels.stages,f.stage_key):'…'},{key:'source',label:'المصدر',render:f=>labels?labelFor(labels.sources,f.source_key):'…'},{key:'reason',label:'السبب',render:f=>f.lost_reason==='assignee_inactive'?'المسؤول مش نشط':f.lost_reason==='next_step_overdue'?'موعد متابعة فات':'سبب مش متاح'}];
-  if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||'مش محدد'});
+  if(phones) columns.push({key:'next',label:'الخطوة التالية',render:f=>nextStepLabel(f.next_step)||''});
   columns.push({key:'due',label:'الموعد (القاهرة)',render:f=>formatInstant(f.next_step_at,undefined,'مفيش متابعة')});
   return <><p className="hint">القائمة من النظام: موعد متابعة فات أو مسؤول مش نشط. بتظهر لحد 200 أسرة، ومش بتعني مرحلة الخسارة.</p><RefreshButton onClick={reload} target="المتابعات" />{resource.status==='loading'&&<LoadingState/>}{resource.status==='error'&&<ErrorState message={resource.message} retry={reload}/>} {resource.status==='ready'&&(resource.data.length===0?<EmptyState message="مفيش متابعات متأخرة."/>:<ListView label="عملاء يحتاجون متابعة" rows={resource.data} rowKey={f=>f.id} columns={columns} tableLayout="plain"/>)}</>;
 }

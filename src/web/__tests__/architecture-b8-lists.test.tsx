@@ -31,7 +31,7 @@ it('تقرير الاستيراد: صف لكل سطر بنفس النصوص', as
   vi.spyOn(console, 'info').mockImplementation(() => {});
   await act(async () => root.render(<ImportReport report={report([{ kind: 'families', row_number: 2, status: 'succeeded', reason_key: null, origin: 'server' }])} busy={false} onNext={() => {}} onRefresh={() => {}} />));
   const row = host.querySelectorAll('.card table')[1]!.querySelector('tbody tr')!;
-  expect(Array.from(row.querySelectorAll('td')).slice(1).map(t => t.textContent)).toEqual(['2', 'نجح', 'مش محدد', 'السيستم']);
+  expect(Array.from(row.querySelectorAll('td')).slice(1).map(t => t.textContent)).toEqual(['2', 'نجح', '', 'السيستم']);
 });
 
 it('ResponsiveRows: الكمبيوتر جدول موحد بـ data-id على أول خلية، والموبايل كروت زي ما هي', async () => {

@@ -1,20 +1,23 @@
 // R2-07: DB/service parity for the established next-open-period algorithm. Fictional data only.
-import { beforeAll,it } from 'vitest';
-import { env,expect,resetFamilies,ctx,owner,active,teacher,close,snapshot,ulid } from './support/accounting-review-2';
+import { it } from 'vitest';
+import { env,expect,ctx,owner,active,teacher,close,snapshot,ulid } from './support/accounting-review-2';
+import { isolateFamilies } from './support/families-harness';
 import { createExpense,expenseCategory,expenseState,stageExpenseHistory } from '../src/modules/billing/expenses';
 import { createPayroll,payrollState,stagePayrollHistory } from '../src/modules/billing/payroll';
 import { createAdSpendAccount,enterManualAdSpend } from '../src/modules/billing/ad-spend';
 import { stageExpenseAccrual } from '../src/modules/billing/expense-ledger';
 import { deferralDay } from '../src/modules/billing/ledger-deferral';
 let expenseId:string,payrollId:string,adId:string;
-beforeAll(async()=>{
- await resetFamilies();await active('expense','payroll_accrual','ad_spend');await close('2026-01');
+// ٩ ديسمبر ٢٠٢٦: كل تست بيبدأ من حالة معروفة — التنضيف والتجهيز بيتكرروا قبل كل تست، فمفيش صف
+// مصروف/راتب/إعلان من تست قبله بيفضل ويبوّظ الـsnapshot.
+isolateFamilies(async()=>{
+ await active('expense','payroll_accrual','ad_spend');await close('2026-01');
  expenseId=(await createExpense(ctx(),{expense:{category_code:'software',currency:'USD',amount:100,expense_date:'2026-01-15',payee_label:'software_provider',description:'software_subscription',receipt_ref:null},idempotency_key:crypto.randomUUID()})).expense_id;
  payrollId=(await createPayroll(ctx(),{payroll:{category_code:'teacher_pay',currency:'EGP',amount:200,period_start:'2026-01-01',period_end:'2026-01-31',teacher_id:await teacher()},idempotency_key:crypto.randomUUID()})).payroll_id;
  const a=await createAdSpendAccount(ctx(),{platform:'meta',platform_account_id:'fake_'+ulid(),currency:'USD',sync_start_date:null,active:true});
  adId=(await enterManualAdSpend(ctx(),{account_id:a.account_id,day:'2026-01-15',campaign_key:'fake_campaign',currency:'USD',amount:300,kind:'base',reason_code:null,idempotency_key:crypto.randomUUID()})).entry_id;
  expect(await deferralDay(ctx(),'2026-01-15')).toBe('2026-02-01');
-},120000);
+});
 for(const type of ['expense','payroll_accrual','ad_spend'] as const)for(const day of ['2026-03-02','2040-01-01'])it('R2-07 A08: DB rejects invalid deferral '+day+' for '+type,async()=>{
   const c=ctx(owner),before=await snapshot(); // owner confirms: admin created the expense (maker/checker)
   if(type==='expense'){

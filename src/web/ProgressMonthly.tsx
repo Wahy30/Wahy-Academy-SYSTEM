@@ -9,7 +9,7 @@ import { useResource } from './useResource';
 import { EmptyState, ErrorState, LoadingState, LinkButton, PageHeader, Panel } from './ui';
 import { ListView } from './list/ListView';
 import { CompareBars, ProgressBar } from './charts/Charts';
-import { numberText, periodMonthText, todayInCairo } from './format';
+import { numberText, packageText, periodMonthText, todayInCairo } from './format';
 
 interface MissingItem { subscription_id: string; child_id: string; child_name: string | null; family_name: string | null; teacher_name: string | null; package_key: string | null; lesson_minutes: number | null; lessons_per_week: number | null; start_date: string | null; state: 'draft' | 'missing'; owner: 'supervisor' | 'teacher'; days_late: number }
 interface Monthly {
@@ -100,9 +100,7 @@ export function ProgressMonthly({ me }: { me: Me }) {
           columns={[
             { key: 'child', label: 'الطفل', render: r => <>{r.child_name ?? 'بدون اسم'}</> },
             // الباقة وتاريخ البداية مش زينة: الطفل ممكن يكون ليه اشتراكين، والصفين بيتفرّقوا بيهم.
-            { key: 'package', label: 'الباقة', render: r => r.lesson_minutes === null || r.lessons_per_week === null
-              ? <>بدون باقة</>
-              : <bdi>{numberText(r.lesson_minutes)} دقيقة · {numberText(r.lessons_per_week)} حصة/أسبوع</bdi> },
+            { key: 'package', label: 'الباقة', render: r => { const t = packageText(r.lesson_minutes, r.lessons_per_week); return t ? <bdi>{t}</bdi> : <>بدون باقة</>; } },
             { key: 'since', label: 'من', render: r => <bdi>{r.start_date ?? 'بدون تاريخ'}</bdi> },
             { key: 'family', label: 'ولي الأمر', render: r => <>{r.family_name ?? 'أسرة بدون اسم'}</> },
             { key: 'teacher', label: 'المدرس', render: r => <>{r.teacher_name ?? 'بدون اسم'}</> },

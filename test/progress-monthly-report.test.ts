@@ -184,6 +184,13 @@ describe('تقرير التقدم الشهري — ملخص الشهر', () => {
     expect(body.missing.items.map((r: any) => r.lesson_minutes).sort((a: number, b: number) => a - b)).toEqual([30, 45]);
     expect(body.missing.items.every((r: any) => typeof r.start_date === 'string' && r.start_date.length === 10)).toBe(true);
 
+    // ونفس الاتنين لازم يخرجوا من قايمة «محتاجين تقرير» بنفس اللي بيفرّقهم — مش من الشاشة بس.
+    const pend = await req('GET', '/progress-reports/pending', 'admin');
+    const pendRows = (pend.json.items as any[]).filter((r) => r.child_id === childId);
+    expect(pendRows).toHaveLength(2);
+    expect(pendRows.map((r) => r.lesson_minutes).sort((a: number, b: number) => a - b)).toEqual([30, 45]);
+    expect(pendRows.every((r) => typeof r.start_date === 'string' && r.start_date.length === 10)).toBe(true);
+
     // تقرير واحد معتمد من الاتنين: مطالبين لسه ٢، والناقص ينزل لواحد، والمطابقة تفضل قايمة
     const first = { subId: subIds[0] as string };
     await approvedReport(first, 5);

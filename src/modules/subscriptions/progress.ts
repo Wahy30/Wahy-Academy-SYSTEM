@@ -95,8 +95,10 @@ export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
   const mine = await myTeacherId(ctx);
   const month = cairoToday(ctx.now).slice(0, 7), own = salesFamilyScope(ctx.auth, 's', mine ? 3 : 2);
   const { results } = await ctx.db.prepare(
-    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name
+    `SELECT s.id AS subscription_id, s.child_id, c.name AS child_name, s.teacher_id, t.name AS teacher_name,
+            k.key AS package_key, k.lesson_minutes AS lesson_minutes, k.lessons_per_week AS lessons_per_week, s.start_date AS start_date
      FROM subscriptions s JOIN children c ON c.id = s.child_id AND c.deleted_at IS NULL JOIN teachers t ON t.id = s.teacher_id
+     LEFT JOIN packages k ON k.id = s.package_id
      WHERE s.status = 'active' AND s.deleted_at IS NULL ${mine ? 'AND s.teacher_id = ?2' : ''} ${own ? 'AND ' + own.sql : ''}
        AND NOT EXISTS (SELECT 1 FROM progress_reports p WHERE p.subscription_id = s.id AND p.month = ?1 AND p.deleted_at IS NULL)
      ORDER BY t.name, c.name LIMIT 300`,

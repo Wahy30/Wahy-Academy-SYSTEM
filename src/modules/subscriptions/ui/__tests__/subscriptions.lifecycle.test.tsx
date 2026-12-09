@@ -1,5 +1,6 @@
 import { act, type ReactNode } from 'react';
 import { chooseSearchOption, searchOptions } from '../../../../web/__tests__/helpers/search-select';
+import { formMessage } from '../../../../web/form';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as client from '../client';
@@ -102,6 +103,8 @@ describe('lifecycle DOM forms and gates',()=>{
   const render=async(node:ReactNode)=>{await act(async()=>root.render(node));};
   const buttons=()=>Array.from(host.querySelectorAll<HTMLButtonElement>('button'));
   const button=(label:string)=>buttons().find(b=>(b.textContent===label||b.dataset.id===label));
+  // رسالة الخانة: الحقول بترسمها بأسماء كلاسات مختلفة (`DateField`/`TextArea` بـ`-error`، و`LabelSelect` بـ`.field-error`).
+  const fieldError=(id:string)=>host.querySelector<HTMLElement>('#'+id+'-error')?.textContent ?? host.querySelector<HTMLElement>('#'+id)?.closest('label, .wahy-form-field')?.querySelector<HTMLElement>('.field-error, .wahy-form-field-error')?.textContent;
   const click=async(label:string)=>{expect(button(label)).toBeDefined();await act(async()=>button(label)!.click());};
   // رسالة أحمد ٨ ديسمبر ٢٠٢٦ ٢:٣٥ م: حقل التاريخ بقى PICKER — بنفتح التقويم ونختار اليوم بدل ما نكتب قيمة.
   // البوبوفر بيترندر في body (portal) — بندوّر عليه في الـdocument مش جوه الشاشة.
@@ -145,12 +148,19 @@ describe('lifecycle DOM forms and gates',()=>{
   it.each(['pause','stop'] as const)('%s form enforces required field, exact note boundary, warning and forced submit guard',async kind=>{
     const send=vi.fn();await render(kind==='pause'?<PauseForm locked={false} onSubmit={send} onCancel={vi.fn()}/>:<StopForm labels={subLabels} locked={false} onSubmit={send} onCancel={vi.fn()}/>);
     const label=kind==='pause'?'تأكيد الإيقاف المؤقت':'تأكيد الإيقاف النهائي';
-    expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
+    // ٩ ديسمبر ٢٠٢٦ (قرار أحمد): الزرار شغّال في كل الشاشات، والضغط بيطلّع الناقص كله مرة واحدة.
+    // الزرار المقفول من غير رسالة كان بيسيب الموظف قدام زرار ميت ومش عارف إيه الناقص.
+    expect(button(label)?.disabled).toBe(false);
+    await submit();expect(send).not.toHaveBeenCalled();
+    expect(fieldError(kind==='pause'?'lifecycle-return-date':'lifecycle-stop-reason'))
+      .toBe(kind==='pause'?formMessage('requiredDate',{label:'تاريخ الرجوع (القاهرة)',value:''}):formMessage('requiredSelect',{label:'سبب الإيقاف',value:''}));
     if(kind==='pause')await pickDate(host.querySelector<HTMLButtonElement>('button[data-date-field]')!,returnDate);
     else await set(host.querySelector<HTMLSelectElement>('select')!,'other');
+    expect(fieldError(kind==='pause'?'lifecycle-return-date':'lifecycle-stop-reason')).toBeUndefined();
     const area=host.querySelector<HTMLTextAreaElement>('textarea')!;expect(area.maxLength).toBe(NOTE_MAX);expect(host.textContent).toContain('ممنوع كتابة أسماء أو أرقام تليفونات');
-    await set(area,'x'.repeat(NOTE_MAX+1));expect(button(label)?.disabled).toBe(true);await submit();expect(send).not.toHaveBeenCalled();
-    await set(area,'x'.repeat(NOTE_MAX));expect(button(label)?.disabled).toBe(false);await click(label);expect(send).toHaveBeenCalledTimes(1);expect(send.mock.calls[0]?.[0]).toMatchObject({kind,note:'x'.repeat(NOTE_MAX)});expect(area.value).toBe('');
+    await set(area,'x'.repeat(NOTE_MAX+1));expect(button(label)?.disabled).toBe(false);await submit();expect(send).not.toHaveBeenCalled();
+    expect(fieldError(kind==='pause'?'lifecycle-pause-note':'lifecycle-stop-note')).toBe(formMessage('maxLength',{label:'ملاحظة (اختياري)',value:'',params:{max:NOTE_MAX}}));
+    await set(area,'x'.repeat(NOTE_MAX));await click(label);expect(send).toHaveBeenCalledTimes(1);expect(send.mock.calls[0]?.[0]).toMatchObject({kind,note:'x'.repeat(NOTE_MAX)});expect(area.value).toBe('');
   });
   it('stop select contains exactly approved manual keys',async()=>{
     await render(<StopForm labels={subLabels} locked={false} onSubmit={vi.fn()} onCancel={vi.fn()}/>);expect(Array.from(host.querySelectorAll('option')).map(o=>o.value)).toEqual(['',...MANUAL_STOP_REASONS]);

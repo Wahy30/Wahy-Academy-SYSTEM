@@ -9,6 +9,7 @@
  * الأرقام بأرقام عربية زي باقي الواجهة، والجملة بتنتهي بنقطة.
  */
 import { arabicDigits } from '../../shared/digits';
+import { REASON_TEXT } from '../../shared/reason-text';
 
 export type FormMessageContext = {
   /** ليبل الخانة زي ما الشاشة بترسمه: نفس النص، مش نسخة تانية. */
@@ -76,6 +77,12 @@ export const FORM_MESSAGES = {
   minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
   /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */
   mustConfirm: ({ label }: FormMessageContext) => `علّم على «${label}» عشان تكمل.`,
+  /** الأسرة مش متاحة للحجز: محذوفة أو مدموجة أو مجهولة أو مرحلتها «غير مؤهل». */
+  family_not_eligible: 'الأسرة دي مش متاحة للحجز — محذوفة أو مدموجة في أسرة تانية أو مرحلتها «غير مؤهل». راجع صفحة الأسرة.',
+  /** التواصل مع الأسرة متوقف. */
+  family_contact_stopped: 'التواصل مع الأسرة دي متوقف. راجع حالة الأسرة قبل ما تحجز.',
+  /** عدد المواعيد مش مطابق للي الباقة بتطلبه: `params.need` المطلوب و`params.have` المضاف. */
+  scheduleSlotCount: ({ params }: FormMessageContext) => `الباقة دي محتاجة ${arabicDigits(params?.need ?? 0)} مواعيد في الأسبوع، وضفت ${arabicDigits(params?.have ?? 0)}.`,
   /** خانة بحث لازم تتملى قبل ما نجيب البيانات. */
   lookupRequired: ({ label }: FormMessageContext) => `اكتب ${label} الأول.`,
   /** تاريخ في الماضي لميعاد المفروض يكون في المستقبل. */
@@ -84,6 +91,14 @@ export const FORM_MESSAGES = {
   dateInvalid: ({ label }: FormMessageContext) => `${label} لازم يكون يوم موجود في التقويم. اكتب تاريخ صح.`,
   /** تاريخ بعد النهارده في خانة لازم تكون النهارده أو قبله. */
   dateInFuture: ({ label }: FormMessageContext) => `${label} ميكونش بعد النهارده. اكتب تاريخ النهارده أو قبله.`,
+  /**
+   * تلميح خانة النص الحر: تحذير الأرقام + عدّاد الحروف. `params.len` اللي اتكتب، و`params.max` الحد الأقصى.
+   * العدّاد بيتحرك مع الكتابة، فالنص دالة مش ثابت — والعقد هو اللي بيبعته للشاشة (`field().help`)،
+   * عشان الشاشات ما تكتبش عدّادها بنفسها (كانوا مكتوبين بنصين مختلفين في مكانين).
+   */
+  noteHelp: ({ params }: FormMessageContext) => `ممنوع كتابة أسماء أو أرقام تليفونات · ${arabicDigits(params?.len ?? 0)} / ${arabicDigits(params?.max ?? 0)}`,
+  /** رقم تليفون في نص حر: نفس نص السيرفر بالحرف (E-7) — التحذير اللي فوق بيتحوّل لمنع فعلًا. */
+  notePhone: REASON_TEXT.phone_in_note,
   /** مبلغ مصروف: أرقام بالفاصلة العشرية (الصفر مسموح للإجمالي الأساسي). */
   spendAmount: ({ label }: FormMessageContext) => `اكتب ${label} بالأرقام، بالفاصلة العشرية زي 120.00.`,
   /** إجمالي أساسي يدوي بعد بدء مزامنة الحساب الإعلاني: ممنوع، والبديل تسوية. */
@@ -96,6 +111,22 @@ export const FORM_MESSAGES = {
   summaryTitle: 'فيه خانات لازم تتملى قبل الحفظ',
   /** سطر تحت العنوان بيقول إن أسماء الخانات روابط. */
   summaryHint: 'اضغط على اسم الخانة عشان تروح لها.',
+  /**
+   * عدّاد الخانات الناقصة اللي بيقف جنب الزرار (قرار أحمد، ٩ ديسمبر ٢٠٢٦): «ناقص ٣ حقول» بيتحدّث مع كل خانة،
+   * وبيختفي لما العدد يبقى صفر — مفيش «كل الحقول تمام»، لأن الموظف مش محتاج يتقاله حاجة وهو جاهز يحفظ.
+   * `params.n` عدد الخانات الإجبارية الفاضية، والصياغة على قواعد العربي: حقل واحد / حقلين / ٣ حقول / ١١ حقل.
+   */
+  remainingFields: ({ params }: FormMessageContext) => {
+    const n = Number(params?.n ?? 0);
+    if (n === 1) return 'ناقص حقل واحد';
+    if (n === 2) return 'ناقص حقلين';
+    return n <= 10 ? `ناقص ${arabicDigits(n)} حقول` : `ناقص ${arabicDigits(n)} حقل`;
+  },
+  /** مبلغ الصرف أكبر من المتبقي على الاستحقاق — نص أحمد (٩ ديسمبر ٢٠٢٦): الرقم لازم يبان في الرسالة. */
+  payrollAmountOverRemaining: ({ params }: FormMessageContext) =>
+    `المبلغ أكبر من المتبقي على الاستحقاق. المتبقي ${params?.amount ?? ''} ${params?.currency ?? ''} — قلّل المبلغ، أو سجّل الفرق في استحقاق تاني.`,
+  /** ترتيب فترة الاستحقاق — نفس نص `PAYROLL_PERIOD_ERROR` المنقول للكتالوج بالحرف. */
+  payrollPeriodOrder: 'تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.',
   /** الخانات عدّت التحقق بس البيانات نفسها مرفوضة من قاعدة العمل. */
   formRejected: 'فيه بيانات مش مقبولة. راجع الخانات وجرّب تاني.',
 } as const satisfies Record<string, FormMessage>;
@@ -108,3 +139,13 @@ export function formMessage(key: FormMessageKey, context: FormMessageContext): s
   const entry: FormMessage = FORM_MESSAGES[key];
   return typeof entry === 'function' ? entry(context) : entry;
 }
+
+/** عدّاد الخانات الناقصة. صفر = `null` (العدّاد بيختفي)، والعدد بيتصرّف على قواعد العربي جوه الكتالوج. */
+export const remainingFieldsText = (remaining: number): string | null =>
+  remaining > 0 ? formMessage('remainingFields', { label: '', value: '', params: { n: remaining } }) : null;
+/**
+ * تلميح خانة النص الحر لأي شاشة لسه ما دخلتش العقد (زي `LessonNote`): نفس النص بالحرف، مصدر واحد.
+ * الشاشة اللي على العقد مابتحتاجش دي — `form.field('x').help` بيرجّعها.
+ */
+export const noteHelpText = (length: number, maxLength: number): string =>
+  formMessage('noteHelp', { label: '', value: '', params: { len: length, max: maxLength } });

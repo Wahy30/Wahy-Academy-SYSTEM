@@ -15,4 +15,4 @@ export { FormErrorSummary, type FormErrorSummaryProps } from './FormErrorSummary
 export { useValidatedForm, type FieldBinding, type ValidatedForm, type ValidatedFormSummary } from './useValidatedForm';
 export { validateFields, emptyValidation, errorFor, errorForId, errorMessage, errorNames, fieldId, generalMessageAllowed, isBlank, type FieldError, type FieldName, type FieldProblem, type FieldSpec, type FieldValues, type ValidationResult } from './validation';
 export { focusField, revealElement, FIELD_HIGHLIGHT_ATTRIBUTE, FIELD_HIGHLIGHT_MS, type FocusFieldOptions } from './focus';
-export { FORM_MESSAGES, formMessage, type FormMessage, type FormMessageContext, type FormMessageKey } from './messages';
+export { FORM_MESSAGES, formMessage, noteHelpText, type FormMessage, type FormMessageContext, type FormMessageKey } from './messages';

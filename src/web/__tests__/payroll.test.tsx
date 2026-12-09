@@ -211,16 +211,19 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
     expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية');expect(button('حفظ المسودة')).toBeUndefined();expect(writes()).toHaveLength(0);
     await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
   });
-  it('names only the first missing payroll field in order, after the period line, and focuses it',async()=>{
-    await render();await click('+ إضافة استحقاق');await change('نهاية الفترة / تاريخ الترحيل','');await click('مراجعة المسودة');
-    expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.');expect(document.activeElement).not.toBe(host.querySelector('#payroll-teacher'));
-    await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);
-    await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: المدرس. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-teacher'));
-    await change('المدرس',teacherId);await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: التصنيف. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-category'));
-    await change('تصنيف المصروف','salary');await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: المبلغ. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-amount'));
-    await change('المبلغ','4500.01');await click('مراجعة المسودة');expect(host.textContent).toContain('ناقص: العملة. اكتبه عشان تراجع المسودة.');expect(document.activeElement).toBe(host.querySelector('#payroll-currency'));
-    expect(host.textContent).not.toContain('المدرس والتصنيف والمبلغ والعملة والفترة');
-    await change('العملة','EGP');await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
+  // ٩ ديسمبر ٢٠٢٦: العقد بقى بيطلّع **كل** الناقص مرة واحدة (بدل «ناقص: المدرس» واحدة واحدة)،
+  // وقاعدة ترتيب الفترة بقت رسالة تحت خانة نهاية الفترة من الكتالوج.
+  it('shows all missing fields at once, with the period rule under the end date',async()=>{
+    await render();await click('+ إضافة استحقاق');
+    await change('بداية الفترة',facts.period_start);await change('نهاية الفترة / تاريخ الترحيل',facts.period_start);await click('مراجعة المسودة');
+    expect(host.textContent).toContain('تاريخ نهاية الفترة لازم يكون بعد تاريخ البداية، ولا يجوز تساوي التاريخين.');
+    await change('نهاية الفترة / تاريخ الترحيل',facts.period_end);await click('مراجعة المسودة');
+    for(const text of ['اختار المدرس.','اختار تصنيف المصروف.','اكتب المبلغ.','اختار العملة.'])expect(host.textContent).toContain(text);
+    expect(host.querySelector('[data-wahy-form-remaining]')?.textContent).toBe('ناقص ٤ حقول');
+    expect(document.activeElement).toBe(host.querySelector('#payroll-teacher'));
+    expect(host.textContent).not.toContain('ناقص: المدرس');
+    await change('المدرس',teacherId);await change('تصنيف المصروف','salary');await change('المبلغ','4500.01');await change('العملة','EGP');
+    await click('مراجعة المسودة');expect(button('حفظ المسودة')).toBeDefined();expect(writes()).toHaveLength(0);
   });
   it('keeps historical same-day draft readable and revisable but prevents confirmation',async()=>{
     current={...draft,period_end:draft.period_start};rows=[current];await render();await click('فتح التفاصيل');
@@ -228,12 +231,21 @@ describe('manual payroll pilot (proposed routes, fake transport)',()=>{
   });
   it('admin records a manual salary payment against a confirmed payroll in minor units; read mode cannot',async()=>{
     current=confirmed;rows=[confirmed];writeOverride=(p)=>p.endsWith('/payments')?Promise.resolve(response({payroll_payment_id:journal})):undefined;
-    await render();await click('فتح التفاصيل');expect(button('حفظ')?.disabled).toBe(true);
+    await render();await click('فتح التفاصيل');
+    // ٩ ديسمبر ٢٠٢٦: خانة المبلغ جاية متعبّية بالمتتبقي، وقيمة قابلة للتغيير.
+    expect((host.querySelector('.payroll-pay input') as HTMLInputElement).value).toBe(String((confirmed.outstanding??0)/100));
+    // قرار أحمد ٩ ديسمبر ٢٠٢٦: الزرار شغّال دايمًا، والضغطة بتقول الناقص برسالة تحت الخانة.
+    expect(button('حفظ')?.disabled).toBe(false);
+    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));
+    await act(async()=>{button('حفظ')!.click();});
+    // الرسالة بتقول الرقم بنفسه — مفيش «أكبر من المتبقي» من غير مبلغ.
+    expect(host.textContent).toContain('المبلغ أكبر من المتبقي على الاستحقاق. المتبقي '+moneyText(confirmed.outstanding,'EGP'));
+    expect(writes().filter(c=>String(c[0]).endsWith('/payments'))).toHaveLength(0);
     await change('المبلغ ('+confirmed.currency+')','100٫5');await change('تاريخ الصرف',cairoToday(new Date()));
-    expect(button('حفظ')?.disabled).toBe(false);await click('حفظ');
+    await click('حفظ');
     const w=writes().find(c=>String(c[0]).endsWith('/payments'))!;expect(new URL(String(w[0]),'https://x.test').pathname).toBe('/api/billing/payroll/'+id+'/payments');
     expect(body(w)).toEqual({payroll_id:id,currency:'EGP',amount:10050,payment_date:cairoToday(new Date()),idempotency_key:key});
-    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('حفظ')?.disabled).toBe(true);
+    await change('المبلغ ('+confirmed.currency+')',String(confirmed.amount));expect(button('حفظ')?.disabled).toBe(false);
     await act(async()=>root.unmount());root=createRoot(host);await render(me('admin'),'read');await click('فتح التفاصيل');expect(button('حفظ')).toBeUndefined();
   });
 

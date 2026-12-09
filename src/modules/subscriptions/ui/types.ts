@@ -40,7 +40,7 @@ export type LessonIntent =
   | {kind:'reschedule';changed_by_party:ChangedByParty;starts_at:string;teacher_id?:string};
 export interface LessonWriteResult { lesson:Lesson; replacement?:Lesson }
 
-export interface BookingFamily extends FamilyNames { timezone:string|null; stage_key:string; deleted_at:string|null; merged_into_id:string|null; anonymized_at:string|null }
+export interface BookingFamily extends FamilyNames { timezone:string|null; stage_key:string; deleted_at:string|null; merged_into_id:string|null; anonymized_at:string|null; /** الأسرة طلبت وقف التواصل (1 = موقوف). */ contact_opt_out?: number }
 export interface BookingFamilyChoice {id:string;parent_name:string|null}
 export interface BookingSlot {weekday:number;start_local:string}
 export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;/** نهاية الاشتراك (غير شاملة) — فاضي = مفتوح (D6). */end_date:string;tz:string;schedules:BookingSlot[];override_reason:string;backdate_reason:string}

@@ -84,7 +84,17 @@ export function lessonIntent(a:LessonAction):LessonIntent{
   }
 }
 
-export const eligibleFamily=(f:BookingFamily)=>!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at&&f.stage_key!=='disqualified';
+/** سبب عدم أهلية الأسرة للحجز — كل سبب ليه رسالته، مش رسالة واحدة للكل.
+ *  «أسرة من غير أطفال» **مش** سبب عدم أهلية (قرار أحمد، ٩ ديسمبر ٢٠٢٦): الحالة ليها رسالتها في
+ *  `FamilyChildPicker` ومعاها زرار «افتح بطاقة الأسرة» — الرسالة بتقول للموظف يعمل إيه. رسالة أهلية
+ *  تانية لنفس الحالة كانت بتخلي الشاشة تقول المعلومة مرتين، والتانية من غير طريق. */
+export type FamilyEligibilityIssue='family_not_eligible'|'family_contact_stopped';
+export const familyEligibilityIssue=(f:BookingFamily):FamilyEligibilityIssue|null=>{
+  if(f.deleted_at||f.merged_into_id||f.anonymized_at||f.stage_key==='disqualified')return 'family_not_eligible';
+  if(f.contact_opt_out===1)return 'family_contact_stopped';
+  return null;
+};
+export const eligibleFamily=(f:BookingFamily)=>familyEligibilityIssue(f)===null;
 export const validBookingTeacher=(t:Teacher)=>t.active&&nonempty(t.user_id);
 export function bookingDraft(old?:Subscription):BookingDraft{
   return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',end_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',backdate_reason:''};
@@ -134,22 +144,23 @@ export function bookingMissing(d:BookingDraft,old?:Subscription,opts?:{today:str
  *  فالموظف كان بيغيّر اختياراته ويضغط تاني ويقف مكانه. الشبكة الأخيرة بتقول إننا مش قادرين نجهّز
  *  الاشتراك بالبيانات دي، ومش بتكذب. */
 export interface BookingBlockCtx{family:BookingFamily|null;teacher:Teacher|undefined;pkg:Package|undefined;today:string;canBackdate:boolean}
+/**
+ * مانع الحفظ اللي **مش خانة ناقصة**: بيتنده بعد ما عقد الحقول يقول إن الخانات كلها سليمة.
+ * قرار المالك (٩ ديسمبر ٢٠٢٦): الخانة الناقصة ليها مصدر واحد وبس — العقد والملخص. الدالة دي مابتقولش
+ * «اختار الأسرة» ولا «اختار المدرس» تاني: دي بقت مهمة العقد، والنصين مع بعض كانوا بيظهروا
+ * بشكل متناقض (سطر تعطيل قديم + ملخص جديد). اللي فضل هنا الحالات اللي مالهاش خانة.
+ */
 export function bookingBlockReason(d:BookingDraft,c:BookingBlockCtx,old?:Subscription):string|null{
+  // القوائم المحمّلة والمختار مش متطابقين (صفحة قديمة أو سجل اتغيّر تحت الإيد) — دي مش خانة ناقصة، دي بيانات الشاشة بايظة.
   if(!old){
-    if(!c.family)return 'لسه بنحمّل بيانات الأسرة. استنى لحظة.';
-    if(!nonempty(d.family_id))return 'اختار الأسرة.';
+    if(!c.family)return 'لسه بنحمّل بيانات الأسرة. استنى لحطة.';
     if(c.family.id!==d.family_id)return 'الأسرة اللي اتحمّلت مش هي المختارة. حمّل الصفحة تاني واختار الأسرة من الأول.';
-    if(!nonempty(d.child_id))return 'اختار الطفل.';
     if(!c.family.children.some(x=>x.id===d.child_id))return 'الطفل المختار مش من أطفال الأسرة دي. اختار الطفل من القايمة.';
   }
-  if(!nonempty(d.teacher_id))return 'اختار المدرس.';
   if(!c.teacher||c.teacher.id!==d.teacher_id)return 'المدرس المختار مش في القايمة المحمّلة. حمّل الصفحة تاني واختار المدرس.';
   if(!validBookingTeacher(c.teacher))return 'المدرس المختار مش قابل للحجز (موقوف أو من غير حساب). اختار مدرس تاني.';
-  if(!nonempty(d.package_id))return 'اختار الباقة.';
   if(!c.pkg||c.pkg.id!==d.package_id)return 'الباقة المختارة مش في القايمة المحمّلة. حمّل الصفحة تاني واختار الباقة.';
   if(!c.pkg.active&&c.pkg.id!==old?.package?.id)return 'الباقة دي مش نشطة. اختار باقة نشطة.';
-  const missing=bookingMissing(d,old,{today:c.today,canBackdate:c.canBackdate});
-  if(missing)return missing;
   return old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'مش قادرين نجهّز الاشتراك بالبيانات دي. حمّل الصفحة تاني وجرب.';
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{

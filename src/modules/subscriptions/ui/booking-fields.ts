@@ -18,6 +18,10 @@ export type BookingFieldsOptions = {
   capacityOverride: boolean;
 };
 
+/** المنطقة الزمنية معروفة للنطام؟ نفس الفحص اللي السيرفر بيعمله وقت الحساب.
+ * مكتوب هنا عشان الخانة تقول سببها بنفسها، مش بعد ما الموظف يضغط حفظ ويقع على سطر تعطيل عام. */
+export const validZone = (zone: string): boolean => { try { new Intl.DateTimeFormat('en', { timeZone: zone }); return true; } catch { return false; } };
+
 /** الخانات بترتيب الشاشة من فوق لتحت — نفس ترتيب الملخص والفوكس. */
 export function bookingFields(options: BookingFieldsOptions): readonly FieldSpec<BookingDraft>[] {
   const fields: FieldSpec<BookingDraft>[] = [];
@@ -25,6 +29,7 @@ export function bookingFields(options: BookingFieldsOptions): readonly FieldSpec
     { name: 'family_id', id: 'booking-family', label: 'الأسرة', required: true, kind: 'select' },
     { name: 'child_id', id: 'booking-child', label: 'الطفل', required: true, kind: 'select' },
   );
+  // المنطقة الزمنية خانة زي أي خانة: القاعدة بترفض الاسم اللي النطام مش عارفه، والرسالة من الكتالوج (`timezoneInvalid`).
   fields.push(
     { name: 'teacher_id', id: 'booking-teacher', label: 'المدرس', required: true, kind: 'select' },
     { name: 'package_id', id: 'booking-package', label: 'الباقة', required: true, kind: 'select' },
@@ -38,6 +43,7 @@ export function bookingFields(options: BookingFieldsOptions): readonly FieldSpec
   );
   if (!options.fixedFamily && options.needsBackdate) fields.push({ name: 'backdate_reason', id: 'booking-backdate', label: 'سبب الإدخال بأثر رجعي', required: true });
   if (!options.fixedFamily) fields.push({ name: 'currency', id: 'booking-currency', label: 'عملة الاشتراك', required: true, kind: 'select' });
+  fields.push({ name: 'tz', id: 'booking-tz', label: 'المنطقة الزمنية', required: true, rule: value => (value.trim() !== '' && !validZone(value.trim()) ? 'timezoneInvalid' : null) });
   // المواعيد مجموعة: العدد المطلوب جاي من الباقة، والصفوف لكل واحد معرّف خاص عشان الملخص يودّي على الصف الغلط.
   if (options.slotsNeeded > 0) fields.push({ name: 'schedules', id: 'booking-slot-0', label: 'مواعيد الحصص', kind: 'group' });
   if (options.capacityOverride) fields.push({ name: 'override_reason', id: 'booking-override', label: 'سبب استثناء حد الساعات' });

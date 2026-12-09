@@ -1,4 +1,4 @@
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore, type RefObject } from 'react';
 
 /**
  * إطار الصفحة (page chrome) — الكومبوننت هو اللي بيقول إنه محتاج إطار "لازق" مش الشاشة.
@@ -39,6 +39,38 @@ export function useDeclareFlushChrome(active: boolean) {
     emit();
     return () => { flushCount -= 1; emit(); };
   }, [active]);
+}
+
+/**
+ * الأغلفة الحقيقية بين جذر شاشة السجل و`main` بتتعلّم بـ`data-flush-fill` عشان الـCSS ياخد طولها
+ * من الأب (بلا `100dvh`) من غير ما يستنتج الشجرة بـ`:has` على كل عنصر في الصفحة.
+ * عدّاد لكل عنصر: أكتر من شاشة سجل ممكن تتعلّم نفس الغلاف وتتفك واحدة منهم.
+ */
+const fillCounts = new WeakMap<HTMLElement, number>();
+function markFill(el: HTMLElement) {
+  const n = (fillCounts.get(el) ?? 0) + 1;
+  fillCounts.set(el, n);
+  if (n === 1) el.setAttribute('data-flush-fill', '');
+}
+function unmarkFill(el: HTMLElement) {
+  const n = (fillCounts.get(el) ?? 1) - 1;
+  if (n > 0) { fillCounts.set(el, n); return; }
+  fillCounts.delete(el);
+  el.removeAttribute('data-flush-fill');
+}
+
+/** شاشة السجل بتمشي من جذرها لفوق لحد `main` وتعلّم كل غلاف في السكة. */
+export function useMarkFlushFill(rootRef: RefObject<HTMLElement | null>, active: boolean) {
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!active || !root) return;
+    const marked: HTMLElement[] = [];
+    let node: HTMLElement | null = root.parentElement;
+    while (node && node !== document.body && node.tagName !== 'MAIN') { marked.push(node); node = node.parentElement; }
+    if (node && node.tagName === 'MAIN') marked.push(node);
+    for (const el of marked) markFill(el);
+    return () => { for (const el of marked) unmarkFill(el); };
+  }, [rootRef, active]);
 }
 
 /** للاختبارات بس: تصفير العدّاد بين التستات. */

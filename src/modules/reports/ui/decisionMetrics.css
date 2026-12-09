@@ -1,8 +1,9 @@
 /* proposed by engineer, ChatGPT and Gemini; owners have NOT seen it */
 /* Mobile-first, scoped to the report; reuse gold/cream tokens and shared card/state styles. */
 .decision-screen { min-width: 0; line-height: 1.65; overflow-wrap: anywhere; }
-.decision-screen .screen-heading > div { min-width: 0; }
-.decision-screen .screen-heading p, .decision-screen .hint { margin-block: .35rem; }
+/* توحيد ٩ ديسمبر ٢٠٢٦: `.screen-heading > div` و`.screen-heading p` و`.hint` كانت متسكوبة على الشاشة.
+   العنوان بيرسمه PageHeader (مخفي في وضع الشل)، و`p` في العنوان ليها هامشها المشترك، والتلميح بياخد
+   هامش الفقرة العام — بدل رقم خاص بكل شاشة. */
 .decision-period { overflow-wrap: anywhere; }
 .decision-currency { margin-block: 1.5rem; min-width: 0; }
 .decision-currency > h3 { margin-block-end: .65rem; }
@@ -25,6 +26,6 @@
 .decision-metric--unavailable h3 { font-size: .85rem; font-weight: 600; }
 .decision-metric--unavailable .decision-value { font-size: .85rem; color: var(--muted); margin: 0; }
 .decision-screen .decision-metric--unavailable .hint { grid-column: 1 / -1; font-size: .8rem; margin: 0; }
-/* باتش ج: موضع الشارة بس — التلوين والمقاس من الكومبوننت. */
-.decision-screen .decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; }
+/* باتش ج: موضع الشارة بس — التلوين والمقاس من الكومبوننت. الموضع ملك شبكة المؤشر نفسه، مش الشاشة. */
+.decision-metric--unavailable .screen-badge { grid-column: 1 / -1; justify-self: start; }
 @media (min-width: 600px) { .decision-metric--unavailable { grid-template-columns: minmax(0, 1.2fr) auto minmax(0, 1fr); } .decision-screen .decision-metric--unavailable .hint { grid-column: auto; } }

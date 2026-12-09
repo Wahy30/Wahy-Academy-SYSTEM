@@ -2,18 +2,17 @@
 /* Reports — same gold/cream identity as Billing, with responsive aggregate cards. */
 .reports-screen { min-width: 0; display: grid; gap: 1rem; line-height: 1.65; }
 .reports-screen *, .reports-screen *::before, .reports-screen *::after { box-sizing: border-box; min-inline-size: 0; }
-.reports-screen .screen-heading { margin: 0; gap: .8rem; }
-.reports-screen .screen-heading h2 { color: var(--c-gold-ink); font-size: clamp(1.45rem,2.4vw,2rem); letter-spacing: -.025em; }
 .reports-intro, .reports-panel-heading p { margin: .25rem 0 0; color: var(--c-gold); }
 /* باتش ج (قرار ٨ ديسمبر ٢٠٢٦): الشارة بتاخد درجتها ومقاسها من الكومبوننت — الشاشة مبتعيدش تلوينها. */
-.reports-screen button { font-weight: 600; }
 .reports-panel, .reports-gaps { background: var(--c-surface); border: 1px solid var(--c-border); border-radius: 16px; padding: clamp(.85rem,2.3vw,1.6rem); box-shadow: 0 5px 22px color-mix(in srgb, var(--c-gold-ink) 4%, transparent); min-width: 0; }
 .reports-panel { display: grid; gap: 1rem; }
-.reports-screen h3 { margin: 0; color: var(--c-gold); font-size: 1.13rem; }
-.reports-screen .screen-filters { align-items: end; gap: .75rem; }
-.reports-screen label { color: var(--c-gold); font-size: .89rem; font-weight: 600; flex: 1 1 10rem; }
-.reports-screen input { min-height: 44px; width: 100%; padding: .65rem .75rem; border: 1px solid var(--c-border); border-radius: 9px; color: var(--c-gold-ink); background: var(--c-surface); }
-.reports-screen .screen-filters { max-width: 46rem; }
+/* عنوان البانل ملك البانل (توحيد ٩ ديسمبر ٢٠٢٦): القيمة كانت متكررة لكل شاشة كـ`.reports-screen h3`،
+   وبقت على كلاس البانل نفسه — نفس القيمة بالحرف، والشاشة مابتلمسش عنصر مش بتاعها. */
+.reports-panel h3, .reports-gaps h3, .reports-state h3 { margin: 0; color: var(--ink); font-size: 1.13rem; }
+/* عرض شريط الفلتر وتكديسه على الموبايل = تخطيط الشاشة على كلاسها (FilterBar بيقبل className)،
+   مش إعادة تنسيق لـ`.screen-filters` من برّه. الشكل نفسه (ارتفاع الحقل، لون الليبل، وزن الزرار)
+   بقى من الكومبوننت المشترك. */
+.screen-filters.reports-filters { max-width: 46rem; }
 .reports-note, .reports-period { color: var(--c-gold); font-size: .83rem; margin: .5rem 0 0; overflow-wrap: anywhere; }
 .reports-period { padding: .55rem .8rem; background: var(--c-surface); border-radius: 8px; font-weight: 600; margin: 0; }
 .reports-period span { font-weight: 400; }
@@ -72,7 +71,7 @@
 }
 @media (max-width: 640px) {
   .reports-screen { gap: .75rem; }
-  .reports-screen .screen-filters label,.reports-screen .screen-filters button { flex: 1 1 100%; }
+  .screen-filters.reports-filters label,.screen-filters.reports-filters button { flex: 1 1 100%; }
   .reports-metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: .5rem; }
   .reports-metric { padding: .7rem; }
   .reports-metric-value { font-size: 1.4rem; }
@@ -81,18 +80,14 @@
 }
 /* CSS-only alignment for the reports views. Module-scoped: rules for other modules' classes were removed in batch A (they never matched here). */
 .reports-screen { color:var(--ink); line-height:1.67; }
-.reports-screen .screen-heading h2 { font-size:29px; color:var(--ink); line-height:1.35; }
-.reports-screen h3 { color:var(--ink); }
 .reports-panel,.reports-gaps,.reports-metric,.reports-bars,.reports-compare-period>div,.reports-reason-card,.reports-gap-grid>div { background:var(--surface); border-color:var(--border); }
 .reports-period,.reports-state { background:var(--neutral-soft); border-color:var(--border); }
 .reports-state-error { background:var(--danger-soft); border-color:var(--c-critical-border); }
 .reports-intro,.reports-panel-heading p,.reports-note,.reports-period,.reports-sample,.reports-unavailable,.reports-number small,.reports-gap-grid p,.reports-reason-card dt { color:var(--muted); font-size:13px; }
-.reports-screen small { font-size:13px; }
 .reports-metric-value { color:var(--ink); }
 .reports-metric-value { line-height:1.2; font-variant-numeric:tabular-nums; }
 .reports-tone-positive .reports-metric-value { color:var(--primary); }
 .reports-tone-warning .reports-metric-value { color:var(--danger); }
-.reports-screen input { border-color:var(--border); color:var(--ink); }
 /* التلوين المحلي اتشال — الدرجة بتتحدد من الشارة نفسها مش من الشاشة. */
 .reports-bar-track>span { background:var(--gold); }
 .reports-bar-track>span.positive { background:var(--primary); }
@@ -107,7 +102,6 @@
 .reports-reason-card dd { font-size:14px; line-height:1.5; overflow-wrap:anywhere; }
 .reports-reason-card dl>div { align-items:baseline; }
 @media(max-width:640px) {
-  .reports-screen .screen-heading h2 { font-size:24px; }
   .reports-reason-card { min-width:0; overflow-wrap:anywhere; }
   .reports-metric-value { line-height:1.2; }
 }

@@ -8,10 +8,10 @@
 .meta-connection-status dt { color:var(--muted); font-size:.9rem; }
 .meta-connection-status dd { margin:0; font-weight:600; overflow-wrap:anywhere; }
 .meta-connection-form { display:grid; grid-template-columns:minmax(0,1fr); gap:.8rem; }
-.meta-connection-form label,.meta-connection-form input { min-width:0; width:100%; box-sizing:border-box; }
-.meta-connection-form input { min-height:44px; }
+/* توحيد ٩ ديسمبر ٢٠٢٦: عرض الحقل وارتفاعه (44px) ولفّ نص الزرار كانوا متسكوبين على الشاشة.
+   الحقل بياخد عرضه من شبكة الفورم (minmax(0,1fr)) وارتفاعه من قاعدة `input` العامة، والزرار شكله
+   من `button` العام — الشاشة بتملك التخطيط بس (`.meta-connection-form` / `.meta-connection-actions`). */
 .meta-connection-actions { display:flex; flex-wrap:wrap; gap:.5rem; margin-top:.8rem; }
-.meta-connection-actions button,.meta-connection-form button { max-width:100%; white-space:normal; overflow-wrap:anywhere; }
 .meta-disconnect { background:var(--danger); color:var(--c-surface); }
 .meta-confirm { margin-top:.75rem; border:1px solid var(--gold-soft); border-radius:10px; padding:.8rem; }
 @media (max-width:640px) { .meta-connection { padding:1rem; } .meta-connection-status { grid-template-columns:minmax(0,1fr); } .meta-connection-actions { display:grid; grid-template-columns:minmax(0,1fr); } }

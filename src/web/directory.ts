@@ -5,7 +5,7 @@ import { api, apiSessionGeneration, type Me } from './api';
 import { can, permissionScope } from './access';
 
 export interface FamilyName { parent_name: string | null; children: Record<string, string> }
-export interface Directory { teacherList: () => { id: string; name: string }[]; teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null; teachersReady: boolean }
+export interface Directory { teacherList: () => { id: string; name: string }[]; teacher: (id: string | null | undefined) => string | null; family: (id: string | null | undefined) => FamilyName | null; child: (familyId: string | null | undefined, childId: string | null | undefined) => string | null; teachersReady: boolean; /** الأسماء لسه بتيجي — «مش متاح» قبل كده بيكذب على الموظف (٩ ديسمبر ٢٠٢٦). */ familiesReady: boolean }
 
 const MAX_FAMILIES = 100;
 // Short-lived cache: entries expire after CACHE_TTL_MS and a new login/logout session never reuses them, so a permission change shows up within seconds.
@@ -55,6 +55,8 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   const [tDone, setTDone] = useState(() => !!(keep && known.teachers.get(skey(me))));
   const setTeachers = (t: Record<string, string>) => { if (keep) known.teachers.set(skey(me), t); setTeachersRaw(t); };
   const [families, setFamilies] = useState<Record<string, FamilyName>>(() => (keep && known.families.get(skey(me))) || {});
+  // ٩ ديسمبر ٢٠٢٦: القوايم كانت بتقول «مش متاح» لأول ثانية وهي لسه بتحمّل. العلم ده بيخليها تقول «بيتحمّل».
+  const [fDone, setFDone] = useState(() => !!(keep && known.families.get(skey(me))));
   useEffect(() => {
     if (!teachersAllowed) return;
     let live = true;
@@ -64,12 +66,15 @@ export function useDirectory(me: Me | undefined, familyIds: (string | null | und
   useEffect(() => {
     if (!ids.length) return;
     let live = true;
-    loadFamilies(me!, ids).then(f => { if (live) /* ids the server left out are removed, not kept from an older answer */ setFamilies(old => { const next = { ...old }; for (const id of ids) delete next[id]; const merged = { ...next, ...f }; if (keep) known.families.set(skey(me), merged); return merged; }); }, () => undefined);
+    setFDone(false);
+    loadFamilies(me!, ids).then(f => { if (live) { /* ids the server left out are removed, not kept from an older answer */ setFamilies(old => { const next = { ...old }; for (const id of ids) delete next[id]; const merged = { ...next, ...f }; if (keep) known.families.set(skey(me), merged); return merged; }); setFDone(true); } }, () => { if (live) setFDone(true); });
     return () => { live = false; };
   }, [ids, me]);
   return {
     teacherList: () => Object.entries(teachers).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ar')),
     teachersReady: !teachersAllowed || tDone,
+    // مش مسموحله يقرا الأسر = مفيش أسماء هتيجي أبدًا، فالحقيقة «مش متاح» مش «بيتحمّل».
+    familiesReady: !familiesAllowed || !ids.length || fDone,
     teacher: id => (id && teachers[id]) || null,
     family: id => (ids.length && id && families[id]) || null,
     child: (fid, cid) => (ids.length && fid && cid && families[fid]?.children[cid]) || null,

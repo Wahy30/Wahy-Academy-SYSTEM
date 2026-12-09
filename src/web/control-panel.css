@@ -176,6 +176,14 @@
 .control-panel-pager:dir(ltr) .control-panel-previous span,
 .control-panel-pager:dir(rtl) .control-panel-next span { transform: rotate(225deg); }
 .control-panel-pager :is(.disabled-reason, .wahy-odoo-pager-note) { grid-column: 1 / -1; margin: 0; font-size: .72rem; color: var(--muted); }
+/* هدف اللمس ٤٤px على الموبايل (styles.css، @media max-width:640px) بيتكسر في شاشات الفلوس والتقارير:
+   `.billing-screen *` و`.reports-screen *` فيهم `min-inline-size: 0` (0,1,0) وده بيغلب
+   `main button { min-width: 44px }` (0,0,2)، فالزرار بيرجع لعرضه الطبيعي 43px.
+   القاعدة دي (0,1,1) بترجّعه ٤٤ من غير !important ومن غير ما نلمس billing.css ولا reports.css.
+   جوّه اللوحة مفيش تغيير: الزرار هناك 44px أصلًا من نفس القاعدة العامة. */
+@media (max-width: 640px) {
+  .control-panel-pager button { min-width: 44px; }
+}
 .wahy-odoo-panel .control-panel-fallback { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
 .wahy-odoo-panel.o_mobile_sticky { position: sticky; z-index: 2; }
 /* ١٢٠٠ وأكثر: صف واحد — المسار والأزرار | البحث والفلاتر | الندّافة والتحويل. */

@@ -5,9 +5,10 @@ import { api, type Me } from '../../../web/api';
 import { can, permissionScope } from '../../../web/access';
 import { useResource } from '../../../web/useResource';
 import { cairoInputToUtc, formatInstant } from '../../../web/format';
+import { consentFields } from './consent-fields';
 import { useAct, items } from '../../conversations/ui/shared';
 import { ThreadView } from '../../conversations/ui/Conversations';
-import { CheckField, TextField } from '../../../web/form';
+import { CheckField, FormErrorSummary, TextField, useValidatedForm } from '../../../web/form';
 import { TextArea } from '../../../web/form';
 import { usePanelHistory } from '../../../web/use-panel-history';
 
@@ -41,11 +42,11 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
   const recorder = can(me, 'consents.record') && !closed, full = permissionScope(me, 'consents.read') === 'all';
   const { ask, node: confirmNode } = useConfirm();
   const [scope, setScope] = useState('ads'), [method, setMethod] = useState('whatsapp'), [given, setGiven] = useState(''), [evidence, setEvidence] = useState(''), [content, setContent] = useState(''), [media, setMedia] = useState(false);
-  async function add(e: FormEvent) {
-    e.preventDefault();
-    const at = cairoInputToUtc(given); if (!at) return;
-    if (await act('POST', base, { scope, method, consent_given_at: at, evidence_ref: evidence.trim(), content_ref: content.trim() || null, includes_child_media: media }, 'اتسجلت الموافقة.')) { setEvidence(''); setContent(''); setGiven(''); setMedia(false); }
-  }
+  // الخانات موصوفة في `consent-fields.ts`؛ الشاشة بتربط وبتبعت بس.
+  const consentForm = useValidatedForm(consentFields(Object.keys(SCOPE), Object.keys(METHOD)), { scope, method, given, evidence, content }, async (v) => {
+    const at = cairoInputToUtc(v.given); if (!at) return;
+    if (await act('POST', base, { scope: v.scope, method: v.method, consent_given_at: at, evidence_ref: v.evidence.trim(), content_ref: v.content.trim() || null, includes_child_media: media }, 'اتسجلت الموافقة.')) { setEvidence(''); setContent(''); setGiven(''); setMedia(false); consentForm.reset(); }
+  });
   return <Panel><h3>موافقات آراء الأهالي</h3>{confirmNode}
     <p className="hint">الرأي ممنوع يتعلم «متاح» لنطاق من غير موافقة سارية عليه. السحب بيوقف الاستخدام من تاريخه. صور أو صوت الطفل محتاجين موافقة صريحة لوحدهم.</p>
     {resource.status === 'loading' && <LoadingState />}{resource.status === 'error' && <ErrorState message={resource.message} retry={reload} />}
@@ -53,12 +54,13 @@ function Consents({ me, familyId, closed }: { me: Me; familyId: string; closed: 
       <ul className="convo-list">{items(resource.data).map(c => <li key={c.id}><b>{SCOPE[c.scope] ?? 'مش معروف'}</b> · {METHOD[c.method] ?? 'مش معروف'} · {formatInstant(c.consent_given_at)} {c.withdrawn_at ? <StatusBadge tone="danger">اتسحبت {formatInstant(c.withdrawn_at)}</StatusBadge> : <StatusBadge tone="success">سارية</StatusBadge>}{c.includes_child_media ? ' · تشمل صور/صوت الطفل' : ''}
         {full && c.evidence_ref && <div className="hint">الدليل: <bdi dir="auto">{c.evidence_ref}</bdi></div>}{c.content_ref && <div><bdi dir="auto">{c.content_ref}</bdi></div>}
         {recorder && !c.withdrawn_at && <ActionButton shape="legacy" reasonVisible={false} className="link" label="سحب الموافقة" action={{ visible: true, allowed: !(busy) }} onClick={async () => { if (await ask({ title: 'تسجيل سحب الموافقة؟', confirmLabel: 'تسجيل السحب' })) void act('POST', base + '/' + encodeURIComponent(c.id) + '/withdraw', {}, 'اتسجل السحب.'); }} />}</li>)}</ul>)}
-    {recorder && <form noValidate className="convo-send" onSubmit={add}>
-      <LabelSelect label="النطاق" allowEmpty={false} value={scope} disabled={busy} onChange={setScope} options={Object.entries(SCOPE).map(([k, l]) => ({key:k,label:l}))}/>
-      <LabelSelect label="طريقة الموافقة" allowEmpty={false} value={method} disabled={busy} onChange={setMethod} options={Object.entries(METHOD).map(([k, l]) => ({key:k,label:l}))}/>
-      <label>تاريخ الموافقة (القاهرة)<DateField bare withTime label="تاريخ الموافقة (القاهرة)" value={given} required disabled={busy} onChange={setGiven} /></label>
-      <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} required disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} />
-      <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} />
+    {recorder && <form noValidate className="convo-send" onSubmit={consentForm.onSubmit}>
+      <FormErrorSummary {...consentForm.summary} />
+      <LabelSelect label="النطاق" allowEmpty={false} value={scope} disabled={busy} onChange={setScope} options={Object.entries(SCOPE).map(([k, l]) => ({key:k,label:l}))} id={consentForm.field('scope').id} message={consentForm.field('scope').message} invalid={consentForm.field('scope').invalid}/>
+      <LabelSelect label="طريقة الموافقة" allowEmpty={false} value={method} disabled={busy} onChange={setMethod} options={Object.entries(METHOD).map(([k, l]) => ({key:k,label:l}))} id={consentForm.field('method').id} message={consentForm.field('method').message} invalid={consentForm.field('method').invalid}/>
+      <label>تاريخ الموافقة (القاهرة)<DateField bare withTime label="تاريخ الموافقة (القاهرة)" value={given} required disabled={busy} onChange={setGiven} id={consentForm.field('given').id} error={consentForm.field('given').error} invalid={consentForm.field('given').invalid} /></label>
+      <TextField label="الدليل (رابط الرسالة أو ملاحظة)" value={evidence} maxLength={500} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setEvidence} {...consentForm.field('evidence')} />
+      <TextArea label="الرأي نفسه (نص أو رابط)" rows={2} maxLength={2000} value={content} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setContent} {...consentForm.field('content')} />
       <CheckField ariaLabel="ولي الأمر وافق صراحةً على صور/صوت الطفل" label="ولي الأمر وافق صراحةً على صور/صوت الطفل" checked={media} disabled={busy} reason={busy ? 'جاري الحفظ — استنى لحد ما يخلص.' : null} onChange={setMedia} />
       <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} type="submit" label={<>تسجيل موافقة</>} />
     </form>}

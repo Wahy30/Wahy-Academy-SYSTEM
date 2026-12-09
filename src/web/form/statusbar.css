@@ -39,7 +39,7 @@
     border-start-start-radius: 14px; border-start-end-radius: 14px;
     box-shadow: 0 -10px 30px color-mix(in srgb, var(--c-text-strong) 18%, transparent); max-height: 70vh; overflow-y: auto;
   }
-  .wahy-form-state-actions > * { width: 100%; min-height: 44px; justify-content: center; white-space: nowrap; }
+  .wahy-form-state-actions > * { width: 100%; min-height: var(--control-min-h); justify-content: center; white-space: nowrap; }
 }
 /* شكل أودو (7 ديسمبر 2026): المراحل أسهم متلاصقة على طرف الشريط، والأزرار مدمجة على الطرف التاني.
    السهم بيشاور ناحية المرحلة اللي بعدها: في العربي ناحية الشمال. ده شكل بس — المراحل مش بتتضغط. */

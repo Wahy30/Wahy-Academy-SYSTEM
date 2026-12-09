@@ -251,7 +251,23 @@ describe('billing screen pilot',()=>{
     await act(async () => all.click());
     expect(menu.open).toBe(false);
   });
-  it('shows historical allocation gap without calling a fictional endpoint',async()=>{const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z'}]:[invoice],next_cursor:null}));vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<Billing me={owner}/>));const click=async(label:string)=>{const b=Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};await act(async()=>root.render(<Billing me={owner} initialTab="payments"/>));await act(async()=>{});await click('عرض التخصيص');expect(host.textContent).toContain('تفاصيل تخصيص الدفعات السابقة');expect(fetch.mock.calls.filter(c=>!String(c[0]).includes('/billing/invoice-drafts'))).toHaveLength(2);});
+  // عيب QA R-32 (٩ ديسمبر ٢٠٢٦): التست ده كان بيثبت العيب — البانل بيقول «تفاصيل تخصيص الدفعات السابقة مش متاحة حاليًا»
+  // ومن غير ما يطلب حاجة. البانل بقى بيقرا `/billing/payments/<id>/allocations` (نفس مسار شاشة التصحيحات).
+  it('expanded payment reads its allocations from the server instead of the old gap message',async()=>{
+    const fetch=vi.fn(async(url:string)=>url.includes('/billing/payments/'+payment+'/allocations')
+      ?response([{invoice_id:id,amount:4800,invoice_reference:'INV/2026/00247'}])
+      :url.includes('/billing/invoice-drafts')?response({rows:[]})
+      :response({rows:url.includes('/billing/payments')?[{id:payment,family_id:family,kind:'payment',amount:4800,currency:'USD',paid_at:'2026-11-12T12:00:00.000Z'}]:[invoice],next_cursor:null}));
+    vi.stubGlobal('fetch',fetch);
+    await act(async()=>root.render(<Billing me={owner}/>));
+    const click=async(label:string)=>{const b=Array.from(host.querySelectorAll('button')).find(b=>b.textContent===label);expect(b).toBeDefined();await act(async()=>b!.click());};
+    await act(async()=>root.render(<Billing me={owner} initialTab="payments"/>));
+    await act(async()=>{});
+    await click('عرض التخصيص');
+    await act(async()=>{await new Promise(r=>setTimeout(r,0));});
+    expect(fetch.mock.calls.some(c=>String(c[0]).includes('/billing/payments/'+payment+'/allocations'))).toBe(true);
+    expect(host.textContent).not.toContain('تفاصيل تخصيص الدفعات السابقة');
+  });
   it('the payments tab says who can record a payment instead of hiding it silently',async()=>{
     const accountant:Me={...owner,user:{...owner.user,id:'fictional-accountant',role:'accountant'},permissions:['billing.read']};
     const fetch=vi.fn(async(url:string)=>url.includes('/billing/invoice-drafts')?response({rows:[]}):response({rows:[],next_cursor:null}));

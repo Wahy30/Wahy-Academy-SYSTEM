@@ -10,8 +10,8 @@ import { useResource, FINANCE_STALE_MS } from '../../../web/useResource';
 import { useDebouncedValue } from '../../../web/search';
 import { formatBusinessDate } from '../../../web/format';
 import { CURRENCIES, type Currency } from '../../../contracts/types';
-import { billingGaps, canRecord, payments, type Payment } from './client';
-import { AllocationList, RecordPaymentNote, Unavailable, UnavailableInline } from './parts';
+import { canRecord, paymentAllocations, payments, type Payment } from './client';
+import { AllocationList, RecordPaymentNote, UnavailableInline } from './parts';
 import { Money } from '../../../shared/ui/MoneyView';
 
 /**
@@ -25,6 +25,16 @@ import { Money } from '../../../shared/ui/MoneyView';
  * فالعدّاد والندّافة بيتقاسوا على نفس شرط الصفوف. مفيش فلتر محلي على الصفحة المحمّلة.
  */
 const isDay = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+/** تخصيصات الدفعة المفتوحة: طلب واحد لدفعة واحدة، وحالاته الثلاثة معروضة (تحميل/فشل بسبب/قايمة). */
+function PaymentAllocations({ me, payment }: { me: Me; payment: Payment }) {
+  const allocations = useResource(['payment-allocations', payment.id].join(':'), s => paymentAllocations(me, payment.id, s), FINANCE_STALE_MS);
+  if (allocations.resource.status === 'error')
+    return <ErrorState message={allocations.resource.message + ' أعد فتح التخصيص، ولو المشكلة مستمرة كلّم الإدارة.'} retry={allocations.reload} />;
+  if (allocations.resource.status !== 'ready') return <LoadingState />;
+  return allocations.resource.data.length
+    ? <AllocationList items={allocations.resource.data} currency={payment.currency} />
+    : <EmptyState message="الدفعة دي مش متخصصة على أي فاتورة." />;
+}
 export function PaymentsList({ me, revision, name, onChanged }: {
   me: Me;
   /** بيتغيّر بعد أي تسجيل/عكس دفعة — بيعيد تحميل القايمة. */
@@ -100,16 +110,14 @@ export function PaymentsList({ me, revision, name, onChanged }: {
     view: { mode: view, available: ['list', 'kanban'], onChange: m => { if (m !== 'form') setView(m); } },
   }, JSON.stringify([search, currency, from, to, cursors.length, page?.next_cursor ?? null, page?.rows.length ?? 0, page?.total ?? null, view, badRange, detail]));
 
-  const expanded = (r: Payment) => {
-    const allocations = billingGaps.historicalAllocations(r);
-    return <section className="billing-detail" aria-label="تخصيص الدفعة">
-      <h3>تخصيص الدفعة {r.reference ? <bdi className="billing-id" dir="ltr">{r.reference}</bdi> : null}</h3>
-      <Money amount={r.amount} currency={r.currency} />
-      {allocations === null
-        ? <Unavailable>تفاصيل تخصيص الدفعات السابقة مش متاحة حاليًا.</Unavailable>
-        : <AllocationList items={allocations} currency={r.currency} />}
-    </section>;
-  };
+  // ٩ ديسمبر ٢٠٢٦ (عيب QA R-32): البانل بيقرا التخصيص من السيرفر وقت الفتح — نفس مسار شاشة التصحيحات.
+  // قبل كده كان `billingGaps.historicalAllocations` stub بترجع null، فالبانل كان بيقول «مش متاح حاليًا»
+  // والبيانات موجودة في شاشة تانية. «مش متاح» بقت للحالة الوحيدة اللي تستاهلها: فشل القراءة نفسها.
+  const expanded = (r: Payment) => <section className="billing-detail" aria-label="تخصيص الدفعة">
+    <h3>تخصيص الدفعة {r.reference ? <bdi className="billing-id" dir="ltr">{r.reference}</bdi> : null}</h3>
+    <Money amount={r.amount} currency={r.currency} />
+    <PaymentAllocations me={me} payment={r} />
+  </section>;
 
   return <div className="payments-documents">
     {!canRecord(me) && <RecordPaymentNote />}

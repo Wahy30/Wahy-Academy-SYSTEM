@@ -28,8 +28,11 @@ export const def: ModuleDef = {
     // Ahmed 29 Nov 2026: overdue, reversal and refund screens (gate C re-checks owner/admin with the full finance grant set).
     { method:'GET', path:'/billing/overdue', handler:'overdueList', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/overdue/emit', handler:'overdueEmit', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.recordPayment' },
-    { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.recordPayment' },
+    // قرار ٩ ديسمبر ٢٠٢٦ (عيب QA R-32): المسارين قراءة بحتة، وكانوا معلنين على بوابة الكتابة (مالك/إدارة) فكانوا
+    // بيرجعوا 403 للمحاسب اللي بيشوف الدفعات — وواجهة قايمة المدفوعات ماكانتش بتقراهم خالص (stub بترجع null).
+    // الإعلان بقى على القراءة (billing.read بنطاق all)، والكتابة (عكس/مرتجع) لسه على بوابتها (Gate C).
+    { method:'GET', path:'/billing/payments/:id/allocations', handler:'paymentAllocations', permission:'billing.read' },
+    { method:'GET', path:'/billing/payment-allocations', handler:'paymentAllocationsByReference', permission:'billing.read' },
     // قرار 7 ديسمبر 2026 (فحص المحاسب): تاب «القيود» في صفحة الفاتورة بيظهر للمحاسب (billing.readLedger)،
     // لكن المسار كان على بوابة الكتابة (I = مالك/إدارة) فكان بيرجع 403 رغم إن الشاشة بتفتحله. الإعلان بقى على القراءة.
     { method:'GET', path:'/billing/invoices/:id/ledger', handler:'invoiceLedgerRoute', permission:'billing.readLedger' },

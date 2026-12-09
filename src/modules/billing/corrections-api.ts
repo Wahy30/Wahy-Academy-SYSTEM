@@ -40,7 +40,7 @@ export const overdueEmit: RouteHandler = async (c) => {
   return c.json(await emitOverdueInvoices(ctx, currencyOf(v.currency)));
 };
 /** Live allocations of one payment, so the screens can build an exact refund split. */
-async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeCtx>>, id: string) {
+async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeReadCtx>>, id: string) {
   const p = await ctx.db.prepare(`SELECT p.id,p.family_id,p.amount,p.currency,p.paid_at,p.kind,
       ${paymentReversedSql('p.id')} AS reversed,
       COALESCE((SELECT SUM(amount) FROM refunds WHERE payment_id=p.id AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts c WHERE c.refund_id=refunds.id) OR (refunds.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores z WHERE z.refund_id=refunds.id)))),0) AS refunded
@@ -52,8 +52,11 @@ async function allocationsPayload(ctx: Awaited<ReturnType<typeof financeCtx>>, i
   for (const r of results) if (r.invoice_reference === null) console.error('posted invoice without stored reference', JSON.stringify({ invoice_id: r.invoice_id }));
   return { payment: { ...p, reversed: p.reversed === 1 }, allocations: results };
 }
+// قراءة تخصيص دفعة (قرار ٩ ديسمبر ٢٠٢٦، عيب QA R-32): بوابة قراءة (IR = أي دور عنده billing.read بنطاق all)
+// مش بوابة الكتابة C. الشاشات اللي بتقراها: التصحيحات (عكس/مرتجع)، صفحة الفاتورة، وقايمة المدفوعات —
+// والمحاسب بيشوف الثلاثة. الكتابة نفسها (reversePayment / recordRefund) لسه بتفحص Gate C جواها.
 export const paymentAllocations: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'C'); noQuery(c);
+  const ctx = await financeReadCtx(c, 'IR'); noQuery(c);
   const payload = await allocationsPayload(ctx, pathId(c));
   if (!payload) return c.json({ error: { code: 'not_found', message: 'payment unavailable' } }, 404);
   return c.json(payload);
@@ -61,7 +64,7 @@ export const paymentAllocations: RouteHandler = async (c) => {
 // بند 9 (قرار أحمد 4 Dec 2026): خانة عكس الدفعة تقبل رقم الدفعة المقروء PAY/YYYY/NNNNN — الرقم فيه «/» فمينفعش
 // يبقى جزء من المسار، فبنقراه من query على مسار مستقل بنفس الصلاحية ونفس الشكل.
 export const paymentAllocationsByReference: RouteHandler = async (c) => {
-  const ctx = await financeCtx(c, 'C');
+  const ctx = await financeReadCtx(c, 'IR');
   const q = noQuery(c, ['reference']);
   const ref = q['reference']?.[0] ?? '';
   if (!/^(PAY|RPAY)\/\d{4}\/\d{5}$/.test(ref)) return invalid('invalid payment reference');

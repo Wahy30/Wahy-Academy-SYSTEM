@@ -291,3 +291,15 @@ it('طلب كود الاستعادة: ٥ من نفس الـIP وبعدها 429،
   const other = await send('POST', '/auth/password-reset/request', { body: { email: 'ghost-rl-other@example.test' }, ip: '203.0.113.92' });
   expect(other.status).toBe(200);
 }, 120000);
+
+// ٩ ديسمبر ٢٠٢٦ — نفس قياس الـ2FA على مسار استعادة كلمة السر: ٣٠ طلب متوازي بكود غلط.
+it('دفعة متوازية على redeem: ٥ تخمينات بالكتير', async () => {
+  const cookie = await ownerCookie();
+  const t = await seedUser('teacher');
+  await issue(cookie, t.id);
+  const burst = await Promise.all(Array.from({ length: 30 }, (_, i) =>
+    redeem({ username: t.username, code: 'Z' + String(i).padStart(9, '0'), password: 'fake-NewPassword-9' }, '198.51.100.' + (i + 1))));
+  const guesses = burst.filter((r) => r.status !== 429).length;
+  console.log('REDEEM_GUESSES', guesses, 'blocked', burst.length - guesses);
+  expect(guesses).toBeLessThanOrEqual(5);
+});

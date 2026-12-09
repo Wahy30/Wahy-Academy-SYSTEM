@@ -1,7 +1,7 @@
 # حراس ساكنة (٨ ديسمبر ٢٠٢٦): قواعد بتتفرض على الشجرة، من غير jsdom ومن غير npm ci كامل.
-# ليه سكربتات مش تستات: تستات الديسك عايشة في `src/web/__tests__/*.test.tsx`، ومفيش workflow بيشغّل
-# `vitest.web.config.ts`، والكونفيج الافتراضي بيشتغل في workerd و`node:fs` مش موجود فيه.
-# يعني الحراس دي كانت بتتكتب ومش بتتنفّذ. هنا بتتنفّذ.
+# ليه سكربتات مش تستات: الحراس دي بتتفرض على الشجرة، والكونفيج الافتراضي بيشتغل في workerd
+# و`node:fs` مش موجود فيه، فمكانها هنا. (٩ ديسمبر ٢٠٢٦: `vitest.web.config.ts` بقى بيتشغّل في
+# Full tests على ٤ شاردات، فنسخة الـweb-tests اللي كانت هنا (٣ شاردات كاملة) اتشالت.)
 name: Static guards
 
 on:
@@ -57,23 +57,3 @@ jobs:
       # التعديل بالإيد على الملف المولّد بيتلغي في أول بيلد — الخطوة دي بتفشل عليه.
       - name: Backlog is generated from changelog.d/ (no hand edits)
         run: node scripts/changelog/build.mjs --check
-
-  # ٨ ديسمبر ٢٠٢٦: `vitest.web.config.ts` ماكانش بيتشغّل في أي workflow — يعني كل تستات الويب
-  # (٣٠٣٨ تست) ماكانتش بتحمي أي PR. الوظيفة دي بتشغّلها على ٣ شرائح بالتوازي.
-  web-tests:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [1, 2, 3]
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - name: Install
-        run: npm ci
-      - name: Web tests — shard ${{ matrix.shard }}/3
-        run: npx vitest run --config vitest.web.config.ts --shard=${{ matrix.shard }}/3

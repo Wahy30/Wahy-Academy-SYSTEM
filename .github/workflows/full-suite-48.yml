@@ -1,0 +1,148 @@
+# الشارد الكامل (٤٨) — مش على الـPR. ده بيتشغّل بأمر قبل النشر بس، أو لما workflow تاني يناديه.
+# ٩ ديسمبر ٢٠٢٦: كان ده اللي بيشتغل على كل PR (Tests (sharded)) جنب Full tests (١٦ شارد)،
+# فكل PR كان بيدفع السويت كاملة مرتين. بقى أمر يدوي/قبل النشر، والـPR على ١٦ شارد LPT.
+name: Full suite (48 shards)
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: full-suite-48-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WORKER_SHARDS: 48
+  WEB_SHARDS: 4
+
+jobs:
+  # ٩ ديسمبر ٢٠٢٦: الخطة نفسها بتتحقق قبل ما أي شارد يشتغل. لو ملف واحد ناقص من التوزيع أو اتكرر
+  # في شاردين، الشغل كله بيقف هنا — «شاردات أقل» ممنوع تبقى «تستات مش بتتغيّر».
+  plan:
+    name: shard plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: كل ملف تست في شارد واحد بالظبط
+        run: |
+          node scripts/ci/shard.mjs --suite worker --verify --total $WORKER_SHARDS
+          node scripts/ci/shard.mjs --suite web --verify --total $WEB_SHARDS
+
+  worker:
+    name: worker shard ${{ matrix.shard }}/48
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: run shard
+        # البوابة (job report) هي اللي بتحكم: فاشل معروف في البيسلاين مايوقفش البيلد، وفاشل جديد يوقفه.
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          start=$(date +%s%3N)
+          FILES=$(node scripts/ci/shard.mjs --suite worker --shard ${{ matrix.shard }} --total 48)
+          echo "ملفات الشارد: $(echo "$FILES" | wc -l)"
+          if [ -z "$FILES" ]; then
+            echo "الشارد فاضي — مفيش ملفات، مش بنشغّل السويت كلها بالغلط"
+            node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.json', JSON.stringify({numTotalTests:0,numFailedTests:0,testResults:[]}))"
+            node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs:0}))"
+            exit 0
+          fi
+          npx vitest run --config vitest.config.ts --reporter=json --outputFile=reports/worker-${{ matrix.shard }}.json $FILES
+          rc=$?
+          end=$(date +%s%3N)
+          node -e "require('fs').writeFileSync('reports/worker-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs: Number(process.argv[1])}))" $((end-start))
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-worker-${{ matrix.shard }}
+          path: reports/
+          if-no-files-found: warn
+
+  web:
+    name: web shard ${{ matrix.shard }}/4
+    needs: [plan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: run shard
+        continue-on-error: true
+        run: |
+          mkdir -p reports
+          start=$(date +%s%3N)
+          FILES=$(node scripts/ci/shard.mjs --suite web --shard ${{ matrix.shard }} --total 4)
+          echo "ملفات الشارد: $(echo "$FILES" | wc -l)"
+          if [ -z "$FILES" ]; then
+            echo "الشارد فاضي — مفيش ملفات، مش بنشغّل السويت كلها بالغلط"
+            node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.json', JSON.stringify({numTotalTests:0,numFailedTests:0,testResults:[]}))"
+            node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs:0}))"
+            exit 0
+          fi
+          npx vitest run --config vitest.web.config.ts --reporter=json --outputFile=reports/web-${{ matrix.shard }}.json $FILES
+          rc=$?
+          end=$(date +%s%3N)
+          node -e "require('fs').writeFileSync('reports/web-${{ matrix.shard }}.meta.json', JSON.stringify({wallMs: Number(process.argv[1])}))" $((end-start))
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shard-web-${{ matrix.shard }}
+          path: reports/
+          if-no-files-found: warn
+
+  report:
+    name: report
+    needs: [plan, worker, web]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: shard-*
+          path: reports
+          merge-multiple: true
+      - name: ملخص الملفات (للقراءة بس — مش هو اللي بيحكم)
+        run: node scripts/ci/report.mjs reports '{"worker":48,"web":4}' || true
+      # ٩ ديسمبر ٢٠٢٦: البوابة هي الحكم على main — نفس scripts/known-failures.json اللي على الفرع.
+      # فاشل مش في البيسلاين = exit غير صفر. الاسم اللي في البيسلاين ووقف يفشل = ملاحظة تتشال.
+      - name: بوابة الفاشل المعروف (هي اللي بتحكم)
+        run: node scripts/known-failures-gate.mjs --results reports --expect-results 52 --require-results --write-receipt reports/known-failures.receipt.json
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: known-failures-receipt
+          path: reports/known-failures.receipt.json
+          retention-days: 7

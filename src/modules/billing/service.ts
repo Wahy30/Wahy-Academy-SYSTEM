@@ -9,7 +9,7 @@ import { REASON_TEXT } from '../../shared/reason-text';
 import { readConfig } from '../../config/read';
 import { familyNameStates } from '../families/queries';
 import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
-import { ASSERT_INVOICE, DOCUMENT_FILTER_KEYS, LIVE_FAMILY_SQL, SETTLEMENT_FILTER_KEYS, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView } from './queries';
+import { ASSERT_INVOICE, DOCUMENT_FILTER_KEYS, LIVE_FAMILY_SQL, SETTLEMENT_FILTER_KEYS, byKey, countRows, futureInvoiceTotals, invoiceRows, invoiceSettlement, listRows, paymentView, settlementCounts, type AllocationView, type PaymentView, assertFamilyLive } from './queries';
 import { allocationLimit, checkAllocationLimit, conflict, invalid, isId, MAX_PAGE_SIZE, moneyText, normalize, sha256, type PaymentInput } from './validation';
 import { reasonText } from '../../shared/reason-text';
 import { sourceEnabled,stageNewPaymentLedger } from './ledger-legacy';
@@ -53,7 +53,7 @@ async function checkRequestIdentity(db:D1Database,key:string,ref:string|null,exc
 }
 export async function guardRequestIdentity(ctx:Ctx,key:string,ref:string|null,exceptId:string|null=null){
   await checkRequestIdentity(ctx.db,key,ref,exceptId);
-  ctx.tx.assert(NO_OTHER_REQUEST,[key,ref,exceptId]);
+  ctx.tx.assert(NO_OTHER_REQUEST,[key,ref,exceptId], 'payment_request_changed');
 }
 // دين تقني (قرار أحمد 5 ديسمبر): الدفعة الأكبر من المستحق بتترفض، والرصيد الدائن غير المخصص غير مدعوم.
 // السبب إن طبقة المطابقة بتشترط amount = Σallocations: ledger_legacy_payment_facts (0038:341) و
@@ -100,8 +100,8 @@ export async function checkPayment(ctx:Ctx,v:PaymentFacts){
     const after=mirrorInvoiceStatus(st,i.allocated+a.amount) as 'partial'|'paid';
     return {invoice_id:a.invoice_id,amount:a.amount,status:after,...(i.reference?{invoice_reference:i.reference}:{})};
   });
-  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
-  for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated]);}
+  assertFamilyLive(ctx.tx,v.family_id);
+  for(const a of allocations){const i=byId.get(a.invoice_id)!;ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,i.currency,i.total,i.status,i.allocated], 'invoice_changed');}
   return {byId,allocations};
 }
 // Prepare financial writes in the caller's transaction; the caller owns commit/replay policy.
@@ -110,12 +110,12 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   await options.beforeWrite?.();
   const ledgerActive=await sourceEnabled(ctx.db,'payment');
-  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0]);
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='payment' AND active=?1",[ledgerActive?1:0], 'ledger_account_changed');
   if(ledgerActive)guardActor(ctx,await paymentWriteAuth(ctx));
   const accountId=v.account_id??null;
   if(accountId!==null){
     if(!await ctx.db.prepare(CASH_ACCOUNT_SQL).bind(accountId).first())return conflict('receiving account must be an active cash-type asset account','invalid_state');
-    ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId]);
+    ctx.tx.assert(CASH_ACCOUNT_SQL,[accountId], 'ledger_account_changed');
   }
   // مرجع العملية الخارجي (قرار 7 ديسمبر 2026): نفس المرجع على نفس الحساب/العملة = مرفوض برسالة واضحة.
   // الفهرس الفريد في 0182 هو الحارس الأخير لو اتنين سجّلوا في نفس اللحظة.
@@ -123,7 +123,7 @@ export async function planPayment(ctx:Ctx,v:PaymentFacts,{key,ref,fingerprint}:A
   if(externalRef!==null){
     const dup=await ctx.db.prepare("SELECT 1 FROM payments WHERE external_ref=?1 AND currency=?2 AND COALESCE(account_id,'')=COALESCE(?3,'') AND deleted_at IS NULL").bind(externalRef,v.currency,accountId).first();
     if(dup)return conflict('payment external reference already used','duplicate_record','external_ref');
-    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payments WHERE external_ref=?1 AND currency=?2 AND COALESCE(account_id,'')=COALESCE(?3,'') AND deleted_at IS NULL)",[externalRef,v.currency,accountId]);
+    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM payments WHERE external_ref=?1 AND currency=?2 AND COALESCE(account_id,'')=COALESCE(?3,'') AND deleted_at IS NULL)",[externalRef,v.currency,accountId], 'payment_changed');
   }
   const paymentId=ulid(),at=ctx.now.toISOString(),actor=ctx.tx.actor;
   // 0141 (قرار أحمد، رِلي المنسق 1:22 ص): رقم مقروء PAY/YYYY/NNNNN بعدّاد سنوي مستقل، زي الفواتير — بيتخزن وقت التسجيل

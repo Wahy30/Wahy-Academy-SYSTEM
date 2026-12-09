@@ -21,7 +21,7 @@ export async function setFxSourceEnabled(ctx:Ctx,input:unknown){
   if(!old||old.updated_at!==v.expected_updated_at)return conflict('rate source changed');
   if((old.enabled===1)===v.enabled)return {code,enabled:v.enabled};
   if(!v.enabled&&((await ctx.db.prepare('SELECT COUNT(*) AS n FROM fx_source_settings WHERE enabled=1 AND code<>?1').bind(code).first<{n:number}>())?.n??0)<2)return conflict('at least two rate sources must stay enabled');
-  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM fx_source_settings WHERE code=?1 AND updated_at=?2 AND enabled=?3',[code,old.updated_at,old.enabled]);
+  guardActor(ctx,actor);ctx.tx.assert('SELECT 1 FROM fx_source_settings WHERE code=?1 AND updated_at=?2 AND enabled=?3',[code,old.updated_at,old.enabled], 'fx_settings_changed');
   const at=ctx.now.toISOString();
   ctx.tx.run('UPDATE fx_source_settings SET enabled=?2,updated_at=?3,updated_by=?4 WHERE code=?1',[code,v.enabled?1:0,at,ctx.tx.actor],{entity:'fx_source_settings',entityId:code,action:'update',before:{enabled:old.enabled===1},after:{enabled:v.enabled}});
   try{await ctx.tx.commit();}catch(e){if(/fx_sources_minimum/.test(String(e)))return conflict('at least two rate sources must stay enabled');throw e;}

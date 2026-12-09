@@ -28,7 +28,7 @@ function key(ctx:Ctx,v:Record<string,unknown>):SpendKey{return {account_id:sourc
 function sameKey(a:SpendKey,b:SpendKey){return a.account_id===b.account_id&&a.day===b.day&&a.campaign_key===b.campaign_key&&a.currency===b.currency;}
 function apiDay(a:AdAccount,d:string){return a.sync_start_date!==null&&d>=a.sync_start_date;}
 async function activeAccount(ctx:Ctx,k:SpendKey){const a=await account(ctx.db,k.account_id);if(!a||a.active!==1||a.currency!==k.currency)return conflict('ad spend account unavailable');return a;}
-function guardAccount(ctx:Ctx,a:AdAccount){ctx.tx.assert('SELECT 1 FROM ad_spend_account_state WHERE id=?1 AND version=?2 AND active=?3',[a.id,a.version,a.active]);}
+function guardAccount(ctx:Ctx,a:AdAccount){ctx.tx.assert('SELECT 1 FROM ad_spend_account_state WHERE id=?1 AND version=?2 AND active=?3',[a.id,a.version,a.active], 'ad_spend_changed');}
 function history(ctx:Ctx,id:string,version:number,sync:string|null,active:number){
   const h=ulid();ctx.tx.run('INSERT INTO ad_spend_account_history(id,account_id,version,sync_start_date,active,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[h,id,version,sync,active,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_account_history',entityId:h,action:'configure',after:{account_id:id,version,sync_start_date:sync,active}});
 }
@@ -48,7 +48,7 @@ export async function configureAdSpendAccount(ctx:Ctx,input:unknown){
 }
 async function guardLevel(ctx:Ctx,k:SpendKey){
   if(await ctx.db.prepare(LEVEL).bind(...KEY_ARGS(k)).first())return conflict('account and campaign totals cannot mix');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+LEVEL+')',KEY_ARGS(k));
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+LEVEL+')',KEY_ARGS(k), 'ad_spend_changed');
 }
 function stageEntry(ctx:Ctx,a:AdAccount,k:SpendKey,id:string,n:number,kind:AdSpendEntry['kind'],source:AdSpendEntry['source'],reason:string|null,obs:string|null,observed:string,hash:string){
   ctx.tx.run('INSERT INTO ad_spend_entries(id,account_id,account_version,day,campaign_key,currency,amount,kind,source,reason_code,observation_id,observed_at,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)',[id,k.account_id,a.version,k.day,k.campaign_key,k.currency,n,kind,source,reason,obs,observed,hash,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_entries',entityId:id,action:kind,after:{...k,amount:n,kind,source,reason_code:reason,observation_id:obs,observed_at:observed}});
@@ -78,7 +78,7 @@ export async function ingestAdSpend(ctx:Ctx,input:unknown):Promise<IngestResult[
     if(latest&&observed<latest.observed_at){out.push({...response,status:'stale',entry_id:null});continue;}
     if(latest&&observed===latest.observed_at){if(n!==latest.amount)return conflict('same observation instant differs');out.push({...response,status:'unchanged',entry_id:null});continue;}
     await guardLevel(ctx,k);guardAccount(ctx,a);
-    ctx.tx.assert('SELECT 1 WHERE ('+LATEST.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),latest?.id??null]);
+    ctx.tx.assert('SELECT 1 WHERE ('+LATEST.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),latest?.id??null], 'ad_spend_changed');
     const delta=n-(latest?.amount??0),id=ulid();
     if(!Number.isSafeInteger(delta))return conflict('spend delta exceeds safe integer');
     ctx.tx.run('INSERT INTO ad_spend_observations(id,account_id,account_version,day,campaign_key,currency,amount,delta,previous_id,observed_at,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)',[id,k.account_id,a.version,k.day,k.campaign_key,k.currency,n,delta,latest?.id??null,observed,hash,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_observations',entityId:id,action:'observe',after:{...k,amount:n,delta,previous_id:latest?.id??null,observed_at:observed}});
@@ -103,8 +103,8 @@ export async function enterManualAdSpend(ctx:Ctx,input:unknown,opts:{requireOpen
   if(kind==='base'&&apiDay(a,k.day))return conflict('manual base not permitted','not_permitted');
   if(kind==='adjustment'&&(!base||(apiDay(a,k.day)&&base.source!=='api')))return conflict('adjustment requires existing base','invalid_state');
   await guardLevel(ctx,k);guardActor(ctx,actor);guardAccount(ctx,a);
-  ctx.tx.assert('SELECT 1 WHERE ('+BASE.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),base?.id??null]);
-  if(opts.requireOpenPeriod)ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[k.day.slice(0,7)]);
+  ctx.tx.assert('SELECT 1 WHERE ('+BASE.replace('SELECT *','SELECT id')+') IS ?4',[...KEY_ARGS(k),base?.id??null], 'ad_spend_changed');
+  if(opts.requireOpenPeriod)ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[k.day.slice(0,7)], 'period_locked');
   const id=ulid();stageEntry(ctx,a,k,id,n,kind,'manual',reason,null,ctx.now.toISOString(),hash);await commit(ctx);return {entry_id:id};
 }
 export async function readAdSpendAccount(ctx:Ctx,input:unknown){await ledgerAuth(ctx);const a=await account(ctx.db,sourceId(input));if(!a)return conflict('ad account unavailable');return a;}

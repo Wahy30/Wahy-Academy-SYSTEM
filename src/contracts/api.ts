@@ -98,6 +98,13 @@ export const API_ERROR_REASONS = [
   // وperiod_needs_reconciliation كان بيقول «خلّص البنود المعلقة» في سباق حفظ كمان. الكودين القديمين باقيين
   // في العقد للتوافق ومبتترميش، وكل حالة بقى ليها كودها ونصها.
   'paylink_not_configured', 'paylink_invoice_not_eligible', 'paylink_already_open', 'period_state_changed',
+  // وقايمة معرّفات أطول من المسموح كانوا بياخدوا كود ونص مش بيوصفوا حالتهم.
+  // ٩ ديسمبر ٢٠٢٦ (D4 — شروط الـcommit في billing): كل شرط كان بيرجع record_changed بنص «حد تاني عدّل السجل»،
+  // والموظف مش عارف إيه اللي اختلف. كل شيء ليه كوده، والنص واحد بقالب واحد.
+  'invoice_changed', 'invoice_draft_changed', 'credit_note_changed', 'credit_lot_changed', 'payment_changed',
+  'refund_changed', 'expense_changed', 'payroll_changed', 'staff_payroll_changed', 'exchange_rate_changed',
+  'fx_settings_changed', 'settings_changed', 'price_changed', 'department_changed', 'ledger_account_changed',
+  'ad_spend_changed', 'payment_request_changed', 'actor_changed', 'ledger_entry_changed', 'rejection_reason_changed',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

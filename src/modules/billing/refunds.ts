@@ -81,8 +81,8 @@ function sameApproval(a:Approval,v:ApprovalFacts,actor:string){
   return {approval_id:a.id};
 }
 function guard(ctx:Ctx,role:string,p:Payment,otherActor:string){
-  ctx.tx.assert(GATE,[REFUND_ENABLE_KEY]);ctx.tx.assert(EXACT_ACTOR,[ctx.tx.actor,role]);ctx.tx.assert(ACTOR,[otherActor]);
-  ctx.tx.assert(PAYMENT_GUARD,[p.id,p.family_id,p.currency,p.amount,p.account_id]);
+  ctx.tx.assert(GATE,[REFUND_ENABLE_KEY], 'refund_feature_disabled');ctx.tx.assert(EXACT_ACTOR,[ctx.tx.actor,role], 'actor_changed');ctx.tx.assert(ACTOR,[otherActor], 'actor_changed');
+  ctx.tx.assert(PAYMENT_GUARD,[p.id,p.family_id,p.currency,p.amount,p.account_id], 'payment_changed');
 }
 async function requireOther(ctx:Ctx,actor:string){
   if(actor===ctx.tx.actor||!await ctx.db.prepare(ACTOR).bind(actor).first())throw new ApiError('forbidden','distinct active owner/admin required','maker_checker');
@@ -106,13 +106,13 @@ async function checkCreditRefund(ctx:Ctx,v:ApprovalFacts,p:Payment,excludeApprov
     // credit left by a to_credit reversal of this same payment (voided paid invoice): the allocation must be one that reversal released
     const rq="SELECT 1 FROM payment_reversals r JOIN payment_reversal_receipts s ON s.id=r.id JOIN payment_allocation_reversals x ON x.reversal_id=r.id WHERE r.id=?1 AND r.payment_id=?2 AND r.mode='to_credit' AND x.allocation_id=?3";
     if(!await ctx.db.prepare(rq).bind(l.source_id,p.id,a[0]!.allocation_id).first())return conflict('refund credit does not match allocation','refund_credit_unavailable');
-    ctx.tx.assert(rq,[l.source_id,p.id,a[0]!.allocation_id]);
+    ctx.tx.assert(rq,[l.source_id,p.id,a[0]!.allocation_id], 'refund_changed');
   }else{
     const q="SELECT 1 FROM credit_notes n JOIN payment_allocations a ON a.invoice_id=n.invoice_id WHERE n.id=?1 AND a.id=?2 AND a.payment_id=?3 AND a.deleted_at IS NULL";
     if(!await ctx.db.prepare(q).bind(l.source_id,a[0]!.allocation_id,p.id).first())return conflict('refund credit does not match allocation','refund_credit_unavailable');
-    ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id]);
+    ctx.tx.assert(q,[l.source_id,a[0]!.allocation_id,p.id], 'refund_changed');
   }
-  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND a.id<>?5 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[l.id,p.family_id,p.currency,v.amount,excludeApprovalId]);
+  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND a.id<>?5 AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[l.id,p.family_id,p.currency,v.amount,excludeApprovalId], 'credit_lot_changed');
 }
 // QA-I15: the 0029/0037/0038 insert guards reject these cases with one opaque trigger error; name the cause before writing.
 const BLOCKERS:[string,string][]=[
@@ -126,7 +126,7 @@ const MANAGED="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=
 const ALLOCATION_COVER="SELECT 1 FROM json_each(?1) j JOIN payment_allocations a ON a.id=json_extract(j.value,'$.allocation_id') WHERE a.payment_id=?2 AND a.deleted_at IS NULL AND json_extract(j.value,'$.amount')>a.amount-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refunds r,json_each(r.allocations_json) x WHERE r.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND (NOT EXISTS(SELECT 1 FROM refund_cancellation_receipts rc WHERE rc.refund_id=r.id) OR (r.credit_lot_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM credit_lot_restores rz WHERE rz.refund_id=r.id)))),0)-COALESCE((SELECT SUM(json_extract(x.value,'$.amount')) FROM refund_approvals pa,json_each(pa.allocations_json) x WHERE pa.payment_id=?2 AND json_extract(x.value,'$.allocation_id')=a.id AND NOT EXISTS(SELECT 1 FROM refunds rr WHERE rr.approval_id=pa.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations pc WHERE pc.approval_id=pa.id)),0)";
 async function checkAllocationCover(ctx:Ctx,v:ApprovalFacts){
   if(await ctx.db.prepare(ALLOCATION_COVER).bind(v.allocations_json,v.payment_id).first())return conflict('refund allocation already reserved','duplicate_record');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+ALLOCATION_COVER+')',[v.allocations_json,v.payment_id]);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+ALLOCATION_COVER+')',[v.allocations_json,v.payment_id], 'payment_changed');
 }
 async function refundBlocker(ctx:Ctx,v:ApprovalFacts){
   const reversalLot=v.credit_lot_id!==null&&!!await ctx.db.prepare("SELECT 1 FROM credit_ledger WHERE id=?1 AND source_type='payment_reversal'").bind(v.credit_lot_id).first();
@@ -172,7 +172,7 @@ export async function cancelRefundApproval(ctx:Ctx,input:unknown):Promise<{appro
   if(role!=='owner'&&a.created_by!==ctx.tx.actor&&a.requester_actor!==ctx.tx.actor)throw new ApiError('forbidden','only the approver, the named recorder or an owner can cancel','not_permitted');
   if(await ctx.db.prepare('SELECT 1 FROM refund_approval_cancellations WHERE approval_id=?1').bind(approvalId).first())return {approval_id:approvalId,cancelled:true};
   if(await ctx.db.prepare('SELECT 1 FROM refunds WHERE approval_id=?1').bind(approvalId).first())return conflict('refund approval already used','duplicate_record');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE approval_id=?1)',[approvalId]);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM refunds WHERE approval_id=?1)',[approvalId], 'refund_changed');
   ctx.tx.run('INSERT INTO refund_approval_cancellations(approval_id,reason,cancelled_by,cancelled_at) VALUES(?1,?2,?3,?4)',[approvalId,reason,ctx.tx.actor,ctx.now.toISOString()],{entity:'refund_approval_cancellations',entityId:approvalId,action:'create',after:{approval_id:approvalId,reason}});
   try{await ctx.tx.commit();}catch(e){if(!knownConflict(e))throw e;return conflict('refund approval already used','duplicate_record');}
   return {approval_id:approvalId,cancelled:true};
@@ -197,7 +197,7 @@ export async function recordRefund(ctx:Ctx,input:unknown):Promise<{refund_id:str
   if(existing)return replay(existing,a,ctx.tx.actor);
   await checkCreditRefund(ctx,a,p,a.id);guard(ctx,role,p,a.created_by);
   const refundId=ulid(),at=ctx.now.toISOString(),active=await sourceEnabled(ctx.db,'refund');
-  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0]);
+  ctx.tx.assert("SELECT 1 FROM financial_source_types WHERE code='refund' AND active=?1",[active?1:0], 'ledger_account_changed');
   if(a.credit_lot_id!==null){await stageCorrection(ctx,'refund',refundId,'refund',a.currency,[{role:'family_credit',debit:a.amount,credit:0},{role:'cash',debit:0,credit:a.amount,...(p.account_id?{account_id:p.account_id}:{})}]);stageCreditEntry(ctx,'refund',refundId,a.credit_lot_id,a.currency,-a.amount);}
   else if(active)await stageNewRefundLedger(ctx,refundId,a);
   ctx.tx.run('INSERT INTO refunds(id,approval_id,payment_id,amount,currency,reason_code,allocations_json,idempotency_key_hash,created_at,created_by,credit_lot_id) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)',

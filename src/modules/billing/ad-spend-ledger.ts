@@ -21,7 +21,7 @@ async function mapping(ctx:Ctx){
   const category=await ctx.db.prepare("SELECT h.id AS version_id,h.account_id FROM financial_categories c JOIN financial_category_history h ON h.category_id=c.id JOIN ledger_accounts a ON a.id=h.account_id WHERE c.code=?1 AND c.category_type='expense' AND a.account_type='expense' AND a.active=1 AND h.active=1 AND h.version=(SELECT MAX(x.version) FROM financial_category_history x WHERE x.category_id=c.id)").bind(key).first<{version_id:string;account_id:string}>();
   const payable=await ctx.db.prepare("SELECT id FROM ledger_accounts WHERE code='expense_payable' AND account_type='liability' AND active=1").first<{id:string}>();
   if(!category||!payable)return conflict('advertising accounting mapping unavailable');
-  ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[AD_SPEND_CATEGORY_KEY,raw]);return {category,payable};
+  ctx.tx.assert('SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2',[AD_SPEND_CATEGORY_KEY,raw], 'settings_changed');return {category,payable};
 }
 async function checkReceipt(ctx:Ctx,e:AdSpendEntry,r:Receipt){
   const issue=await ctx.db.prepare("SELECT 1 FROM ledger_ad_spend_issues WHERE source_id=?1 LIMIT 1").bind(e.id).first();
@@ -45,8 +45,8 @@ async function post(ctx:Ctx,id:string,reason:string|null,why?:{reason:string}){
   else if(locked===null)return conflict('شهر الصرف مفتوح، فالمستند بيترحّل ترحيل عادي. اضغط «ترحيل» بدل التأجيل.','invalid_state');
   const day=reason===null?e.day:await deferralDay(ctx,e.day);
   const {category,payable}=await mapping(ctx);guardActor(ctx,actor);
-  ctx.tx.assert('SELECT 1 FROM ad_spend_entries WHERE id=?1 AND amount=?2 AND currency=?3 AND day=?4',[id,e.amount,e.currency,e.day]);
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ad_spend_postings WHERE id=?1)',[id]);
+  ctx.tx.assert('SELECT 1 FROM ad_spend_entries WHERE id=?1 AND amount=?2 AND currency=?3 AND day=?4',[id,e.amount,e.currency,e.day], 'ad_spend_changed');
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ad_spend_postings WHERE id=?1)',[id], 'ad_spend_changed');
   const debit=Math.max(e.amount,0),credit=Math.max(-e.amount,0),cur=e.currency;
   const j=await stageJournal(ctx,{source_type:'ad_spend',source_id:id,posting_kind:'spend',posting_date:day,currency:cur,reversal_of:null,lines:[{account_id:category.account_id,category_version_id:category.version_id,currency:cur,debit,credit,reverses_line_id:null},{account_id:payable.id,category_version_id:null,currency:cur,debit:credit,credit:debit,reverses_line_id:null}]});
   ctx.tx.run('INSERT INTO ad_spend_postings(id,journal_id,posting_date,category_version_id,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7)',[id,j.journal_id,day,category.version_id,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'ad_spend_postings',entityId:id,action:reason===null?'post':'defer',after:{journal_id:j.journal_id,spend_day:e.day,posting_date:day,category_version_id:category.version_id,reason_code:reason,amount:e.amount,currency:cur,backfill_reason:why?.reason??null}});

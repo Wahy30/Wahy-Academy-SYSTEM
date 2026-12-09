@@ -3,7 +3,7 @@ import { CURRENCIES,type Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
 import { cairoToday, beforePeriodFloor } from '../../shared/time';
 import { REASON_TEXT, reasonText } from '../../shared/reason-text';
-import { LIVE_FAMILY_SQL } from './queries';
+import { LIVE_FAMILY_SQL, assertFamilyLive } from './queries';
 import { FAMILY_AND_MERGED_SQL } from '../families/queries';
 import type { Ctx } from './service';
 import { conflict,invalid } from './validation';
@@ -28,7 +28,7 @@ async function readCap(ctx:Ctx,key:string,fallback:number){
   let cap:unknown=fallback;
   if(raw!==null){try{cap=JSON.parse(raw);}catch{return conflict('invalid invoice discount cap','invalid_state');}}
   if(typeof cap!=='number'||!Number.isSafeInteger(cap)||cap<0||cap>10000)return conflict('invalid invoice discount cap','invalid_state');
-  ctx.tx.assert("SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2",[key,raw]);
+  ctx.tx.assert("SELECT 1 WHERE (SELECT value_json FROM settings WHERE key=?1 AND deleted_at IS NULL) IS ?2",[key,raw], 'settings_changed');
   return cap;
 }
 export async function discountPolicy(ctx:Ctx,actor:string[]):Promise<DiscountPolicy>{
@@ -93,7 +93,7 @@ export const draftRow=(db:D1Database,id:string)=>db.prepare("SELECT d.*,h.status
 export const draftLines=async(db:D1Database,id:string)=>(await db.prepare('SELECT subscription_id,currency,amount,discount_mode,discount_value,line_discount,invoice_discount FROM invoice_draft_lines WHERE draft_id=?1 ORDER BY subscription_id').bind(id).all<DraftLine>()).results;
 export const draftInput=(d:DraftRow,lines:DraftLine[])=>({family_id:d.family_id,period_start:d.period_start,period_end:d.period_end,due_date:d.due_date,invoice_date:d.invoice_date,currency:d.currency,discount:{mode:d.discount_mode,value:d.discount_value},lines:lines.map(l=>({subscription_id:l.subscription_id,currency:l.currency,amount:l.amount,discount:{mode:l.discount_mode,value:l.discount_value}}))});
 export function guardDraft(ctx:Ctx,d:DraftRow){
-  ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status]);
+  ctx.tx.assert('SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND h.version=?3 AND h.status=?4',[d.id,d.family_id,d.version,d.status], 'invoice_draft_changed');
 }
 export function history(ctx:Ctx,id:string,version:number,status:DraftStatus,invoiceId:string|null=null,why:Reason|null=null,decision?:DiscountDecision){
   const h=ulid();ctx.tx.run('INSERT INTO invoice_draft_history(id,draft_id,version,status,invoice_id,reason_code,created_at,created_by,cap_bps,standard_cap_bps,actor_role,owner_override) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)',[h,id,version,status,invoiceId,why,ctx.now.toISOString(),ctx.tx.actor,decision?.cap_bps??null,decision?.standard_cap_bps??null,decision?.actor_role??null,decision?.owner_override??null],{entity:'invoice_draft_history',entityId:h,action:status,after:{draft_id:id,version,status,invoice_id:invoiceId,reason_code:why,...decision}});
@@ -112,7 +112,7 @@ async function lineCauses(ctx:Ctx,v:DraftFacts){
 export async function stageDraft(ctx:Ctx,v:DraftFacts,policy:DiscountPolicy,parent?:DraftRow,reference?:string){
   const decision=discountDecision(policy,v);if(v.cap_bps!==decision.cap_bps)return conflict('draft discount policy differs','record_changed');
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(v.family_id).first())return conflict('family unavailable','invalid_state');
-  ctx.tx.assert(LIVE_FAMILY_SQL,[v.family_id]);
+  assertFamilyLive(ctx.tx,v.family_id);
   // قرار 8 ديسمبر 2026 (اللجنة): التداخل مع فاتورة صادرة مش بيمنع إنشاء المسودة.
   // الحارس اتنقل للحظة الإصدار (stageInvoiceRows: 'invoice period already issued') وبانر الصفحة
   // بيقراه من draftIssueBlock، فالمسودة بتفضل قابلة للتعديل أو الإلغاء بدل ما تتقفل من أول خطوة.

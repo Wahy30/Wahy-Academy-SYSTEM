@@ -17,7 +17,7 @@ import { payrollVersion } from './payroll';
 
 const staffConflict=(e:unknown)=>/billing_staff_payroll_conflict|billing_staff_payroll_immutable|billing_payroll_conflict|billing_payroll_immutable|ledger_post_conflict|ledger_line_conflict|UNIQUE constraint failed: staff_payroll/i.test(String(e));
 const result=(e:StaffPayrollState)=>({payroll_id:e.payroll_id,version:e.version,journal_id:e.journal_id});
-function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}
+function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status], 'staff_payroll_changed');}
 /** سطر نسخة اعتماد/عكس: كل الحقائق متجمدة من المسودة، والاعتماد بيحمل طابعه (confirmed_at/by = created_at/by) زي ترايجر 0131. */
 function stageSettlement(ctx:Ctx,id:string,version:number,status:'confirmed'|'voided',e:StaffPayrollState,journal:string|null,category:string|null,day:string|null,reason:string|null,soleOwner:boolean){
   if(!Number.isSafeInteger(version)||version<1)return conflict('staff payroll version exhausted');

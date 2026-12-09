@@ -53,8 +53,8 @@ export async function createPrice(ctx: Ctx, input: unknown) {
   const args = [v.package_id, v.currency, v.effective_from];
   if (!await ctx.db.prepare(dup).bind(...args).first()) return conflict('a price for this package, currency and date already exists','duplicate_record');
   guardActor(ctx, actor);
-  ctx.tx.assert(dup, args);
-  ctx.tx.assert("SELECT 1 FROM packages WHERE id=?1 AND active=1 AND deleted_at IS NULL", [v.package_id]);
+  ctx.tx.assert(dup, args, 'price_changed');
+  ctx.tx.assert("SELECT 1 FROM packages WHERE id=?1 AND active=1 AND deleted_at IS NULL", [v.package_id], 'price_changed');
   const id = ulid(), at = ctx.now.toISOString();
   const row = { id, package_id: v.package_id, currency: v.currency as Currency, amount: v.amount, effective_from: v.effective_from };
   ctx.tx.run('INSERT INTO price_list (id,package_id,currency,amount,effective_from,created_at,created_by,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?6)',
@@ -74,8 +74,8 @@ export async function withdrawPrice(ctx: Ctx, id: string, input: unknown) {
   const free = 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE price_list_id=?1)';
   if (!await ctx.db.prepare(free).bind(id).first()) return conflict('price is used by a subscription');
   guardActor(ctx, actor);
-  ctx.tx.assert(free, [id]);
-  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND updated_at=?2 AND confirmed_at IS NULL AND deleted_at IS NULL', [id, p.updated_at]);
+  ctx.tx.assert(free, [id], 'price_changed');
+  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND updated_at=?2 AND confirmed_at IS NULL AND deleted_at IS NULL', [id, p.updated_at], 'price_changed');
   const at = ctx.now.toISOString();
   ctx.tx.run('UPDATE price_list SET deleted_at=?2,updated_at=?2 WHERE id=?1', [id, at], { entity: 'price_list', entityId: id, action: 'withdraw', before: p, after: { ...p, deleted_at: at, updated_at: at } });
   try { await ctx.tx.commit(); } catch (e) { if (e instanceof ApiError && e.code === 'conflict' || /billing_price_confirmation_/i.test(String(e))) return conflict('price conflict; reload'); throw e; }

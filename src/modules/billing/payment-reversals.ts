@@ -52,7 +52,7 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   if(ctx.tx.actor===p.created_by){
     if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','مسجل السداد لا يعكسه بنفسه','recorder_cannot_reverse');
     await guardDistinctConfirmer(ctx,p.created_by,p.created_by);
-  }else ctx.tx.assert("SELECT 1 FROM payments WHERE id=?1 AND created_by<>?2",[id,ctx.tx.actor]);
+  }else ctx.tx.assert("SELECT 1 FROM payments WHERE id=?1 AND created_by<>?2",[id,ctx.tx.actor], 'payment_changed');
   if(!await ctx.db.prepare(NO_REFUNDS).bind(id).first())return conflict('refunded payment cannot be reversed');
   const original=await ctx.db.prepare(ORIGINAL).bind(id).first<{id:string;posting_date:string}>();
   const dates=await ctx.db.prepare('SELECT original_date,posting_date,valid,deferred_journal_id FROM ledger_payment_posting_dates WHERE source_id=?1').bind(id).first<{original_date:string|null;posting_date:string|null;valid:number;deferred_journal_id:string|null}>();
@@ -61,19 +61,19 @@ export async function reversePayment(ctx:Ctx,input:unknown,defer=false){
   const instant=new Date(p.paid_at);
   if(!Number.isFinite(instant.getTime())||instant.toISOString()!==p.paid_at||dates.original_date!==cairoToday(instant))return conflict('original payment period locked or unavailable');
   const checks=["SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_payment_issues WHERE source_id=?1)","SELECT 1 WHERE (SELECT COUNT(*) FROM journal_entries WHERE source_type='payment' AND source_id=?1)=1"];
-  for(const q of checks){if(!await ctx.db.prepare(q).bind(id).first())return conflict('payment must reconcile before reversal');ctx.tx.assert(q,[id]);}
+  for(const q of checks){if(!await ctx.db.prepare(q).bind(id).first())return conflict('payment must reconcile before reversal');ctx.tx.assert(q,[id], 'payment_changed');}
   const allocations=(await ctx.db.prepare('SELECT id,invoice_id,amount,currency FROM payment_allocations WHERE payment_id=?1 AND deleted_at IS NULL ORDER BY id LIMIT 51').bind(id).all<Allocation>()).results;
   if(allocations.length<1||allocations.length>50||allocations.some(a=>a.currency!==cur||!Number.isSafeInteger(a.amount)||a.amount<=0)||allocations.reduce((s,a)=>s+BigInt(a.amount),0n)!==BigInt(p.amount))return conflict('payment allocation facts invalid');
   const invoices=new Map((await invoiceRows(ctx.db,allocations.map(a=>a.invoice_id))).map(i=>[i.id,i]));
-  guardActor(ctx,actor);ctx.tx.assert(PAYMENT+' AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.paid_at=?5',[id,p.family_id,cur,p.amount,p.paid_at]);ctx.tx.assert(NO_REFUNDS,[id]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)]);
+  guardActor(ctx,actor);ctx.tx.assert(PAYMENT+' AND p.family_id=?2 AND p.currency=?3 AND p.amount=?4 AND p.paid_at=?5',[id,p.family_id,cur,p.amount,p.paid_at], 'payment_changed');ctx.tx.assert(NO_REFUNDS,[id], 'refund_changed');
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)",[original.posting_date.slice(0,7)], 'period_locked');
   for(const a of allocations){
     // الحارس بيسبق أي كتابة، وبيرجع 409 برسالة عربية تشرح السبب والمسار البديل.
     if(await ctx.db.prepare(CREDIT_ON_INVOICE_SQL).bind(a.invoice_id).first())return conflict(REVERSAL_CREDIT_BLOCK);
     const i=invoices.get(a.invoice_id);
     if(!i||i.family_id!==p.family_id||i.currency!==cur||!Number.isSafeInteger(i.allocated)||i.allocated<a.amount||i.allocated>i.total||!await ctx.db.prepare(MANAGED).bind(i.id).first()||!await ctx.db.prepare(NO_CORRECTIONS).bind(i.id).first())return conflict('payment allocation requires reviewed correction');
-    await guardReconciledInvoice(ctx,i.id,true);ctx.tx.assert(MANAGED,[i.id]);ctx.tx.assert(NO_CORRECTIONS,[i.id]);ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,cur,i.total,i.status,i.allocated]);
-    ctx.tx.assert('SELECT 1 FROM payment_allocations WHERE id=?1 AND payment_id=?2 AND invoice_id=?3 AND amount=?4 AND currency=?5 AND deleted_at IS NULL',[a.id,id,a.invoice_id,a.amount,cur]);
+    await guardReconciledInvoice(ctx,i.id,true);ctx.tx.assert(MANAGED,[i.id], 'invoice_changed');ctx.tx.assert(NO_CORRECTIONS,[i.id], 'invoice_changed');ctx.tx.assert(ASSERT_INVOICE,[i.id,i.family_id,cur,i.total,i.status,i.allocated], 'invoice_changed');
+    ctx.tx.assert('SELECT 1 FROM payment_allocations WHERE id=?1 AND payment_id=?2 AND invoice_id=?3 AND amount=?4 AND currency=?5 AND deleted_at IS NULL',[a.id,id,a.invoice_id,a.amount,cur], 'payment_changed');
   }
   // Codex on PR #22: a cash correction credits the same cash-type account that received the payment (migration 0093 trigger pins it too).
   const cashLeg=mode==='cash_correction'?await ctx.db.prepare("SELECT l.account_id AS id FROM journal_lines l JOIN ledger_accounts a ON a.id=l.account_id WHERE l.entry_id=?1 AND a.is_cash_type=1 AND l.category_version_id IS NULL AND l.debit=?2 AND l.credit=0 AND l.reverses_line_id IS NULL LIMIT 1").bind(original.id,p.amount).first<{id:string}>():null;

@@ -26,9 +26,9 @@ export function payrollFacts(ctx:Ctx,input:unknown):PayrollFacts{
 }
 export async function guardPayrollTeacher(ctx:Ctx,id:string){
   if(!await ctx.db.prepare(TEACHER_EXISTS_SQL).bind(id).first())return conflict('payroll teacher unavailable');
-  ctx.tx.assert(TEACHER_EXISTS_SQL,[id]);
+  ctx.tx.assert(TEACHER_EXISTS_SQL,[id], 'payroll_changed');
 }
-export function guardPayroll(ctx:Ctx,e:PayrollState){ctx.tx.assert('SELECT 1 FROM payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}
+export function guardPayroll(ctx:Ctx,e:PayrollState){ctx.tx.assert('SELECT 1 FROM payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status], 'payroll_changed');}
 export function stagePayrollHistory(ctx:Ctx,id:string,version:number,status:PayrollState['status'],f:PayrollFacts,journal:string|null=null,category:string|null=null,day:string|null=null,reason:string|null=null,soleOwner=false){
   if(!Number.isSafeInteger(version)||version<1)return conflict('payroll version exhausted');
   const h=ulid();ctx.tx.run('INSERT INTO payroll_history(id,payroll_id,version,status,category_code,currency,amount,period_end,teacher_id,period_start,journal_id,category_version_id,posting_date,reason_code,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)',[h,id,version,status,f.category_code,f.currency,f.amount,f.period_end,f.teacher_id,f.period_start,journal,category,day,reason,ctx.now.toISOString(),ctx.tx.actor],{entity:'payroll_history',entityId:h,action:status,after:{payroll_id:id,version,status,category_code:f.category_code,currency:f.currency,amount:f.amount,period_start:f.period_start,period_end:f.period_end,journal_id:journal,category_version_id:category,posting_date:day,reason_code:reason,...(soleOwner?{confirmation_exception:'sole owner exception'}:{})}});
@@ -62,7 +62,7 @@ export async function payrollPaid(db:D1Database,id:string){
   const p=await db.prepare('SELECT COALESCE(SUM(amount),0) AS amount FROM payroll_payments WHERE payroll_id=?1').bind(id).first<{amount:number}>();
   const n=p?.amount??0;if(!Number.isSafeInteger(n)||n<0)return conflict('invalid payroll payment total');return n;
 }
-export function guardPayrollPaid(ctx:Ctx,id:string,n:number){ctx.tx.assert('SELECT 1 WHERE (SELECT COALESCE(SUM(amount),0) FROM payroll_payments WHERE payroll_id=?1)=?2',[id,n]);}
+export function guardPayrollPaid(ctx:Ctx,id:string,n:number){ctx.tx.assert('SELECT 1 WHERE (SELECT COALESCE(SUM(amount),0) FROM payroll_payments WHERE payroll_id=?1)=?2',[id,n], 'payroll_changed');}
 export function payrollPaymentInput(ctx:Ctx,input:unknown){
   const v=fields(input,['payroll_id','currency','amount','payment_date','idempotency_key']);
   return {payroll_id:sourceId(v.payroll_id),currency:currency(v.currency),amount:amount(v.amount),payment_date:payrollDay(ctx,v.payment_date),idempotency_key:v.idempotency_key};

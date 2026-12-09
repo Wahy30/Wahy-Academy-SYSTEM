@@ -14,7 +14,7 @@ export const def: ModuleDef = {
   routes: [
     { method:'POST', path:'/billing/payments', handler:'record', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    { method:'POST', path:'/billing/staff-members/:id/anonymize', handler:'staffAnonymize', permission:'billing.recordPayment' },
+    { method:'POST', path:'/billing/staff-members/:id/anonymize', handler:'staffAnonymize', permission:'billing.staffAnonymize' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     { method:'GET', path:'/billing/prices', handler:'listPricesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/prices', handler:'createPriceRoute', permission:'billing.recordPayment' },
@@ -60,7 +60,7 @@ export const def: ModuleDef = {
     { method:'POST', path:'/billing/credit-applications', handler:'applyCreditRoute', permission:'billing.recordPayment' },
     { method:'GET', path:'/billing/families/:id/credit', handler:'familyCredit', permission:'billing.recordPayment' },
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.recordPayment' },
+    { method:'GET', path:'/billing/ledger/health', handler:'ledgerHealth', permission:'billing.ledgerHealth' },
     // A05 ledger source switches: owner only (gate L); every change is audited with before/after.
     { method:'GET', path:'/billing/ledger/sources', handler:'ledgerSourcesRoute', permission:'billing.recordPayment' },
     { method:'POST', path:'/billing/ledger/sources/:code', handler:'setLedgerSourceRoute', permission:'billing.recordPayment' },

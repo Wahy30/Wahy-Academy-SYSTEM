@@ -1,10 +1,11 @@
 // 9 ديسمبر 2026 (قرار الأب): إعلان الراوت لازم يوصف الحارس الحقيقي.
 // (أ) المحاسب يقرا الإشعار الدائن اللي بيأكده. (ب) بوابة E للمصروفات مالك/أدمن بس.
-// (ج) إعلانات: anonymize → payroll.manage · ledger/health → system.health · اعتماد/رفض طلب الدفع → billing.paymentRequestApprove.
+// (ج) إعلانات: anonymize → billing.staffAnonymize · ledger/health → billing.ledgerHealth · اعتماد/رفض طلب الدفع → billing.paymentRequestApprove.
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { active, invoice, late, run } from './support/accounting-review-2';
 import { createCard, nextPhone, req, resetFamilies } from './support/families-harness';
 import { PERMISSIONS, ROLE_GRANTS } from '../src/contracts/permissions';
+import { def } from '../src/modules/billing/module';
 
 beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note'); });
 beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
@@ -53,11 +54,11 @@ describe('(ب) حركة المصروف المرحّل مالك/أدمن بس', (
   });
 });
 
-describe('(ج) الإعلانات بقت وصف الحارس الحقيقي', () => {
-  it('anonymize: المحاسب والمدرس 403، والمالك بيدخل البوابة', async () => {
-    expect((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'accountant', {})).status).toBe(403);
-    expect((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'teacher', {})).status).toBe(403);
-    expect([400, 404, 409]).toContain((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'owner', {})).status);
+describe('(ج) الإعلان يوصف الحارس بالحرف — صلاحيات صريحة', () => {
+  it('anonymize: المحاسب والإدارة والمدرس 403، والمالك بيدخل البوابة', async () => {
+    for (const role of ['accountant', 'admin', 'teacher'] as const)
+      expect((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, role, { reason: 'other' })).status, role).toBe(403);
+    expect([400, 404, 409]).toContain((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'owner', { reason: 'other' })).status);
   });
   it('ledger/health: المحاسب 403، والمالك والأدمن 200', async () => {
     expect((await req('GET', '/billing/ledger/health', 'accountant')).status).toBe(403);
@@ -75,5 +76,24 @@ describe('(ج) الإعلانات بقت وصف الحارس الحقيقي', ()
     expect(ROLE_GRANTS.admin['billing.paymentRequestApprove']).toBe('all');
     expect(ROLE_GRANTS.accountant['billing.paymentRequestApprove']).toBeUndefined();
     expect(ROLE_GRANTS.sales['billing.paymentRequestApprove']).toBeUndefined();
+  });
+});
+
+describe('(ج-٢) الصلاحيتان الصريحتان: الإعلان = الحارس', () => {
+  const route = (m: string, p: string) => def.routes.find((r) => r.method === m && r.path === p);
+  it('الراوتين بيعلنوا صلاحيتهم الصريحة، مش billing.recordPayment', () => {
+    expect(route('POST', '/billing/staff-members/:id/anonymize')?.permission).toBe('billing.staffAnonymize');
+    expect(route('GET', '/billing/ledger/health')?.permission).toBe('billing.ledgerHealth');
+  });
+  it('billing.staffAnonymize للمالك بس، وbilling.ledgerHealth للمالك والإدارة', () => {
+    for (const p of ['billing.staffAnonymize', 'billing.ledgerHealth']) expect(PERMISSIONS).toContain(p);
+    expect(ROLE_GRANTS.owner['billing.staffAnonymize']).toBe('all');
+    expect(ROLE_GRANTS.owner['billing.ledgerHealth']).toBe('all');
+    expect(ROLE_GRANTS.admin['billing.staffAnonymize']).toBeUndefined();
+    expect(ROLE_GRANTS.admin['billing.ledgerHealth']).toBe('all');
+    for (const role of ['accountant', 'sales', 'teacher', 'coordinator', 'marketing'] as const) {
+      expect(ROLE_GRANTS[role]['billing.staffAnonymize'], role).toBeUndefined();
+      expect(ROLE_GRANTS[role]['billing.ledgerHealth'], role).toBeUndefined();
+    }
   });
 });

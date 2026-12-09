@@ -79,6 +79,32 @@ export async function ledgerReadAuth(ctx:Ctx,allowStaged=false){return ledgerAut
  * وقاعدة المنشئ تفضل في guardDistinctConfirmer جوه confirmCreditNote.
  */
 export async function creditNoteApproveAuth(ctx:Ctx){return ledgerAuth(ctx,false,false,true);}
+
+/**
+ * إخفاء هوية موظف (قرار 9 ديسمبر 2026): الإعلان `billing.staffAnonymize` والحارس بيطابقه بالحرف — المالك بس.
+ * نفس شروط ledgerAuth القديمة (جلسة بشرية، الفاعل = المستخدم، مفيش معاملة مفتوحة، وسجل فاعل في الدفتر)،
+ * بس الصلاحية بقت صريحة عشان الإعلان ما يبقاش أوسع من الحارس.
+ */
+export async function staffAnonymizeAuth(ctx:Ctx){
+  const p=ctx.auth.principal;
+  // الصلاحية من منح الدور نفسه، مش من إعلان الراوت — الحارس مايتعلّقش بالبوابة اللي فوقه.
+  if(p.kind!=='user'||p.role!=='owner'||effectiveScope(p,'billing.staffAnonymize')!=='all'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','staff anonymize requires the owner','not_permitted');
+  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
+  return args;
+}
+/**
+ * صحة الدفتر (قرار 9 ديسمبر 2026): الإعلان `billing.ledgerHealth` للمالك والإدارة — قراءة تشخيصية، مش كتابة.
+ */
+export async function ledgerHealthAuth(ctx:Ctx){
+  const p=ctx.auth.principal;
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||effectiveScope(p,'billing.ledgerHealth')!=='all'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','ledger health requires the owner or an admin','not_permitted');
+  if(ctx.tx.pending!==0)return conflict('fresh ledger transaction required','invalid_state');
+  const args=[p.userId,p.role];
+  if(!await ctx.db.prepare(ACTOR).bind(...args).first())throw new ApiError('forbidden','ledger actor unavailable','not_permitted');
+  return args;
+}
 /** تريجر الفاعل (0188) بيرمي الكود ده لما الحساب مش من اللي ليهم حق كتابة المصروف — لازم يتحوّل 403 مش تعارض. */
 export const expenseActorForbidden=(e:unknown)=>/billing_expense_actor_forbidden/.test(String(e));
 /**

@@ -137,3 +137,6 @@ Reference: Odoo 19 [FormRenderer](https://github.com/odoo/odoo/blob/19.0/addons/
 
 ### Integration verification
 The teacher-create callback explicitly adapts the feature save signature; it does not pass the controller intent as a before-reload callback. Real Chromium fixture tests exercise the actual Teachers component, client PATCH acknowledgement, leave-to-list, conflict, and same-record Back. Fixture writes are in-memory only. The harness models the route callback via NavGuardProvider, not the entire authenticated App router.
+
+### Browser fixture correction
+The production build batches label catalogs via `GET /settings/labels?catalogs=...`, unlike the development/test single-catalog path. The failure snapshots from Visual QA run 48415897425 showed a loaded teacher breadcrumb but a read error instead of the editor. The fixture now implements both real response envelopes using the same catalog data and rejects unsupported catalogs. The browser regressions continue to require the actual loaded teacher profile, successful PATCH acknowledgement, conflict blocking, and local Back behavior. No production code or timeout was changed by this correction.

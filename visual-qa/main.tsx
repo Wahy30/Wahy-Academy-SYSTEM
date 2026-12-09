@@ -99,9 +99,17 @@ function json(payload: unknown, status = 200) {
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const raw = input instanceof Request ? input.url : String(input);
   const url = new URL(raw, window.location.origin);
+  // Production loadLabels batches simultaneous catalogs into a single request.
+  // Serve the real wire contract in both production and development modes.
+  if (url.pathname.endsWith('/settings/labels')) {
+    const names = (url.searchParams.get('catalogs') ?? '').split(',').filter(Boolean);
+    if (!names.length || names.some(name => !Object.hasOwn(teacherLabels, name))) return json({error:{code:'validation'}},400);
+    return json({catalogs:Object.fromEntries(names.map(name=>[name,teacherLabels[name as keyof TeacherLabels]]))});
+  }
   if (url.pathname.includes('/settings/labels/')) {
-    const name = url.pathname.split('/').at(-1);
-    return json({labels: name === 'teacher_genders' ? [{key:'male',label:'ذكر',default_label:'ذكر',customized:false},{key:'female',label:'أنثى',default_label:'أنثى',customized:false}] : []});
+    const name = url.pathname.split('/').at(-1) ?? '';
+    if (!Object.hasOwn(teacherLabels,name)) return json({error:{code:'not_found'}},404);
+    return json({labels:teacherLabels[name as keyof TeacherLabels]});
   }
   if (url.pathname.endsWith('/teachers/' + TEACHER_ID + '/suspensions')) return json([]);
   if (url.pathname.endsWith('/teachers/' + TEACHER_ID)) {

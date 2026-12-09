@@ -1,9 +1,10 @@
-import { ActionButton, LOCAL_ACTION, ScreenContainer, ViewContainer, DateField, LabelSelect, EmptyState, LoadingState, PageHeader, ErrorState, FormSection } from '../../../../web/ui';
+import { ActionButton, LOCAL_ACTION, ScreenContainer, ViewContainer, DateField, LabelSelect, EmptyState, LoadingState, PageHeader, ErrorState, FormSection, useToolbar } from '../../../../web/ui';
+import { ListView } from '../../../../web/list/ListView';
 import { DisabledReason, reasonAttrs } from '../../../../web/ui/disabled-reason';
 import '../billing.css';
 import { useEffect,useId,useRef,useState } from 'react';
 import { FormViewLayout, FormSheet, FormGrid, FormField, FormStatusbar, CheckField, TextField } from '../../../../web/form';
-import { SearchInput, useDebouncedValue } from '../../../../web/search';
+import { useDebouncedValue } from '../../../../web/search';
 import { RETRY_LABEL, registeredText } from '../../../../shared/error-text';
 import { useFinanceHeadingFocus } from '../useFinanceHeadingFocus';
 import { accessKey,canOpenPage } from '../../../../web/access';
@@ -50,18 +51,29 @@ function Screen({me,initialFamilyId,initialDraftId,onIssued}:{me:Me;initialFamil
   const pick=(id:string)=>{picked.current=true;setFamily(id);};
   const unpick=()=>{setFamily(null);window.history.replaceState(window.history.state,'','#/issueInvoice');};
   // initialDraftId: لينك «تعديل المسودة» بيحمّل مسودة محددة من الخادم بقيمها (Gemini 121) — والعنوان بيقول إنك بتعدّل مسودة قائمة مش فاتورة جديدة
-  return <ScreenContainer className="invoice-screen" width="reading"><ViewContainer view="form" dir="rtl"><PageHeader><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
-    {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family+':'+(initialDraftId??'')} me={me} id={family} draftId={initialDraftId} policy={p.resource.data} back={unpick} onIssued={onIssued}/>:<FormViewLayout flush={false} statusbar={<InvoiceSteps step={1}/>}><FormSheet><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></FormSheet></FormViewLayout>}
+  return <ScreenContainer className="invoice-screen" width="wide"><ViewContainer view="form" dir="rtl"><PageHeader><p>{initialDraftId?'مسودة قائمة بقيمها المحفوظة في النظام. التأكيد والإصدار من مراجعة المسودة بعد الحفظ.':'فاتورة مبيعات للأسرة عن اشتراكات محددة. مفيش تسجيل دفعة من الشاشة دي.'}</p></PageHeader>
+    {p.resource.status==='error'?<ReadFailure code={p.resource.code} message={p.resource.message} retry={p.reload}/>:p.resource.status!=='ready'?<div className="invoice-state"><LoadingState/></div>:family?<FamilyScreen key={family+':'+(initialDraftId??'')} me={me} id={family} draftId={initialDraftId} policy={p.resource.data} back={unpick} onIssued={onIssued}/>:<FormViewLayout record statusbar={<InvoiceSteps step={1}/>}><FormSheet><FamilyPicker me={me} restoreFocus={picked.current} onPick={pick}/></FormSheet></FormViewLayout>}
   </ViewContainer></ScreenContainer>;
 }
 function FamilyPicker({me,onPick,restoreFocus}:{me:Me;onPick:(id:string)=>void;restoreFocus:boolean}){
-  const [cursors,setCursors]=useState<string[]>([]),[search,setSearch]=useState('');
+  // كل صفحة بتعرف بدايتها من عدد صفوف اللي قبلها — مفيش حجم صفحة مخترع ولا أرقام مش حقيقية في الترقيم.
+  const [pages,setPages]=useState<{cursor:string|null;from:number}[]>([{cursor:null,from:1}]),[search,setSearch]=useState('');
   // بحث الاسم بالكومبوننت المشترك وعلى السيرفر على كل الأسر.
   const query=useDebouncedValue(search.trim());
-  useEffect(()=>{setCursors([]);},[query]);
-  const r=useResource(JSON.stringify([cursors,query]),s=>families(me,s,cursors.at(-1),query));
+  useEffect(()=>{setPages([{cursor:null,from:1}]);},[query]);
+  const cursor=pages.at(-1)!.cursor;
+  const r=useResource(JSON.stringify([cursor,query]),s=>families(me,s,cursor??undefined,query));
   const heading=useFinanceHeadingFocus('family-picker',restoreFocus);
-  return <section className="wahy-form-content"><h3 ref={heading} tabIndex={-1}>1 · اختيار الأسرة</h3><SearchInput label="بحث بالاسم" value={search} onChange={setSearch} placeholder="اكتب اسم الأسرة"/>{r.resource.status==='error'?<ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload}/>:r.resource.status!=='ready'?<LoadingState/>:<><div className="invoice-cards">{r.resource.data.rows.map(f=><article className="invoice-line" key={f.id}><strong title={f.id}>{f.name??'أسرة بدون اسم'}</strong><ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" ariaLabel={'اختيار الأسرة، '+(f.name??'أسرة بدون اسم')} label={<>اختيار الأسرة</>} onClick={()=>onPick(f.id)} /></article>)}</div>{!r.resource.data.rows.length&&<EmptyState message={query?'مفيش أسر مطابقة للبحث.':'مفيش أسر في الصفحة دي.'}/>}<div className="invoice-actions"><ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" action={{ visible: true, allowed: !(!cursors.length) }} label={<>السابقة</>} onClick={()=>setCursors(c=>c.slice(0,-1))} /><ActionButton shape="legacy" reasonVisible={false} className="invoice-secondary" action={{ visible: true, allowed: !(!r.resource.data.next) }} label={<>التالية</>} onClick={()=>{const next=r.resource.status==='ready'?r.resource.data.next:null;if(next)setCursors(c=>[...c,next]);}} /></div></>}</section>;
+  const rows=r.resource.status==='ready'?r.resource.data.rows:[],next=r.resource.status==='ready'?r.resource.data.next:null,from=pages.at(-1)!.from;
+  // ٩ ديسمبر ٢٠٢٦ (طلب أحمد): البحث والترقيم في شريط التحكم المشترك — الشاشة ما بترسمش ترقيم ولا بحث بنفسها.
+  useToolbar({
+    search:{label:'بحث بالاسم',value:search,onChange:setSearch,placeholder:'اكتب اسم الأسرة'},
+    pager:{from,to:from+Math.max(rows.length-1,0),canPrev:pages.length>1,canNext:!!next,onPrev:()=>setPages(p=>p.slice(0,-1)),onNext:()=>{if(next)setPages(p=>[...p,{cursor:next,from:from+rows.length}]);}},
+  },'family-picker:'+JSON.stringify([pages.length,query,r.resource.status,rows.length,next??null]));
+  return <section className="wahy-form-content"><h3 ref={heading} tabIndex={-1}>1 · اختيار الأسرة</h3>
+    {r.resource.status==='error'?<ReadFailure code={r.resource.code} message={r.resource.message} retry={r.reload}/>:r.resource.status!=='ready'?<LoadingState/>:
+      <ListView label="الأسر" rows={rows} rowKey={f=>f.id} tableLayout="responsive" tableRowLabel={f=>'اختيار الأسرة، '+(f.name??'أسرة بدون اسم')} onRowClick={f=>onPick(f.id)} empty={<EmptyState message={query?'مفيش أسر مطابقة للبحث.':'مفيش أسر في الصفحة دي.'}/>} columns={[{key:'name',label:'الأسرة',grow:true,rowHeader:true,render:f=><strong title={f.id}>{f.name??'أسرة بدون اسم'}</strong>}]} />}
+  </section>;
 }
 function FamilyScreen({me,id,draftId,policy:p,back,onIssued}:{me:Me;id:string;draftId?:string;policy:Policy;back:()=>void;onIssued?:(invoiceId:string)=>void}){
   const r=useResource(id,s=>familyData(me,id,s)),d=useResource(draftId??null,s=>readDraft(me,draftId!,s));

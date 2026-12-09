@@ -9,7 +9,7 @@ import { formatDate, todayInCairo } from '../../../web/format';
 import { moneyText } from '../../../shared/ui/money';
 import { bookingClash, bookingFamily, bookingPackages, bookingPrice, bookingSnapshot, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
 import { labelFor, WEEKDAYS } from '../../../web/labels';
-import { bookingDraft, bookingPlan, bookingMissing, canBackdateEntry, eligibleFamily, lessonsText, sameSlots } from './validation';
+import { bookingBlockReason, bookingDraft, bookingPlan, canBackdateEntry, eligibleFamily, lessonsText, sameSlots } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
 import { ScheduleEditor } from './ScheduleEditor';
@@ -115,18 +115,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح — والخطوة لازم تكون
   // موجودة على الشاشة فعلًا (D4): الزر بيتـرسم بنفس `lock.review` اللي النص بيوعد بيه.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
-  // B8-01: نوع المانع يحدد هل الزرار بيتضغط (بيانات ناقصة) ولا معطّل (قاعدة/تحميل).
-  const reasonKind:string|null=locked?'rule'
-    :!draft.family_id||!draft.child_id?'data'
-    :!draft.teacher_id?'data'
-    :!draft.package_id?'data'
-    :slotsNeeded>0&&draft.schedules.length!==slotsNeeded?'data'
-    :capacity.resource.status==='error'?'rule'
-    :capacity.resource.status!=='ready'?'loading'
-    :family&&!eligibleFamily(family)?'rule'
-    :!plan?(old&&!bookingMissing(draft,old)?'rule':'data')
-    :null;
-  const pressable=reasonKind==='data';
   const blockReason=lock.message?lock.message
     :!draft.family_id||!draft.child_id?'اختار الأسرة والطفل الأول.'
     :!draft.teacher_id?'اختار المدرس.'
@@ -135,7 +123,7 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     :capacity.resource.status==='error'?'فحص سعة المدرس فشل، اضغط «إعادة المحاولة» اللي فوق.'
     :capacity.resource.status!=='ready'?'استنى لحظة، بنجهز المواعيد المتاحة.'
     :family&&!eligibleFamily(family)?'الأسرة دي مش مؤهلة للحجز: مفيش أطفال مسجلين أو أوقفت التواصل.'
-    :!plan?(bookingMissing(draft,old)??(old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'راجع بيانات الاشتراك: الأسرة أو الطفل أو المدرس أو الباقة مش متطابقين مع اللي اتحمّل.'))
+    :!plan?bookingBlockReason(draft,{family,teacher,pkg,today:todayInCairo(),canBackdate:canBackdateEntry(me)},old)
     :null;
   return <Panel variant="card"><h3>{old?'تغيير الاشتراك':'اشتراك جديد'}</h3>{old&&<p className="hint">هيتعمل اشتراك جديد ويتقفل القديم. بداية الجديد من النهارده أو بداية القديم لو لسه مبدأش. الحصص الماضية مش هتتغير.</p>}
     <form noValidate ref={formRef} className="subscription-booking-form" onSubmit={e=>void submit(e)}><FamilyChildPicker me={me} familyId={draft.family_id} childId={draft.child_id} family={family} disabled={locked} fixed={!!old} onFamily={id=>setDraft(d=>({...d,family_id:id,child_id:'',tz:''}))} onChild={id=>update('child_id',id)}/>
@@ -151,6 +139,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {capacity.resource.status==='ready'?<CapacityWarning capacity={capacity.resource.data}/>:capacity.resource.status==='error'?<ErrorState code={capacity.resource.code} read network={capacity.resource.network} retry={capacity.reload}/>:teacher?<LoadingState/>:null}
     <CapacityOverride me={me} value={draft.override_reason} disabled={locked} onChange={v=>update('override_reason',v)}/>
     {invalid&&<ErrorState code="form_invalid"/>}<MutationError state={mutation.error}/>
-    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||(!!blockReason&&!pressable)} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
+    {mutation.busy&&<LoadingState/>}{blockReason&&<p className="hint" id="booking-block-reason" role="status">{blockReason}</p>}<div className="screen-actions"><ActionButton type="submit" shape="legacy" className="primary-action" disabled={mutation.busy||!!blockReason} title={blockReason??undefined} aria-describedby={blockReason?'booking-block-reason':undefined} label={old?'تأكيد تغيير الاشتراك':'تأكيد إنشاء الاشتراك'} onClick={e=>{if(blockReason){e.preventDefault();focusMissing();}}} /><ActionButton type="button" shape="legacy" disabled={mutation.busy} label="رجوع" onClick={onCancel} /></div></form>
     {lock.review&&<ActionButton shape="legacy" reasonVisible={false} label="مراجعة اشتراكات الطفل من النظام" action={LOCAL_ACTION} onClick={()=>void review()} />}</Panel>;
 }

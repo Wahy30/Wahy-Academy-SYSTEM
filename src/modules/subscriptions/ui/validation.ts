@@ -117,8 +117,10 @@ export function bookingPlan(d:BookingDraft,f:BookingFamily,t:Teacher,p:Package,a
 /** عدد الحصص بالعربي بالأرقام اللاتينية: حصة واحدة / حصتين / 3 حصص / 11 حصة. */
 export const lessonsText=(n:number):string=>n===1?'حصة واحدة':n===2?'حصتين':n<=10?`${n} حصص`:`${n} حصة`;
 /** B8-01: الخانة الناقصة نفسها بعد ما الأسرة والمدرس والباقة والجدول يتظبطوا. */
-export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
+export function bookingMissing(d:BookingDraft,old?:Subscription,opts?:{today:string;canBackdate:boolean}):string|null{
   if(!old&&!isIsoDate(d.start_date))return 'حدد تاريخ البداية (القاهرة).';
+  // البداية في الماضي محتاجة سبب مكتوب: دي كانت الحالة اللي بتوقف الناس، وكانت بتقع على النص الاحتياطي العام.
+  if(!old&&opts?.canBackdate&&d.start_date<opts.today&&!validBackdateReason(d.backdate_reason))return 'اكتب سبب الإدخال بأثر رجعي.';
   if(!old&&d.end_date&&(!isIsoDate(d.end_date)||d.end_date<=d.start_date))return 'تاريخ النهاية لازم يكون بعد تاريخ البداية.';
   if(!old&&!validCurrency(d.currency))return 'اختار عملة الاشتراك.';
   if(!isIanaZone(d.tz))return 'اكتب منطقة زمنية صحيحة، مثال: Africa/Cairo.';
@@ -126,6 +128,29 @@ export function bookingMissing(d:BookingDraft,old?:Subscription):string|null{
   if(new Set(d.schedules.map(slotKey)).size!==d.schedules.length)return 'فيه موعدين بنفس اليوم والوقت، غيّر واحد منهم.';
   if(d.override_reason&&!oneOf(d.override_reason,CAPACITY_OVERRIDE_KEYS))return 'اختار سبب تجاوز السعة من القائمة.';
   return null;
+}
+/** سبب تعطيل زرار التأكيد بالاسم (٩ ديسمبر ٢٠٢٦): كل حالة من حالات `bookingPlan` بترجّع null ليها
+ *  رسالة بتسمّي الحقل والخطوة. النص الاحتياطي القديم كان بيسمّي أربع حقول وهو مش عارف أي واحد ناقص،
+ *  فالموظف كان بيغيّر اختياراته ويضغط تاني ويقف مكانه. الشبكة الأخيرة بتقول إننا مش قادرين نجهّز
+ *  الاشتراك بالبيانات دي، ومش بتكذب. */
+export interface BookingBlockCtx{family:BookingFamily|null;teacher:Teacher|undefined;pkg:Package|undefined;today:string;canBackdate:boolean}
+export function bookingBlockReason(d:BookingDraft,c:BookingBlockCtx,old?:Subscription):string|null{
+  if(!old){
+    if(!c.family)return 'لسه بنحمّل بيانات الأسرة. استنى لحظة.';
+    if(!nonempty(d.family_id))return 'اختار الأسرة.';
+    if(c.family.id!==d.family_id)return 'الأسرة اللي اتحمّلت مش هي المختارة. حمّل الصفحة تاني واختار الأسرة من الأول.';
+    if(!nonempty(d.child_id))return 'اختار الطفل.';
+    if(!c.family.children.some(x=>x.id===d.child_id))return 'الطفل المختار مش من أطفال الأسرة دي. اختار الطفل من القايمة.';
+  }
+  if(!nonempty(d.teacher_id))return 'اختار المدرس.';
+  if(!c.teacher||c.teacher.id!==d.teacher_id)return 'المدرس المختار مش في القايمة المحمّلة. حمّل الصفحة تاني واختار المدرس.';
+  if(!validBookingTeacher(c.teacher))return 'المدرس المختار مش قابل للحجز (موقوف أو من غير حساب). اختار مدرس تاني.';
+  if(!nonempty(d.package_id))return 'اختار الباقة.';
+  if(!c.pkg||c.pkg.id!==d.package_id)return 'الباقة المختارة مش في القايمة المحمّلة. حمّل الصفحة تاني واختار الباقة.';
+  if(!c.pkg.active&&c.pkg.id!==old?.package?.id)return 'الباقة دي مش نشطة. اختار باقة نشطة.';
+  const missing=bookingMissing(d,old,{today:c.today,canBackdate:c.canBackdate});
+  if(missing)return missing;
+  return old?'مفيش تغيير في الاشتراك. عدّل المدرس أو الباقة أو المواعيد الأول.':'مش قادرين نجهّز الاشتراك بالبيانات دي. حمّل الصفحة تاني وجرب.';
 }
 export function bookingBody(p:BookingPlan):Record<string,unknown>{
   const common={teacher_id:p.teacher_id,package_id:p.package.id,tz:p.tz,...(p.end_date?{end_date:p.end_date}:{}),schedules:p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})),...(p.override_reason?{capacity_override_reason_key:p.override_reason}:{})};

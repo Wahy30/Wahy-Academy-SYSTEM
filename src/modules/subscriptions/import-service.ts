@@ -13,18 +13,18 @@ import { currentPrice, getPackage, IMPORT_DUPLICATE_SQL, IMPORT_NO_PRICE_MATCH_S
 const TABLE='import_subscription_rows', JOB='imports.subscription';
 const LIVE_FAMILY=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
 interface Row extends StagedRow {family_id:string;child_id:string;teacher_id:string;package_id:string;agreed_amount:number;currency:string;start_date:string;schedule_tz:string;schedules_json:string}
-function identifier(v:unknown):string {if(typeof v!=='string'||!v||v.length>80||!(/^[A-Za-z0-9_-]+$/).test(v))throw invalid();return v;}
-function amount(v:unknown):number {if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0)throw invalid();return v;}
-function date(v:unknown):string {if(!isIsoDate(v))throw invalid();return v as string;}
-function zone(v:unknown):string {if(!isIanaZone(v))throw invalid();return canonicalZone(v as string);}
+function identifier(v:unknown):string {if(typeof v!=='string'||!v||v.length>80||!(/^[A-Za-z0-9_-]+$/).test(v))throw invalid('field_invalid_format');return v;}
+function amount(v:unknown):number {if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0)throw invalid('field_invalid_format');return v;}
+function date(v:unknown):string {if(!isIsoDate(v))throw invalid('field_invalid_format');return v as string;}
+function zone(v:unknown):string {if(!isIanaZone(v))throw invalid('field_invalid_format');return canonicalZone(v as string);}
 function schedules(v:unknown,n:number) {
-  if(!Array.isArray(v)||v.some(x=>!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>k!=='weekday'&&k!=='start_local')))throw invalid();
+  if(!Array.isArray(v)||v.some(x=>!x||typeof x!=='object'||Array.isArray(x)||Object.keys(x).some(k=>k!=='weekday'&&k!=='start_local')))throw invalid('field_invalid_format');
   return schedulesInput(v,n);
 }
 // Same-session successful row or explicitly selected existing ID, never a name or a failed row.
 async function dependency(db:D1Database,tx:HandlerTx,importId:string,i:Input,kind:'child'|'teacher'){
   const explicit=i[kind+'_id'],ref=i[kind+'_row_number'];
-  if((explicit===undefined)===(ref===undefined))throw invalid();
+  if((explicit===undefined)===(ref===undefined))throw invalid('field_invalid_format');
   if(explicit!==undefined)return identifier(explicit);
   const table=kind==='child'?'import_child_rows':'import_teacher_rows',col=kind+'_id',row=rowNumber(ref);
   const sql='SELECT '+col+' AS id FROM '+table+" WHERE import_id=?1 AND row_number=?2 AND status='succeeded' AND deleted_at IS NULL AND "+col+' IS NOT NULL';
@@ -38,7 +38,7 @@ export const stageSubscription:RouteHandler=async c=>{
   if(!importId)throw new ApiError('not_found',REASON_TEXT.import_session_expired, 'import_session_expired');
   const s=await stageInput(c,'subscriptions'),i=s.input,db=s.db,tx=s.tx;
   // Unconfirmed, owner to confirm: active only; explicit zero allowed; ambiguous date/currency rejected.
-  if(i.status!==undefined&&i.status!=='active')throw invalid();
+  if(i.status!==undefined&&i.status!=='active')throw invalid('field_invalid_format');
   const agreed=amount(i.agreed_amount),currency=oneOf(i.currency,CURRENCIES,'currency'),start=date(i.start_date),tz=zone(i.tz);
   const childId=await dependency(db,tx,importId,i,'child'),teacherId=await dependency(db,tx,importId,i,'teacher'),packageId=identifier(i.package_id);
   const child=await getChildRef(db,childId),teacher=await getTeacher(db,teacherId),pkg=await getPackage(db,packageId);

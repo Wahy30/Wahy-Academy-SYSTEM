@@ -1,4 +1,5 @@
 import { categoryLabel } from './account-labels';
+import { REASON_TEXT } from '../../shared/reason-text';
 // Phase E2. Atomic expense recognition, cash settlement and exact historical void.
 import type { Currency } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -101,7 +102,7 @@ export async function voidExpense(ctx:Ctx,input:unknown){
   const confirmer=await ctx.db.prepare("SELECT created_by FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed'").bind(id,version).first<{created_by:string}>();
   if(!confirmer)return conflict('expense confirmation changed','record_changed');
   if(confirmer.created_by===ctx.tx.actor){
-    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden','المعتمد لا يلغي اعتماده بنفسه');
+    if(!SOLE_OWNER_SELF_APPROVAL)throw new ApiError('forbidden', REASON_TEXT.maker_checker, 'maker_checker');
     await guardDistinctConfirmer(ctx,confirmer.created_by,confirmer.created_by);
   }
   ctx.tx.assert("SELECT 1 FROM expense_history WHERE expense_id=?1 AND version=?2 AND status='confirmed' AND created_by=?3",[id,version,confirmer.created_by]);
@@ -118,7 +119,7 @@ function balance(e:ExpenseState,paid:number){
 /** Separate least-privilege detail read; the original ledger drill-down and every write retain ledgerAuth. */
 export async function requireExpenseRead(ctx: Ctx) {
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||!expenseAllowed('read',p.role,permission=>effectiveScope(p,permission))) throw new ApiError('forbidden','ledger administration required');
+  if(p.kind!=='user'||!expenseAllowed('read',p.role,permission=>effectiveScope(p,permission))) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   await ledgerAuth(ctx,false,false,true);
 }
 export async function readExpenseDocument(ctx: Ctx,input: unknown) {

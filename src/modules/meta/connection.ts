@@ -18,7 +18,7 @@ const ID='meta',TABLE='integration_credentials';
 type Stored={revision:string;account_ciphertext:string;token_ciphertext:string|null;test_job_id:string|null};
 type TestJob={status:string;cursor:string|null};
 const unavailable=():never=>{throw new ApiError('internal',REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable');};
-const invalid=():never=>{throw new ApiError('validation','invalid meta credentials');};
+const invalid=():never=>{throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'credentials');};
 const conflict=():never=>{throw new ApiError('conflict','meta connection changed or unavailable', 'record_changed');};
 const read=(db:D1Database)=>db.prepare('SELECT revision,account_ciphertext,token_ciphertext,test_job_id FROM integration_credentials WHERE id=?1').bind(ID).first<Stored>();
 const readTest=async(env:Env,s:Stored)=>s.test_job_id?env.DB.prepare("SELECT status,cursor FROM jobs WHERE id=?1 AND type=?2 AND deleted_at IS NULL AND json_extract(payload_json,'$.revision')=?3 AND json_extract(payload_json,'$.mapping_fingerprint')=?4").bind(s.test_job_id,META_CONNECTION_JOB,s.revision,await metaMappingFingerprint(env)).first<TestJob>():null;
@@ -26,8 +26,8 @@ const tested=(j:TestJob|null)=>j?.status==='done'&&j.cursor==='connected';
 const readAllowed=(env:Env)=>env.APP_ENV==='local'||metaLiveReadReady(env);
 const pullAllowed=(env:Env)=>env.APP_ENV==='local'||metaLivePullReady(env);
 async function owner(ctx:Ctx,write=false){
-  const p=ctx.auth.principal;if(ctx.auth.permission!=='settings.manage'||ctx.auth.scope!=='all'||p.kind!=='user'||p.role!=='owner'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','owner required');
-  const user=await getUserRef(ctx.db,p.userId);if(!user?.active||user.role!=='owner')throw new ApiError('forbidden','owner required');
+  const p=ctx.auth.principal;if(ctx.auth.permission!=='settings.manage'||ctx.auth.scope!=='all'||p.kind!=='user'||p.role!=='owner'||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
+  const user=await getUserRef(ctx.db,p.userId);if(!user?.active||user.role!=='owner')throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if(write)ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL,[p.userId,'owner']);
 }
 function guard(tx:HandlerTx,s:Stored|null){
@@ -154,7 +154,7 @@ export async function spendSnapshot(ctx: Ctx, env: Env) {
 
 export async function spendPeriod(ctx: Ctx, env: Env, from: string, to: string): Promise<MetaSpendPeriod> {
   await owner(ctx);
-  if (!validMetaSpendPeriod(from, to)) throw new ApiError('validation', 'invalid Meta spend period');
+  if (!validMetaSpendPeriod(from, to)) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'period');
   const verified = await verifiedConnection(env);
   const client = verified?.connectedClient;
   if (!client?.latestCompletedDay || !client.fetchSpendPeriod) return conflict();
@@ -164,7 +164,7 @@ export async function spendPeriod(ctx: Ctx, env: Env, from: string, to: string):
   const endsOnCairoToday = to === cairoToday(ctx.now);
   const reportEnd = endsOnCairoToday && to > account_today ? account_today : to;
   if (reportEnd > account_today || from > reportEnd) {
-    throw new ApiError('validation', 'period has dates after the current account date');
+    throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'period');
   }
   const observed = await client.fetchSpendPeriod(from, reportEnd);
   const spendByDate = new Map(observed.map(day => [day.date, day.spend]));

@@ -5,6 +5,7 @@
 // - قاعدة الـ race: أي UPDATE بيعتمد على قيمة اتقرت ← tx.expect + `WHERE updated_at = ?`.
 // - المهام (التذكيرات، المهلة، العرض، إعادة الحجز) مش هنا — وحدة tasks بتعملها من الأحداث (الكاتب الوحيد لـ tasks).
 // مفيش log لأي بيانات شخصية.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError, type Authorization } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -41,8 +42,8 @@ export interface Ctx {
 
 // ---------- تحقق المدخلات ----------
 
-const fail = (m: string): never => {
-  throw new ApiError('validation', m);
+const fail = (m: string, field?: string): never => {
+  throw new ApiError('validation', m, 'field_invalid_format', field);
 };
 const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const me = (auth: Authorization): string | null => (auth.principal.kind === 'user' ? auth.principal.userId : null);
@@ -170,7 +171,7 @@ async function getTrialScoped(db: D1Database, auth: Authorization, trialId: stri
     .prepare(`SELECT * FROM trials WHERE id = ? AND deleted_at IS NULL AND ${s.sql}`)
     .bind(trialId, ...s.params)
     .first<TrialRow>();
-  if (!row) throw new ApiError('not_found', 'trial not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return row;
 }
 
@@ -217,9 +218,9 @@ const cairoMidnight = (date: string) => zonedToUtc(date, '00:00', CAIRO_TZ).toIS
 /** المدرس اللي الحجز أو العرض هيبقى عليه — المدرس (own) ← ملفه بس. */
 async function teacherFor(ctx: Ctx, teacherId: string): Promise<TeacherRow> {
   const t = await getTeacher(ctx.db, teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
+  if (!t) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (ctx.auth.scope === 'own' && ctx.auth.principal.kind === 'user' && ctx.auth.principal.role === 'teacher') {
-    if ((await teacherIdByUser(ctx.db, ctx.auth.principal.userId)) !== teacherId) throw new ApiError('not_found', 'teacher not found');
+    if ((await teacherIdByUser(ctx.db, ctx.auth.principal.userId)) !== teacherId) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   }
   return t;
 }
@@ -251,7 +252,7 @@ async function clientZone(ctx: Ctx, q: { client_tz?: string; family_id?: string 
   }
   if (!q.family_id) return null;
   const famAuth = authorize(ctx.auth.principal, 'families.read');
-  if (!famAuth) throw new ApiError('forbidden', 'families.read required for family_id');
+  if (!famAuth) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const f = await getFamilyScoped(ctx.db, famAuth, await canonicalFamilyId(ctx.db, q.family_id));
   return f.timezone;
 }
@@ -330,7 +331,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // TASKS.md:109 previously reopened lost on booking; protect opt-out without changing ordinary opted-out bookings.
   const stage = (await computeStage(db, p.familyId)).stage_key;
-  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', 'مينفعش تحجز تجربة للأسرة دي لأن بياناتها اتخفت أو طلبت توقف التواصل معاها. كلّم المالك لو لازم تحجز.');
+  if (family.anonymized_at || (stage === 'lost' && family.contact_opt_out !== 0)) throw new ApiError('conflict', REASON_TEXT.invalid_state, 'invalid_state');
   if (stage === 'disqualified') throw new ApiError('conflict', 'family is disqualified; trials cannot be booked', 'family_disqualified');
   tx.assert(CANONICAL_FAMILY_SQL, [p.familyId]);
   tx.assert(CHILD_IN_FAMILY_SQL, [p.childId, p.familyId]);
@@ -340,7 +341,7 @@ async function checkPlacement(ctx: Ctx, p: Placement, excludeTrialId?: string) {
 
   // المدرس: نشط ومربوط بحساب نشط (مراجعة مهمة ٥) — وقت الـ commit كمان.
   const t = await getTeacher(db, p.teacherId);
-  if (!t) throw new ApiError('not_found', 'teacher not found');
+  if (!t) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (!(await bookable(db, t.id))) throw new ApiError('conflict', 'teacher is inactive or has no linked active teacher account', 'teacher_not_linked');
   tx.assert(BOOKABLE_TEACHER_SQL, [p.teacherId]);
 
@@ -383,13 +384,13 @@ function insertTrial(ctx: Ctx, p: Placement, rescheduledFromId: string | null): 
 export async function book(ctx: Ctx, input: Input) {
   const { db } = ctx;
   const child = await getChildRef(db, id(input.child_id, 'child_id'));
-  if (!child) throw new ApiError('not_found', 'child not found');
+  if (!child) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const familyId = await canonicalFamilyId(db, child.family_id);
   if (familyId !== child.family_id) throw new ApiError('conflict', 'family is being merged; retry', 'record_gone');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Conditional own guard only; current sales trials.write is all (permissions.ts:126; TASKS.md:96).
   const family = ctx.auth.scope === 'own' ? await getFamilyScoped(db,ctx.auth,familyId) : await getFamily(db,familyId);
-  if (!family) throw new ApiError('not_found', 'family not found');
+  if (!family) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const p: Placement = {
     childId: child.id,
     familyId,

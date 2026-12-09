@@ -6,7 +6,7 @@ import { readJsonObject } from '../../shared/body';
 import * as s from './service';
 
 type C = Parameters<RouteHandler>[0];
-const ctx = (c: C): s.Ctx => { if (!c.var.auth) throw new ApiError('unauthorized', 'login required'); return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() }; };
+const ctx = (c: C): s.Ctx => { if (!c.var.auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again'); return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() }; };
 const secure = (run: RouteHandler): RouteHandler => async (c) => { c.header('Cache-Control', 'no-store'); return run(c); };
 const empty = async (c: C) => { if (c.req.raw.body && Object.keys(await readJsonObject(c.req.raw)).length) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date'); };
 

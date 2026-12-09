@@ -82,7 +82,7 @@ it('٥ غلط ثم الكلمة الصح ← ٤٢٩ ونص القفل فيه ا�
   const text = JSON.stringify(blocked.json);
   expect(text).toContain('مقفول مؤقتًا');
   expect(text).toContain('٥ دقايق');
-  expect(text).toContain('too_many_attempts');
+  expect(text).toContain('account_locked');
   // محاولة تانية جوه نفس النافذة لازم تقول «الحساب»، مش «الشبكة» (كانت بتقول شبكة لأن keys[0] هو الـIP).
   const again = await send('POST', '/auth/login', { body: { username: u.username, password: PW }, ip: '198.51.100.146' });
   expect(again.status).toBe(429);

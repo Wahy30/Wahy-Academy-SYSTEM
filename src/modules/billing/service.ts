@@ -282,7 +282,7 @@ export async function invoiceDocument(ctx:Ctx,id:string){
     // مسودة: لسه متصدرتش، مفيش صورة. بنرجّع حالتها بس (من التاريخ، آخر نسخة).
     // family_id مع الحالة: دايالوج المسودة بيقدّم زر «فتح شاشة الإصدار» للأسرة صاحبة المسودة (طلب أحمد ٢:٢٠ ص)
     const d=await ctx.db.prepare('SELECT h.status AS status,h.invoice_id AS invoice_id,d.family_id AS family_id,d.reference AS reference FROM invoice_draft_history h JOIN invoice_drafts d ON d.id=h.draft_id WHERE h.draft_id=?1 ORDER BY h.version DESC LIMIT 1').bind(id).first<{status:string;invoice_id:string|null;family_id:string;reference:string|null}>();
-    if(!d)throw new ApiError('not_found','invoice not found');
+    if(!d)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
     return {draft:{status:d.status,invoice_id:d.invoice_id,family_id:d.family_id,reference:d.reference}}; // المرجع من العمود بس: مسودة بلا مرجع مخزن ← null والشاشة بتقول «مسودة» (رِلي المنسق 7:35 م)
   }
   const lines=(await ctx.db.prepare(`SELECT l.subscription_id AS subscription_id,l.amount AS amount,l.discount_amount AS discount_amount,c.name AS child_name,p.key AS package_key

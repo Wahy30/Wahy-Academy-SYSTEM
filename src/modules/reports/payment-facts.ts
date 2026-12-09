@@ -3,6 +3,7 @@
 // No provenance/completeness, reconciliation, frozen membership or disclosure certification.
 // Money logic reviewed by ChatGPT only, not an independent human review.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { cairoToday } from '../../shared/time';
 import { CASH_ACCOUNT_CODES } from '../billing/ledger-reports';
@@ -27,7 +28,7 @@ export function firstNativeCurrencyPayments(first:readonly FirstPaymentFact[]):F
 const conflict=(message:string):never=>{throw new ApiError('conflict',message,'report_data_inconsistent');};
 function cutoff(iso:string):[string,string]{
   const at=new Date(iso);
-  if(typeof iso!=='string'||!Number.isFinite(at.getTime())||at.toISOString()!==iso||!/^\d{4}-/.test(iso))throw new ApiError('validation','cutoff must be a valid UTC ISO instant');
+  if(typeof iso!=='string'||!Number.isFinite(at.getTime())||at.toISOString()!==iso||!/^\d{4}-/.test(iso))throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'cutoff');
   return [iso,cairoToday(new Date(at.getTime()-1))];
 }
 // Both actual observation time and the Cairo posting day must be before the exclusive cutoff.

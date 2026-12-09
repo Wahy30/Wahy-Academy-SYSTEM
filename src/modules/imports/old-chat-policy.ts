@@ -1,5 +1,6 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { HandlerTx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { stagingOutboundAllowed } from '../../integrations/outbound-guard';
@@ -9,7 +10,7 @@ export type Provider='off'|'fake'|'workers_ai';
 export interface OldChatConfig { provider:Provider; daily_neurons:number }
 export function ownerId(auth:Authorization|null,permission:'imports.oldChats.manage'|'settings.manage'='imports.oldChats.manage') {
   const p=auth?.principal;
-  if(auth?.permission!==permission||auth.scope!=='all'||p?.kind!=='user'||p.role!=='owner')throw new ApiError('forbidden','owner session required');
+  if(auth?.permission!==permission||auth.scope!=='all'||p?.kind!=='user'||p.role!=='owner')throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   return p.userId;
 }
 export function assertOwner(tx:HandlerTx,id:string){tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role='owner'",[id]);}
@@ -27,4 +28,4 @@ export async function readOldChatConfig(env:Env):Promise<OldChatConfig>{
 }
 // حكم جاهزية واحد بيشمل مفتاح الإرسال المشترك: المحول والإعدادات والاستئناف كلهم على نفس النتيجة — مفيش "جاهز" معروض أو إعادة جدولة والإرسال مقفول فعليا.
 export function providerReady(env:Env,c:OldChatConfig){return c.provider==='fake'?env.APP_ENV==='local':c.provider==='workers_ai'&&deploymentReady(env)&&stagingOutboundAllowed(env);}
-export function uploadEnvironment(env:Env){if(env.APP_ENV!=='local'&&!deploymentReady(env))throw new ApiError('forbidden','historical import not enabled');}
+export function uploadEnvironment(env:Env){if(env.APP_ENV!=='local'&&!deploymentReady(env))throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');}

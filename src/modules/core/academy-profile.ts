@@ -1,5 +1,6 @@
 // بيانات الأكاديمية (الاسم، الشعار، التواصل) محفوظة في settings وكل المستندات بتقراها من هنا.
 import type { RouteHandler } from '../../contracts/module';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ulid } from '../../shared/ulid';
 import { boundedBody, commitStage, invalid } from '../imports/common';
 import { assertOwner, ownerId } from '../imports/old-chat-policy';
@@ -17,7 +18,7 @@ export const academyProfileSet: RouteHandler = async c => {
   const id = ownerId(c.var.auth, 'settings.manage'), before = await readAcademyProfile(c.env.DB);
   // PATCH = دمج جزئي فوق المحفوظ. الحقل الغائب بيفضل زي ما هو، واللوجو مش بيتصفّر لو مش مبعوت.
   const input = patchProfile(before, await boundedBody(c));
-  if (!input) throw invalid();
+  if (!input) throw invalid('field_invalid_format');
   const at = new Date().toISOString(), tx = c.var.tx;
   assertOwner(tx, id);
   tx.run('INSERT INTO settings(id,key,value_json,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?4) ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json,updated_at=excluded.updated_at,deleted_at=NULL',
@@ -43,14 +44,14 @@ function sniffImage(b: Uint8Array): 'image/png' | 'image/jpeg' | 'image/webp' | 
 export const academyLogoUpload: RouteHandler = async (c) => {
   const id = ownerId(c.var.auth, 'settings.manage');
   const b = await readJsonObject(c.req.raw, 'image');
-  if (Object.keys(b).some((k) => k !== 'data_base64')) throw invalid();
+  if (Object.keys(b).some((k) => k !== 'data_base64')) throw invalid('field_invalid_format');
   const b64 = (b as Record<string, unknown>).data_base64;
-  if (typeof b64 !== 'string' || !/^[A-Za-z0-9+/=\r\n]+$/.test(b64) || b64.length > LOGO_MAX_BYTES * 2) throw invalid();
+  if (typeof b64 !== 'string' || !/^[A-Za-z0-9+/=\r\n]+$/.test(b64) || b64.length > LOGO_MAX_BYTES * 2) throw invalid('field_invalid_format');
   let bytes: Uint8Array;
-  try { bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)); } catch { throw invalid(); }
+  try { bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)); } catch { throw invalid('field_invalid_format'); }
   const mime = sniffImage(bytes);
-  if (!mime) throw new ApiError('validation', 'image must be PNG, JPG or WebP');
-  if (!bytes.byteLength || bytes.byteLength > LOGO_MAX_BYTES) throw new ApiError('validation', 'image too large');
+  if (!mime) throw new ApiError('validation', REASON_TEXT.media_type_unsupported, 'media_type_unsupported');
+  if (!bytes.byteLength || bytes.byteLength > LOGO_MAX_BYTES) throw new ApiError('validation', REASON_TEXT.body_too_large, 'body_too_large');
   const assetId = ulid(), at = new Date().toISOString(), tx = c.var.tx;
   assertOwner(tx, id);
   tx.run('INSERT INTO academy_assets (id, kind, mime, bytes, byte_size, created_at, created_by, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?6)',
@@ -69,10 +70,10 @@ export const academyLogoServe: RouteHandler = async (c) => {
   const r = /^[0-9A-HJKMNP-TV-Z]{26}$/.test(id)
     ? await c.env.DB.prepare("SELECT mime, bytes FROM academy_assets WHERE id = ?1 AND kind = 'logo' AND deleted_at IS NULL").bind(id).first<{ mime: string; bytes: unknown }>()
     : null;
-  if (!r) throw new ApiError('not_found', 'not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   // D1 بيرجع الـ BLOB ArrayBuffer أو Uint8Array أو مصفوفة أرقام حسب الطبقة — نوحّدها هنا.
   const raw = r.bytes;
   const bytes = raw instanceof ArrayBuffer ? new Uint8Array(raw) : raw instanceof Uint8Array ? raw : Array.isArray(raw) ? Uint8Array.from(raw as number[]) : null;
-  if (!bytes || !bytes.byteLength) throw new ApiError('not_found', 'not found');
+  if (!bytes || !bytes.byteLength) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return new Response(bytes, { headers: { 'content-type': r.mime, 'cache-control': 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'" } });
 };

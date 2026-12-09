@@ -68,7 +68,7 @@ export async function withdrawPrice(ctx: Ctx, id: string, input: unknown) {
   if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) return invalid('invalid price reference');
   const actor = await ledgerAuth(ctx), v = fields(input, ['expected_updated_at']);
   const p = await ctx.db.prepare('SELECT id,package_id,currency,amount,effective_from,updated_at,confirmed_at FROM price_list WHERE id=?1 AND deleted_at IS NULL').bind(id).first<{ id: string; updated_at: string; confirmed_at: string | null }>();
-  if (!p) throw new ApiError('not_found', 'price unavailable');
+  if (!p) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (p.confirmed_at !== null) return conflict('confirmed price cannot be withdrawn');
   if (v.expected_updated_at !== p.updated_at) return conflict('price changed; reload');
   const free = 'SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM subscriptions WHERE price_list_id=?1)';

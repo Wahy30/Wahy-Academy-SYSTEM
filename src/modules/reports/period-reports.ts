@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // T10-06: read-only composition of existing operational reports.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { CAIRO_TZ, cairoToday, addDays } from '../../shared/time';
 import { getUserRef } from '../core/queries';
@@ -36,9 +37,9 @@ async function authorize(ctx:Ctx) {
   requireAll(ctx.auth);
   const p=ctx.auth.principal;
   if(p.kind!=='user'||!['owner','admin','marketing'].includes(p.role)||effectiveScope(p,'reports.read')!=='all')
-    throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+    throw new ApiError('forbidden', REASON_TEXT.report_role_unavailable, 'report_role_unavailable');
   const user=await getUserRef(ctx.db,p.userId);
-  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden','التقرير ده مش متاح لدور حسابك. كلّم المالك لو محتاجه.');
+  if(!user?.active||user.role!==p.role)throw new ApiError('forbidden', REASON_TEXT.report_role_unavailable, 'report_role_unavailable');
 }
 
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
@@ -75,7 +76,7 @@ function monthlyHoursView(h:Hours|null) {
 
 export async function weeklyReport(ctx:Ctx,q:Params,now=new Date()) {
   await authorize(ctx);
-  if(Object.keys(q).length!==0)throw new ApiError('validation','weekly report accepts no query parameters');
+  if(Object.keys(q).length!==0)throw new ApiError('validation', REASON_TEXT.query_invalid, 'query_invalid');
   const period=weeklyPeriod(now);
   return {...META,report:'weekly' as const,as_of:now.toISOString(),period,...await readFunnel(ctx,period)};
 }
@@ -83,7 +84,7 @@ export async function weeklyReport(ctx:Ctx,q:Params,now=new Date()) {
 export async function monthlyReport(ctx:Ctx,q:Params,now=new Date()) {
   await authorize(ctx);
   const period=Object.keys(q).length===0?monthlyPeriod(now):boundsForMonth(monthParam(q));
-  if(period.to>cairoToday(now))throw new ApiError('validation','monthly report requires a completed Cairo month');
+  if(period.to>cairoToday(now))throw new ApiError('validation', REASON_TEXT.invalid_state, 'invalid_state');
   const month=period.from.slice(0,7),previous_month=addDays(period.from,-1).slice(0,7),previous_period=boundsForMonth(previous_month);
   const [currentFunnel,previousFunnel,currentHours,previousHours]=await Promise.all([
     readFunnel(ctx,period),readFunnel(ctx,previous_period),readHours(ctx.db,month),readHours(ctx.db,previous_month),

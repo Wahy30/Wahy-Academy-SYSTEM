@@ -1,6 +1,7 @@
 // الأسماء المعروضة (CLAUDE.md §٣ و§٧): المفتاح ثابت في الكود، والاسم المعروض من settings.
 // ممنوع أي منطق يعتمد على الاسم — الاسم للعرض بس. تغييره مبيلمسش المفتاح.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { STAGE_KEYS, TASK_TYPE_KEYS, type StageKey } from '../../contracts/types';
 import { ulid } from '../../shared/ulid';
@@ -70,7 +71,7 @@ export interface LabelView {
 
 function catalogOf(name: string): (typeof LABEL_CATALOGS)[LabelCatalog] {
   const c = (LABEL_CATALOGS as Record<string, (typeof LABEL_CATALOGS)[LabelCatalog]>)[name];
-  if (!c) throw new ApiError('not_found', 'unknown catalog');
+  if (!c) throw new ApiError('not_found', REASON_TEXT.field_unknown, 'field_unknown', 'catalog');
   return c;
 }
 
@@ -92,9 +93,10 @@ export async function getLabels(db: D1Database, catalog: string): Promise<LabelV
 /** تغيير الاسم المعروض لمفتاح موجود. المفتاح لازم يكون من الكود — الاسم مبيتقبلش كمفتاح. */
 export async function setLabel(db: D1Database, tx: Tx, catalog: string, key: string, input: Record<string, unknown>, now: Date): Promise<LabelView> {
   const c = catalogOf(catalog);
-  if (!c.keys.includes(key)) throw new ApiError('not_found', 'unknown key');
+  if (!c.keys.includes(key)) throw new ApiError('not_found', REASON_TEXT.field_unknown, 'field_unknown', 'key');
   const label = typeof input.label === 'string' ? input.label.trim() : '';
-  if (!label || label.length > LABEL_MAX) throw new ApiError('validation', `label required (max ${LABEL_MAX})`);
+  if (!label) throw new ApiError('validation', REASON_TEXT.field_required, 'field_required', 'label');
+  if (label.length > LABEL_MAX) throw new ApiError('validation', REASON_TEXT.field_too_long, 'field_too_long', 'label');
   const sk = labelSettingKey(catalog as LabelCatalog, key);
   const before = (await getLabels(db, catalog)).find((l) => l.key === key)!;
   const at = now.toISOString();

@@ -29,7 +29,7 @@ export async function resolvePhones(db:D1Database,tx:HandlerTx,phones:string[]) 
 }
 export const stageFamily: RouteHandler = async c => {
   const s = await stageInput(c,'families'), i = s.input;
-  if (i.phone===undefined || i.phone===null || i.phone==='') throw invalid();
+  if (i.phone===undefined || i.phone===null || i.phone==='') throw invalid('field_invalid_format');
   const raw = [i.phone,i.phone2,i.phone3,i.phone4,i.phone5].filter(v=>v!==undefined&&v!==null&&v!=='');
   const phones = contactsInput(raw.map(phone=>({phone}))).map(p=>p.phone_e164);
   const source=oneOf(i.source_key,SOURCE_KEYS,'source_key',true), step=text(i.next_step,'next_step',300,true), stepAt=nextStepAt(i.next_step_at,s.now), assigneeId=await assignee(s.db,s.auth,i.assignee_id);

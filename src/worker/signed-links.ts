@@ -2,6 +2,7 @@
 // بمفتاح مشتق من INTEGRATION_ENC_KEY (نفس الـ secret الوحيد على السيرفر — قاعدة v2.3). مبيتخزنش في D1 ولا في jobs ولا الأحداث:
 // أي حد عنده الـ id بس ميقدرش يعمل التوكن. التحقق بمقارنة ثابتة الوقت.
 import { b64url, fromB64url, timingSafeEqual } from '../shared/crypto';
+import { REASON_TEXT } from '../shared/reason-text';
 import { integrationKeyAvailable } from '../integrations/credential-crypto';
 import type { Env } from './env';
 import { ApiError } from '../contracts/api';
@@ -48,5 +49,5 @@ export const signedLinkGuard: RouteGuard = async (c) => {
   // JSON غلط أو media غلط ← نفس رسالة الـ parser المشترك (validation) قبل أي حكم على التوكن.
   const body = await readJsonObject(c.req.raw);
   const ok = (await verifyLink(c.env, 'unsubscribe', body.t)) ?? (await verifyLink(c.env, 'portal_login', body.t));
-  if (!ok) throw new ApiError('unauthorized', 'invalid link');
+  if (!ok) throw new ApiError('unauthorized', REASON_TEXT.link_invalid, 'link_invalid');
 };

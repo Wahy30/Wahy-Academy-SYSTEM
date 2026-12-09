@@ -78,10 +78,10 @@ export const INVOICE_LINE_KIND:typeof INVOICE_LINE_KINDS[number]='tuition';
 export async function issueInvoice(ctx:Ctx,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if(ctx.tx.pending!==0)throw new ApiError('conflict','invoice issuance requires a fresh transaction', 'record_changed');
   const actor=ctx.tx.actor,actorArgs=[p.userId,p.role];
-  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first())throw new ApiError('forbidden','invoice issuer unavailable');
+  if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first())throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const v=normalize(input,cairoToday(ctx.now)),family=v.family_id;
   if(!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('family unavailable','invalid_state');
   const key=await sha256('invoice:key:'+v.idempotency_key);
@@ -212,7 +212,7 @@ export async function draftIssueBlock(db:D1Database,draftId:string):Promise<stri
 export async function stageDraftInvoiceIssuance(ctx:Ctx,draftId:string,input:unknown):Promise<Receipt>{
   requireScope(ctx.auth,'billing.recordPayment');
   const p=ctx.auth.principal;
-  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden','invoice issuance requires human administration');
+  if(p.kind!=='user'||(p.role!=='owner'&&p.role!=='admin')||ctx.tx.actor!=='user:'+p.userId)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const actorArgs=[p.userId,p.role],v=normalize(input,cairoToday(ctx.now)),family=v.family_id;
   if(!await ctx.db.prepare(ACTOR_SQL).bind(...actorArgs).first()||!await ctx.db.prepare(LIVE_FAMILY_SQL).bind(family).first())return conflict('invoice issuance unavailable','invalid_state');
   ctx.tx.assert("SELECT 1 FROM invoice_drafts d JOIN invoice_draft_state h ON h.draft_id=d.id WHERE d.id=?1 AND d.family_id=?2 AND d.currency=?3 AND d.period_start=?4 AND d.period_end=?5 AND d.due_date=?6 AND d.subtotal=?7 AND d.discount_total=?8 AND d.total=?9 AND h.status='draft'",[id(draftId),family,v.currency,v.period_start,v.period_end,v.due_date,v.subtotal,v.discount_total,v.total]);

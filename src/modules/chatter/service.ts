@@ -5,6 +5,7 @@
 // - `meta` بيانات منظمة مش نص حر: `[{field,label,from,to}]` للعرض بنفس شكل أودو وتقدر تتقري آليًا.
 // - الشاتر مش لحظي (مفيش bus): الواجهة بتعيد الجلب بعد كل إجراء.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Permission } from '../../contracts/permissions';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { scopeWhere } from '../families/queries';
@@ -148,7 +149,7 @@ function targetAccess(auth:Authorization,entityType:EntityType,entityId:string,w
 }
 async function requireTarget(ctx:Ctx,entityType:EntityType,entityId:string,write:boolean):Promise<Predicate>{
   const target=targetAccess(ctx.auth,entityType,entityId,write);
-  if(!await ctx.db.prepare(target.sql).bind(...target.params).first())throw new ApiError('not_found','record not found');
+  if(!await ctx.db.prepare(target.sql).bind(...target.params).first())throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return target;
 }
 
@@ -300,7 +301,7 @@ export async function remove(ctx: Ctx, entityType: EntityType, entityId: string,
   const row = await ctx.db.prepare('SELECT id,entity_type,entity_id,kind,body,created_by,deleted_at FROM entity_messages WHERE id=?1').bind(messageId).first<{
     id: string; entity_type: EntityType; entity_id: string; kind: Kind; body: string; created_by: string; deleted_at: string | null;
   }>();
-  if (!row || row.entity_type !== entityType || row.entity_id !== entityId) throw new ApiError('not_found', 'message not found');
+  if (!row || row.entity_type !== entityType || row.entity_id !== entityId) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (row.deleted_at) return { id: messageId, deleted: true };
   if (row.kind === 'system') throw new ApiError('forbidden', 'system entries cannot be deleted', 'not_permitted');
   const role = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.role : null;

@@ -1,4 +1,5 @@
 import { ApiError, type Authorization } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
 import { REASON_TEXT } from '../../shared/reason-text';
 import { readJsonObject } from '../../shared/body';
 import type { HandlerCtx, HandlerTx, JobRecord, RouteHandler } from '../../contracts/module';
@@ -12,11 +13,11 @@ export const PERSONAL = { import_teacher_rows: ['name'], import_family_rows: ['p
 // Booking/money snapshots are structured `other` in the privacy registry, but still temporary and sensitive.
 export const CLEAR_FIELDS = { ...PERSONAL, import_subscription_rows: ['agreed_amount','currency','start_date','schedule_tz','schedules_json'] } as const;
 const MAX_AGE = 24 * 60 * 60 * 1000, CLEANUP_LIMIT = 50;
-export const invalid = () => new ApiError('validation', 'invalid import row');
+export const invalid = (reason: ApiErrorReason, field?: string) => new ApiError('validation', 'invalid import row', reason, field);
 export const conflict = () => new ApiError('conflict', 'import row or dependency changed', 'record_changed');
 export function importUser(auth: Authorization | null): string {
   const p = auth?.principal;
-  if (auth?.permission !== 'imports.manage' || auth.scope !== 'all' || p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'import administrator session required');
+  if (auth?.permission !== 'imports.manage' || auth.scope !== 'all' || p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   return p.userId;
 }
 export async function jobAuth(db: D1Database, createdBy: string | null): Promise<Authorization | null> {
@@ -28,25 +29,25 @@ export function assertImporter(tx: HandlerTx, userId: string) {
   tx.assert("SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')", [userId]);
 }
 function object(v: unknown): Input {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid();
+  if (!v || typeof v !== 'object' || Array.isArray(v)) throw invalid('field_invalid_format');
   return v as Input;
 }
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 export const boundedBody=(c:Parameters<RouteHandler>[0]):Promise<Input>=>readJsonObject(c.req.raw,'import');
 export function rowNumber(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1 || v > 100000) throw invalid();
+  if (typeof v !== 'number' || !Number.isSafeInteger(v) || v < 1 || v > 100000) throw invalid('value_out_of_range');
   return v;
 }
 export async function stageInput(c: Parameters<RouteHandler>[0], kind: ImportKind) {
   const userId = importUser(c.var.auth), body = await boundedBody(c), cells = object(body.cells);
-  if (Object.keys(body).some(k => k !== 'row_number' && k !== 'cells')) throw invalid();
+  if (Object.keys(body).some(k => k !== 'row_number' && k !== 'cells')) throw invalid('field_unknown');
   const row = rowNumber(body.row_number), importId = c.req.param('importId'), db = c.env.DB, tx = c.var.tx;
   const mapping: [string, readonly string[]][] = Object.entries(COLUMN_MAPPING[kind]), allowed = new Set<string>(mapping.flatMap(([, keys]) => [...keys]));
-  if (Object.keys(cells).some(k => !allowed.has(k))) throw invalid();
+  if (Object.keys(cells).some(k => !allowed.has(k))) throw invalid('field_unknown');
   const input: Input = {};
   for (const [key, aliases] of mapping) {
     const supplied = aliases.filter(a => Object.prototype.hasOwnProperty.call(cells,a));
-    if (supplied.length > 1) throw invalid();
+    if (supplied.length > 1) throw invalid('field_invalid_format');
     if (supplied.length) input[key] = cells[supplied[0]!];
   }
   const session = await db.prepare("SELECT id FROM imports WHERE id=?1 AND type='current_students' AND status='open' AND deleted_at IS NULL AND created_by=?2").bind(importId,'user:'+userId).first();
@@ -112,7 +113,7 @@ export function statusRoute(table:ImportTable): RouteHandler {
       const sql="SELECT CASE WHEN status='succeeded' THEN 'succeeded' ELSE 'failed' END AS outcome, CASE WHEN status='succeeded' THEN NULL ELSE COALESCE(reason_key,'unknown_reason') END AS reason_key, COUNT(*) AS n FROM "+table+" WHERE import_id=(SELECT import_id FROM "+table+visible+") AND created_by=?2 AND deleted_at IS NULL AND status IN ('succeeded','failed','erased') GROUP BY 1,2";
       const [row,groups]=await db.batch([detail,db.prepare(sql).bind(id,actor)]);
       const result=row!.results[0] as Record<string,unknown>|undefined;
-      if(!result)throw new ApiError('not_found','import row not found');
+      if(!result)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
       let succeeded_count=0,failed_count=0;const reasons:[string,number][]=[];
       for(const g of groups!.results as {outcome:'succeeded'|'failed';reason_key:string|null;n:number}[]){
         if(g.outcome==='succeeded')succeeded_count+=g.n;
@@ -121,7 +122,7 @@ export function statusRoute(table:ImportTable): RouteHandler {
       return c.json({...result,succeeded_count,failed_count,failed_reasons:Object.fromEntries(reasons)});
     }
     const result = await detail.first();
-    if (!result) throw new ApiError('not_found','import row not found');
+    if (!result) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
     return c.json(result);
   };
 }

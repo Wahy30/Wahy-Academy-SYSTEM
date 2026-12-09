@@ -1,4 +1,5 @@
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteHandler } from '../../contracts/module';
 import * as s from './service';
 import { decisionMetrics as readDecisionMetrics } from './decision-route';
@@ -8,7 +9,7 @@ import { readSystemHealth } from './system-health';
 
 type C = Parameters<RouteHandler>[0];
 const ctx = (c: C): s.Ctx => {
-  if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
+  if (!c.var.auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   return { db: c.env.DB, auth: c.var.auth };
 };
 export const funnel: RouteHandler = async (c) => c.json(await s.funnel(ctx(c), c.req.queries()));

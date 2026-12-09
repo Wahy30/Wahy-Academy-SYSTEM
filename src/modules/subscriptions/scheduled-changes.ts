@@ -2,6 +2,7 @@
 // والـ sweep (كل ٥ دقايق) بيطبقه في يومه عبر **نفس** دوال change/stop — مش نسخة تانية من الشرط.
 // التطبيق بيكتب في الأثر إن التغيير كان مجدول من قبل ومين جدوله وامتى، عشان قاري السجل بعدين
 // يفرّق بين تغيير عادي وتغيير اتظبط قبلها بأسابيع.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import type { Tx } from '../../contracts/module';
 import { cairoToday, isIsoDate } from '../../shared/time';
@@ -77,7 +78,7 @@ export async function scheduleChange(ctx: Ctx, subId: string, input: Input) {
     .prepare(`SELECT id, status, updated_at FROM subscriptions WHERE id = ?1 AND deleted_at IS NULL`)
     .bind(subId)
     .first<{ id: string; status: string; updated_at: string }>();
-  if (!sub) throw new ApiError('not_found', 'الاشتراك مش موجود.');
+  if (!sub) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (sub.status !== 'active' && sub.status !== 'paused') {
     throw new ApiError('conflict', 'مينفعش تجدول تغيير على اشتراك ' + sub.status + '.', 'invalid_state');
   }
@@ -129,7 +130,7 @@ export async function cancelScheduledChange(ctx: Ctx, changeId: string, input: I
     .prepare(`SELECT ${ROW_COLUMNS} FROM subscription_scheduled_changes WHERE id = ?1`)
     .bind(changeId)
     .first<ScheduledChangeRow>();
-  if (!row) throw new ApiError('not_found', 'التغيير المجدول مش موجود.');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (row.status !== 'scheduled') {
     throw new ApiError('conflict', 'التغيير المجدول ده حالته ' + row.status + '، مينفعش يتلغي.', 'invalid_state');
   }

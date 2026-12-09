@@ -3,6 +3,7 @@
 // - السجل (email_log) مفيهوش عنوان ولا نص: العنوان والاسم بيتقروا من الكارت وقت الإرسال بس.
 // - أسرة عليها contact_opt_out (CLAUDE.md §٧ قاعدة ٨) أو اتخفت أو اتقفلت ← مبيتبعتلهاش حاجة. كل إيميل متابعة فيه لينك إلغاء.
 import { ApiError, type Authorization } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
 import { REASON_TEXT } from '../../shared/reason-text';
 import type { EventHandler, HandlerCtx, JobRunner, PeriodicHook, RouteHandler, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
@@ -28,13 +29,13 @@ type TemplateKey = (typeof TEMPLATE_KEYS)[number];
 type Kind = 'followup' | 'payment_link' | 'overdue_reminder';
 type Skip = 'opt_out' | 'no_email' | 'family_closed' | 'family_anonymized' | 'not_configured' | 'disabled' | 'stale' | 'replied';
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 
 // ===== القوالب (المالك والإدارة) =====
 function admin(ctx: Ctx) {
   const p = ctx.auth.principal;
-  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'administration required');
+  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 export async function listTemplates(ctx: Ctx) {
   admin(ctx);
@@ -42,18 +43,18 @@ export async function listTemplates(ctx: Ctx) {
 }
 export async function updateTemplate(ctx: Ctx, key: string, input: Record<string, unknown>) {
   admin(ctx);
-  if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) throw new ApiError('not_found', 'template not found');
-  if (Object.keys(input).some((k) => k !== 'subject' && k !== 'body')) invalid('unexpected fields');
+  if (!(TEMPLATE_KEYS as readonly string[]).includes(key)) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
+  if (Object.keys(input).some((k) => k !== 'subject' && k !== 'body')) invalid('unexpected fields', 'field_unknown');
   const row = await ctx.db.prepare('SELECT id, category, subject, body, updated_at FROM email_templates WHERE template_key = ?1 AND deleted_at IS NULL').bind(key).first<{ id: string; category: string; subject: string; body: string; updated_at: string }>();
-  if (!row) throw new ApiError('not_found', 'template not found');
+  if (!row) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   // PATCH = دمج جزئي: الحقل اللي مش مبعوت بيفضل زي ما هو (مش بيترجع فاضي ويكسر القالب).
   const subject = input.subject === undefined ? row.subject : typeof input.subject === 'string' ? input.subject.trim() : '';
   const body = input.body === undefined ? row.body : typeof input.body === 'string' ? input.body.trim() : '';
-  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters');
-  if (!body || body.length > 4000) invalid('body: up to 4000 characters');
+  if (!subject || subject.length > 150 || /[\r\n]/.test(subject)) invalid('subject: one line, up to 150 characters', 'field_too_long', 'subject');
+  if (!body || body.length > 4000) invalid('body: up to 4000 characters', 'field_too_long', 'body');
   // إيميل تسويقي من غير لينك إلغاء = مخالفة (CAN-SPAM) — بنرفضه.
-  if (row.category === 'marketing' && !body.includes('{unsubscribe_link}')) invalid('marketing emails must keep {unsubscribe_link}');
-  if ((key === 'payment_link' || key === 'portal_login') && !body.includes('{link}')) invalid('this email must keep {link}');
+  if (row.category === 'marketing' && !body.includes('{unsubscribe_link}')) invalid('marketing emails must keep {unsubscribe_link}', 'field_required', 'body');
+  if ((key === 'payment_link' || key === 'portal_login') && !body.includes('{link}')) invalid('this email must keep {link}', 'field_required', 'body');
   ctx.tx.expect('email_templates', row.id, row.updated_at);
   ctx.tx.run('UPDATE email_templates SET subject = ?2, body = ?3, updated_by = ?4, updated_at = ?5 WHERE id = ?1 AND updated_at = ?6', [row.id, subject, body, ctx.tx.actor, ctx.now.toISOString(), row.updated_at],
     { entity: 'email_templates', entityId: row.id, action: 'update', before: { subject: row.subject }, after: { subject, body_length: body.length } });
@@ -250,7 +251,7 @@ export const unsubscribe: RouteHandler = async (c) => {
   const b = await readJsonObject(c.req.raw);
   if (Object.keys(b).some((k) => k !== 't')) throw new ApiError('validation', REASON_TEXT.client_out_of_date, 'client_out_of_date');
   const familyId = await verifyLink(c.env, 'unsubscribe', b.t);
-  if (!familyId) throw new ApiError('unauthorized', 'invalid link');
+  if (!familyId) throw new ApiError('unauthorized', REASON_TEXT.link_invalid, 'link_invalid');
   const live = await c.env.DB.prepare('SELECT 1 FROM families WHERE id = ?1').bind(familyId).first();
   if (live) {
     c.var.tx.emit('family.optOutRequested', { familyId, source: 'email_unsubscribe' });

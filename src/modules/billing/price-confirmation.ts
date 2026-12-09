@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Money logic reviewed by ChatGPT and Gemini only, not an independent human review.
 import { env as workerEnv } from 'cloudflare:workers';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
 import { fields,ledgerAuth,guardActor } from './ledger-common';
@@ -11,7 +12,7 @@ interface Price {id:string;package_id:string;currency:Currency;amount:number;eff
 const PRICE_SQL='SELECT id,package_id,currency,amount,effective_from,updated_at,confirmed_by,confirmed_at FROM price_list WHERE id=?1 AND deleted_at IS NULL';
 // Existing seeds have stable textual IDs (pl_staging_*), not ULIDs.
 function priceId(v:unknown):string{if(typeof v!=='string'||!/^[A-Za-z0-9_.:-]{1,128}$/.test(v))return invalid('invalid price reference');return v;}
-async function price(db:D1Database,id:string){const p=await db.prepare(PRICE_SQL).bind(id).first<Price>();if(!p)throw new ApiError('not_found','price unavailable');return p;}
+async function price(db:D1Database,id:string){const p=await db.prepare(PRICE_SQL).bind(id).first<Price>();if(!p)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');return p;}
 export async function readPriceConfirmation(ctx:Ctx,id:unknown){await ledgerAuth(ctx);return price(ctx.db,priceId(id));}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Only the live owner can attest to the exact displayed price version; no client-supplied actor or confirmation time.

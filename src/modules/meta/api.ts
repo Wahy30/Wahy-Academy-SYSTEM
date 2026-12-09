@@ -7,7 +7,7 @@ import { readJson, readJsonObject } from '../../shared/body';
 import { connectionStatus, saveConnection, queueConnectionTest, disconnectConnection, syncStatus as loadSyncStatus, spendSnapshot, spendPeriod } from './connection';
 type C=Parameters<RouteHandler>[0];
 const ctx=(c:C):s.Ctx=>{
-  if(!c.var.auth) throw new ApiError('unauthorized','login required');
+  if(!c.var.auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   return {db:c.env.DB,tx:c.var.tx,auth:c.var.auth,now:new Date()};
 };
 export const list:RouteHandler=async c=>c.json(await s.list(ctx(c),c.req.queries()));
@@ -30,7 +30,7 @@ const secure=(run:RouteHandler, allowed: readonly string[] = []):RouteHandler=>a
     }
     return await run(c);
   } catch(e) {
-    if (e instanceof ApiError) throw new ApiError(e.code,'meta connection unavailable');
+    if (e instanceof ApiError) throw new ApiError(e.code,'meta connection unavailable','unexpected');
     throw new ApiError('internal',REASON_TEXT.meta_connection_unavailable, 'meta_connection_unavailable');
   }
 };

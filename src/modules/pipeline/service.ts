@@ -22,7 +22,7 @@ export interface Ctx {
 }
 
 const fail = (m: string): never => {
-  throw new ApiError('validation', m);
+  throw new ApiError('validation', m, 'field_invalid_format');
 };
 const me = (auth: Authorization): string | null => (auth.principal.kind === 'user' ? auth.principal.userId : null);
 const isStage = (v: unknown): v is StageKey => typeof v === 'string' && (STAGE_KEYS as readonly string[]).includes(v);

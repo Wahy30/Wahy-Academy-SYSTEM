@@ -16,7 +16,7 @@ import { CANONICAL_FAMILY_SQL, familyIdByPhone, getFamilyScoped, isAnonymized, m
 import type { Ctx } from './service';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
-const invalid = (m: string, reason?: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const SYSTEM_AUTH: Authorization = { principal: { kind: 'service', tokenId: 'respondio', scopes: [] }, permission: 'families.write', scope: 'all' };
 
 /** التوزيع بالدور: المبيعات النشطين، اللي اتسندله أقل كروت في آخر ٣٠ يوم ياخد الجديد. مفيش مبيعات ← الإدارة ثم المالك. */
@@ -109,7 +109,7 @@ export const onPrioritySuggested: EventHandler<'family.prioritySuggested'> = asy
 
 /** الموظف بيأكد الاقتراح (priority = المقترح) أو بيتجاهله — الاتنين بيمسحوا الاقتراح. */
 export async function decidePrioritySuggestion(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
-  if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss');
+  if (input.decision !== 'accept' && input.decision !== 'dismiss') invalid('decision: accept / dismiss', 'field_invalid_format', 'decision');
   requireExpectedUpdatedAt(input.expected_updated_at);
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   if (!f.priority_suggested) throw new ApiError('conflict', 'no suggestion', 'suggestion_not_found');
@@ -154,7 +154,7 @@ export async function listReferralAsks(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 export async function recordReferralAsk(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   if (!(await askAllowed(ctx.db, f.id, ctx.now))) throw new ApiError('conflict', 'referral ask not allowed now (cooldown, opt-out or closed card)', 'referral_ask_not_allowed');
-  if (Object.keys(input).length) invalid('unexpected fields');
+  if (Object.keys(input).length) invalid('unexpected fields', 'field_unknown');
   const id = ulid(), at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : null;
   ctx.tx.assert(CANONICAL_FAMILY_SQL + ' AND anonymized_at IS NULL AND contact_opt_out = 0', [f.id]);
@@ -166,9 +166,9 @@ export async function recordReferralAsk(ctx: Ctx, familyId: string, input: Recor
 
 export async function referralAskOutcome(ctx: Ctx, familyId: string, askId: string, input: Record<string, unknown>) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
-  if (input.outcome !== 'referred' && input.outcome !== 'declined' && input.outcome !== 'pending') invalid('outcome: pending / referred / declined');
+  if (input.outcome !== 'referred' && input.outcome !== 'declined' && input.outcome !== 'pending') invalid('outcome: pending / referred / declined', 'field_invalid_format', 'outcome');
   const r = await ctx.db.prepare('SELECT id, outcome, updated_at FROM referral_asks WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL').bind(askId, f.id).first<{ id: string; outcome: string; updated_at: string }>();
-  if (!r) throw new ApiError('not_found', 'referral ask not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const at = ctx.now.toISOString();
   ctx.tx.expect('referral_asks', r.id, typeof input.expected_updated_at === 'string' ? input.expected_updated_at : r.updated_at);
   ctx.tx.run('UPDATE referral_asks SET outcome = ?2, outcome_at = ?3, updated_at = ?3 WHERE id = ?1', [r.id, input.outcome, input.outcome === 'pending' ? null : at],
@@ -194,7 +194,7 @@ export async function listConsents(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 
 /** الآراء المتاحة للاستخدام لنطاق معين (سطر موافقة ساري بس). */
 export async function availableTestimonials(db: D1Database, scope: unknown) {
-  if (!(SCOPES as readonly unknown[]).includes(scope)) invalid('scope: ads / website / social');
+  if (!(SCOPES as readonly unknown[]).includes(scope)) invalid('scope: ads / website / social', 'field_invalid_format', 'scope');
   const { results } = await db.prepare(
     `SELECT t.id, t.family_id, f.parent_name, t.scope, t.includes_child_media, t.consent_given_at, t.method, t.content_ref
      FROM testimonial_consents t JOIN families f ON f.id = t.family_id
@@ -205,13 +205,13 @@ export async function availableTestimonials(db: D1Database, scope: unknown) {
 }
 
 export async function recordConsent(ctx: Ctx, familyId: string, input: Record<string, unknown>) {
-  if (Object.keys(input).some((k) => !['scope', 'includes_child_media', 'consent_given_at', 'method', 'evidence_ref', 'content_ref'].includes(k))) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !['scope', 'includes_child_media', 'consent_given_at', 'method', 'evidence_ref', 'content_ref'].includes(k))) invalid('unexpected fields', 'field_unknown');
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   if (f.anonymized_at) throw new ApiError('conflict', 'card was anonymized', 'record_gone');
-  if (!(SCOPES as readonly unknown[]).includes(input.scope)) invalid('scope: ads / website / social');
-  if (!(METHODS as readonly unknown[]).includes(input.method)) invalid('method: whatsapp / call / form');
-  if (input.includes_child_media !== undefined && typeof input.includes_child_media !== 'boolean') invalid('includes_child_media must be true/false');
-  const given = typeof input.consent_given_at === 'string' && !Number.isNaN(Date.parse(input.consent_given_at)) ? new Date(input.consent_given_at) : invalid('consent_given_at required');
+  if (!(SCOPES as readonly unknown[]).includes(input.scope)) invalid('scope: ads / website / social', 'field_invalid_format', 'scope');
+  if (!(METHODS as readonly unknown[]).includes(input.method)) invalid('method: whatsapp / call / form', 'field_invalid_format', 'method');
+  if (input.includes_child_media !== undefined && typeof input.includes_child_media !== 'boolean') invalid('includes_child_media must be true/false', 'field_invalid_format', 'includes_child_media');
+  const given = typeof input.consent_given_at === 'string' && !Number.isNaN(Date.parse(input.consent_given_at)) ? new Date(input.consent_given_at) : invalid('consent_given_at required', 'field_required', 'consent_given_at');
   if (given.getTime() > ctx.now.getTime() + 5 * 60_000) invalid(REASON_TEXT.consent_date_in_future, 'consent_date_in_future', 'consent_given_at');
   const evidence = normalizedText(input.evidence_ref, 'evidence_ref', 500, true, 'multiline');
   const content = normalizedText(input.content_ref, 'content_ref', 2000, false, 'multiline');
@@ -232,7 +232,7 @@ export async function recordConsent(ctx: Ctx, familyId: string, input: Record<st
 export async function withdrawConsent(ctx: Ctx, familyId: string, consentId: string) {
   const f = await getFamilyScoped(ctx.db, ctx.auth, familyId);
   const r = await ctx.db.prepare('SELECT id, scope, withdrawn_at FROM testimonial_consents WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL').bind(consentId, f.id).first<{ id: string; scope: (typeof SCOPES)[number]; withdrawn_at: string | null }>();
-  if (!r) throw new ApiError('not_found', 'consent not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (r.withdrawn_at) return { id: r.id, withdrawn_at: r.withdrawn_at };
   const at = ctx.now.toISOString();
   const by = ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId;

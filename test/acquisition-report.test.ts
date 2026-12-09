@@ -72,5 +72,5 @@ it('acquisition: owner/admin only, no service token, strict ranges/parameters an
 it.sequential('acquisition: 501 distinct campaign rows exceed the cap with Arabic conflict',async()=>{
  for(let start=0;start<501;start+=20)await env.DB.batch(Array.from({length:Math.min(20,501-start)},(_,i)=>spendStmt('2026-04-01','usd',String(10000+start+i),1)));
  expect(await stmt("SELECT COUNT(*) AS n FROM ad_spend_daily WHERE date='2026-04-01'").first()).toEqual({n:501});
- const r=await get('/reports/acquisition?from=2026-04-01&to=2026-04-02');expect(r.status).toBe(409);expect(r.json).toMatchObject({error:{code:'conflict',message:'النتيجة كبيرة، اختار فترة أضيق'}});
+ const r=await get('/reports/acquisition?from=2026-04-01&to=2026-04-02');expect(r.status).toBe(409);expect(r.json).toMatchObject({error:{code:'conflict',reason:'result_too_large',message:'النتيجة أكبر من الحد المسموح. ضيّق الفترة أو الفلاتر وجرّب تاني.'}});
 },120000);

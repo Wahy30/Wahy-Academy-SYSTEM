@@ -54,7 +54,7 @@ async function commit(tx: Tx): Promise<void> {
     if (msg.includes('family_anonymized')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
     // migration 0012: سطر جديد على كارت اتدمج/اتمسح في نفس اللحظة.
     if (msg.includes('family_closed')) throw new ApiError('conflict', REASON_TEXT.record_gone, 'record_gone');
-    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
+    if (/UNIQUE constraint failed: family_contacts\.phone_e164/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     if (/UNIQUE constraint failed/i.test(msg)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
     throw e;
   }
@@ -92,11 +92,11 @@ const firstWord = (v: unknown): string | null => {
 };
 /** One call for list screens: first names only (parent and children), only for families inside the caller's scope. Out-of-scope or unknown ids are simply absent. Marketing gets none (the card blanks names for that role). */
 export async function familyNames(ctx: Ctx, rawIds: string | undefined) {
-  if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  if ((rawIds ?? '').length > 100 * 65) throw new ApiError('validation', REASON_TEXT.invalid_limit, 'invalid_limit');
   // An explicitly empty batch has no names to resolve; keep the response envelope and route authorization.
   if (rawIds !== undefined && rawIds.trim() === '') return { names: {} };
   const ids = [...new Set((rawIds ?? '').split(',').map((x) => x.trim()).filter(Boolean))];
-  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', 'ids must be 1 to 100 comma-separated family ids');
+  if (ids.length === 0 || ids.length > 100 || ids.some((x) => x.length > 64 || !/^[A-Za-z0-9_-]+$/.test(x))) throw new ApiError('validation', REASON_TEXT.invalid_limit, 'invalid_limit');
   // Null-prototype maps: ids like "__proto__" are plain keys, never the object prototype.
   const names = new Map<string, { parent_name: string | null; children: Map<string, string> }>();
   const render = () => ({ names: Object.fromEntries([...names].map(([id, v]) => [id, { parent_name: v.parent_name, children: Object.fromEntries(v.children) }])) });
@@ -179,7 +179,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
     where.push(`(${ors.join(' OR ')})`);
   }
   if (q.phone) {
-    if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'phone search needs families.phones.read');
+    if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
     const phoneClause = phoneSearchClause('phone_e164', q.phone);
     if (!phoneClause) fail('رقم البحث قصير');
     where.push(`(${phoneScope.sql} AND f.id IN (SELECT family_id FROM family_contacts WHERE deleted_at IS NULL AND ${phoneClause!.sql}))`);
@@ -223,7 +223,7 @@ export async function listFamilies(ctx: Ctx, q: { limit?: string; cursor?: strin
 
 /** فحص قبل الإنشاء: الرقم ده عليه كارت؟ (الـ id بيرجع بس لو الكارت جوه نطاقك). */
 export async function lookupPhone(ctx: Ctx, raw: unknown) {
-  if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', 'needs families.phones.read');
+  if (!canSeePhones(ctx.auth)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const e164 = phone(raw);
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   // Preserve reserved contacts and follow any merge chain (TASKS.md:59); check liveness and scope on the final card.
@@ -347,7 +347,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
   if ((before[flag] === 1) === optOut) return getCard(ctx, id);
   // رجوع الموافقة بدليل (الافتراضي الأأمن لحد قرار المالك): الدليل إجباري ومقروء في الـ audit.
   // رجوع الموافقة (الأشد أمانًا لحد قرار المالك): مالك/إدارة بس، ودليل بطول معقول (مرجع رسالة/لقطة مش كلمة).
-  if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', 'role cannot lift an opt-out');
+  if (!optOut && (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role))) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const evidence = optOut ? null : text(input.evidence, 'evidence', 500, true);
   if (evidence !== null && evidence.length < 10) throw new ApiError('validation', REASON_TEXT.opt_out_evidence_too_short, 'opt_out_evidence_too_short');
   const at = now.toISOString();
@@ -393,7 +393,7 @@ export async function setOptOut(ctx: Ctx, id: string, input: Input) {
 export async function backfillOptOutSuppression(ctx: Ctx) {
   const { db, tx, auth, now } = ctx;
   // الافتراضي الأأمن لحد قرار المالك: تشغيلة الملء لمالك/إدارة بس.
-  if (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role)) throw new ApiError('forbidden', 'role cannot run the backfill');
+  if (auth.principal.kind !== 'user' || !['owner', 'admin'].includes(auth.principal.role)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const at = now.toISOString();
   const flagged = (
     await db
@@ -448,7 +448,7 @@ export async function addContact(ctx: Ctx, familyId: string, input: Input) {
   c!.is_primary = input.is_primary === true;
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
   const owner = await db.prepare('SELECT id, family_id, deleted_at, updated_at FROM family_contacts WHERE phone_e164 = ?1').bind(c!.phone_e164).first<Pick<ContactRow, 'id' | 'family_id' | 'deleted_at' | 'updated_at'>>();
-  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', 'الرقم ده مسجل قبل كده. راجع الرقم أو افتح السجل الموجود.');
+  if (owner && (owner.family_id !== familyId || owner.deleted_at === null)) throw new ApiError('conflict', REASON_TEXT.duplicate_record, 'duplicate_record');
   const at = now.toISOString();
   const cid = owner?.id ?? ulid();
   if (c!.is_primary) {
@@ -510,7 +510,7 @@ async function contactOf(ctx: Ctx, familyId: string, contactId: string): Promise
     .prepare('SELECT * FROM family_contacts WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(contactId, familyId)
     .first<ContactRow>();
-  if (!c) throw new ApiError('not_found', 'contact not found');
+  if (!c) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return c;
 }
 
@@ -586,7 +586,7 @@ async function childOf(ctx: Ctx, familyId: string, childId: string) {
     .prepare('SELECT * FROM children WHERE id = ?1 AND family_id = ?2 AND deleted_at IS NULL')
     .bind(childId, familyId)
     .first<Record<string, unknown> & { updated_at: string }>();
-  if (!c) throw new ApiError('not_found', 'child not found');
+  if (!c) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return c;
 }
 
@@ -725,7 +725,7 @@ export async function createReferral(ctx: Ctx, input: Input) {
   const dup = await db.prepare('SELECT id FROM referrals WHERE referred_family_id = ?1 AND deleted_at IS NULL').bind(referred).first();
   if (dup) throw new ApiError('conflict', 'this family already has a referrer', 'duplicate_record');
   // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', 'مينفعش تضيف الترشيح ده لأنه بيرجّع لنفس الأسرة. اختار أسرة مرشِّحة تانية.');
+  if (!(await db.prepare(REFERRAL_ACYCLIC_SQL).bind(referrer, referred).first())) throw new ApiError('conflict', REASON_TEXT.referral_cycle, 'referral_cycle');
   tx.assert(REFERRAL_ACYCLIC_SQL, [referrer, referred]);
   const id = ulid();
   const at = now.toISOString();
@@ -744,11 +744,11 @@ export async function createReferral(ctx: Ctx, input: Input) {
 export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   const { db, tx, auth, now } = ctx;
   const userId = me(auth);
-  if (!userId) throw new ApiError('forbidden', 'a staff user must approve rewards');
+  if (!userId) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const cur = await db.prepare('SELECT * FROM referrals WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<{
     reward_status: string; reward_value: number | null; reward_currency: string | null; updated_at: string; created_by: string | null;
   }>();
-  if (!cur) throw new ApiError('not_found', 'referral not found');
+  if (!cur) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const exp = expected(input.expected_updated_at);
   const status = oneOf(input.reward_status, ['approved', 'paid'] as const, 'reward_status', true);
   const allowed = (cur.reward_status === 'open' && status === 'approved') || (cur.reward_status === 'approved' && status === 'paid');
@@ -757,7 +757,7 @@ export async function setReferralReward(ctx: Ctx, id: string, input: Input) {
   let currency = cur.reward_currency;
   if (status === 'approved') {
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
-    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', 'مينفعش تعتمد مكافأة انت أنشأتها. خلّي حد تاني يعتمدها.');
+    if (!cur.created_by || cur.created_by === `user:${userId}`) throw new ApiError('conflict', REASON_TEXT.reward_self_approval, 'reward_self_approval');
     // decided by Ahmed's delegation (1:13 AM) with ChatGPT/engineer agreement; owners have NOT seen it
     const amount = input.reward_value, max = await settingNumber(db, REFERRAL_REWARD_MAX_KEY, DEFAULT_REFERRAL_REWARD_MAX_MINOR);
     if (typeof amount !== 'number' || !Number.isSafeInteger(amount) || amount <= 0 || amount > max) fail('مبلغ المكافأة خارج الحد المسموح');
@@ -805,7 +805,7 @@ export async function createPreapproved(ctx: Ctx, input: Input) {
 export async function updatePreapproved(ctx: Ctx, id: string, input: Input) {
   const { db, tx, now } = ctx;
   const cur = await db.prepare('SELECT * FROM preapproved_map WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<Record<string, unknown> & { updated_at: string }>();
-  if (!cur) throw new ApiError('not_found', 'ready message not found');
+  if (!cur) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const exp = expected(input.expected_updated_at);
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
   const set: Record<string, unknown> = {};

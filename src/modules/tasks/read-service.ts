@@ -1,6 +1,7 @@
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // B4 slice 1: Q17 UNCONFIRMED owner matrix, read-only. TODO(owner): approve history and configurable labels before exposure.
 import { ApiError, type Authorization } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { TASK_SCOPES, TASK_TYPE_KEYS, type TaskTypeKey } from '../../contracts/types';
 import { parseLimit } from '../../shared/limit';
@@ -12,15 +13,15 @@ import { DEFAULT_SYSTEM_ALERT_ASSIGNEE } from '../../worker/alerts';
 import { countOverdueTaskRows, countTaskRows, getTaskRow, listTaskRows, type TaskReadFilters, type TaskReadRow } from './queries';
 
 export interface Ctx { db: D1Database; auth: Authorization }
-const fail=():never=>{throw new ApiError('validation','invalid tasks query');};
+const fail=():never=>{throw new ApiError('validation', REASON_TEXT.query_invalid, 'query_invalid');};
 async function requireRead({db,auth}:Ctx){
   const p=auth.principal;
   if(auth.permission!=='tasks.read'||p.kind!=='user'||effectiveScope(p,'tasks.read')!==auth.scope||
     !((p.role==='sales'&&auth.scope==='own')||(['owner','admin','coordinator'].includes(p.role)&&auth.scope==='all'))||
     effectiveScope(p,'families.read')!==auth.scope||effectiveScope(p,'teachers.read')!=='all'||effectiveScope(p,'subscriptions.read')!=='all')
-    throw new ApiError('forbidden','task scope is not supported');
+    throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const live=await getUserRef(db,p.userId);
-  if(!live?.active||live.role!==p.role)throw new ApiError('forbidden','task scope is not supported');
+  if(!live?.active||live.role!==p.role)throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 }
 const knownType=(v:string):v is TaskTypeKey=>(TASK_TYPE_KEYS as readonly string[]).includes(v);
 function exactParams(q:URLSearchParams,allowed:readonly string[]){
@@ -67,6 +68,6 @@ export async function detail(ctx:Ctx,id:string,q:URLSearchParams){
   exactParams(q,[]);
   if(!isUlid(id))return fail();
   const row=await getTaskRow(ctx.db,ctx.auth,id);
-  if(!row)throw new ApiError('not_found','task not found');
+  if(!row)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return {task:view(row)};
 }

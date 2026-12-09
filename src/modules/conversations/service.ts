@@ -1,6 +1,8 @@
 // وحدة conversations — الكاتب الوحيد لـ message_log وwhatsapp_windows والقوالب والشرائح وبيانات ربط respond.io.
 // قاعدة ثابتة (CLAUDE.md §٤ بند ٥): مفيش اتصال بـ respond.io جوه طلب المستخدم — الإرسال job بعد الرد.
 import { ApiError, type Authorization } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
 import type { Env } from '../../worker/env';
 import { ulid } from '../../shared/ulid';
@@ -18,7 +20,7 @@ import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 const REDACTED = '[REDACTED]';
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 
 // ===== الشباك و«مستني رد» (cache بيتحسب تاني من message_log في نفس الـ batch) =====
 const REFRESH_WINDOW_SQL = `INSERT INTO whatsapp_windows (id, family_id, last_client_msg_at, last_out_at, window_24h_until, window_72h_until, awaiting_since, escalated_at, created_at, created_by, updated_at)
@@ -144,12 +146,12 @@ export interface PreparedSend { kind: 'text' | 'template'; body: string; categor
 export async function prepareSend(db: D1Database, input: Record<string, unknown>): Promise<PreparedSend> {
   const hasText = input.text !== undefined && input.text !== null && input.text !== '';
   const hasTpl = input.template_id !== undefined && input.template_id !== null && input.template_id !== '';
-  if (hasText === hasTpl) invalid('send either text or template_id');
+  if (hasText === hasTpl) invalid('send either text or template_id', 'field_required');
   if (hasTpl) {
-    if (typeof input.template_id !== 'string') invalid('template_id invalid');
+    if (typeof input.template_id !== 'string') invalid('template_id invalid', 'field_invalid_format', 'template_id');
     const t = await getTemplate(db, input.template_id as string);
-    if (!t || !t.active) throw new ApiError('not_found', 'template not found');
-    if (!t.provider_name) invalid('template is not linked to a respond.io template name');
+    if (!t || !t.active) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
+    if (!t.provider_name) invalid('template is not linked to a respond.io template name', 'invalid_state');
     return { kind: 'template', body: t.body, category: t.category, templateId: t.id };
   }
   return { kind: 'text', body: normalizedText(input.text, 'text', 4000, true, 'multiline'), category: null, templateId: null };
@@ -306,31 +308,31 @@ export async function thread(ctx: Omit<Ctx, 'tx'>, familyId: string) {
 // ===== القوالب (الإعدادات) =====
 const TEMPLATE_FIELDS = ['step_key', 'category', 'provider_name', 'language', 'body', 'active'];
 function templateInput(input: Record<string, unknown>, partial: boolean) {
-  if (Object.keys(input).some((k) => !TEMPLATE_FIELDS.includes(k) && k !== 'expected_updated_at')) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !TEMPLATE_FIELDS.includes(k) && k !== 'expected_updated_at')) invalid('unexpected fields', 'field_unknown');
   const out: Record<string, unknown> = {};
   const has = (k: string) => Object.prototype.hasOwnProperty.call(input, k);
   if (!partial || has('step_key')) {
-    if (typeof input.step_key !== 'string' || !/^[a-z][a-z0-9_]{0,59}$/.test(input.step_key)) invalid('step_key: lowercase letters, digits, _');
+    if (typeof input.step_key !== 'string' || !/^[a-z][a-z0-9_]{0,59}$/.test(input.step_key)) invalid('step_key: lowercase letters, digits, _', 'field_invalid_format', 'step_key');
     out.step_key = input.step_key;
   }
   if (!partial || has('category')) {
-    if (!(TEMPLATE_CATEGORIES as readonly unknown[]).includes(input.category)) invalid('category: marketing / utility / service');
+    if (!(TEMPLATE_CATEGORIES as readonly unknown[]).includes(input.category)) invalid('category: marketing / utility / service', 'field_invalid_format', 'category');
     out.category = input.category;
   }
   if (!partial || has('provider_name')) {
     const v = input.provider_name;
     if (v === undefined || v === null || v === '') out.provider_name = null;
-    else if (typeof v !== 'string' || !/^[a-z0-9_]{1,120}$/.test(v)) invalid('provider_name: the WhatsApp template name (lowercase, digits, _)');
+    else if (typeof v !== 'string' || !/^[a-z0-9_]{1,120}$/.test(v)) invalid('provider_name: the WhatsApp template name (lowercase, digits, _)', 'field_invalid_format', 'provider_name');
     else out.provider_name = v;
   }
   if (!partial || has('language')) {
     const v = input.language ?? 'ar';
-    if (typeof v !== 'string' || !/^[a-z]{2}(_[A-Z]{2})?$/.test(v)) invalid('language: like ar or en_US');
+    if (typeof v !== 'string' || !/^[a-z]{2}(_[A-Z]{2})?$/.test(v)) invalid('language: like ar or en_US', 'field_invalid_format', 'language');
     out.language = v;
   }
   if (!partial || has('body')) out.body = normalizedText(input.body, 'body', 1024, true, 'multiline');
   if (has('active')) {
-    if (typeof input.active !== 'boolean') invalid('active must be true/false');
+    if (typeof input.active !== 'boolean') invalid('active must be true/false', 'field_invalid_format', 'active');
     out.active = input.active ? 1 : 0;
   }
   return out;
@@ -353,11 +355,11 @@ export async function createTemplate(ctx: Ctx, input: Record<string, unknown>) {
 }
 export async function updateTemplate(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const old = await ctx.db.prepare('SELECT * FROM message_templates WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<TemplateRow & { updated_at: string }>();
-  if (!old) throw new ApiError('not_found', 'template not found');
+  if (!old) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   requireExpectedUpdatedAt(input.expected_updated_at);
   const v = templateInput(input, true);
   const keys = Object.keys(v);
-  if (!keys.length) invalid('nothing to change');
+  if (!keys.length) invalid('nothing to change', 'field_required');
   ctx.tx.expect('message_templates', id, input.expected_updated_at as string);
   ctx.tx.run(`UPDATE message_templates SET ${keys.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ?2 WHERE id = ?1`, [id, ctx.now.toISOString(), ...keys.map((k) => v[k])],
     { entity: 'message_templates', entityId: id, action: 'update', before: Object.fromEntries(keys.filter((k) => k !== 'body').map((k) => [k, (old as unknown as Record<string, unknown>)[k]])), after: Object.fromEntries(keys.filter((k) => k !== 'body').map((k) => [k, v[k]])) });

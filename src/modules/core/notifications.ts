@@ -2,6 +2,7 @@
 // الكتابة الوحيدة هنا: حالة القراءة لكل مستخدم (system_notification_reads). الإشعار نفسه بيتكتب من systemAlertStatements.
 import type { AppendWriter, RouteHandler } from '../../contracts/module';
 import type { Tx } from '../../contracts/module';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import { effectiveScope } from '../../contracts/effective-grants';
 import { readJsonObject } from '../../shared/body';
@@ -23,9 +24,9 @@ const MAX_MARK = 100;
 async function viewer(c: Ctx): Promise<string> {
   const p = c.var.principal;
   if (p?.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin') || effectiveScope(p, 'system.health') !== 'all')
-    throw new ApiError('forbidden', 'إشعارات السيستم للمالك والإدارة بس');
+    throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(c.env.DB, p.userId);
-  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', 'إشعارات السيستم للمالك والإدارة بس');
+  if (!u?.active || u.role !== p.role) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   return p.userId;
 }
 
@@ -65,7 +66,7 @@ function toNotification(r: Row, documents: Map<string, Document>): SystemNotific
 const CURSOR = /^(\d{4}-\d{2}-\d{2}T[\d:.]+Z)\|([A-Za-z0-9_]{1,64})$/;
 export async function listNotifications(db: D1Database, userId: string, filter: NotificationFilter, cursor: string | null, category: NotificationCategoryFilter = 'all'): Promise<NotificationPage> {
   const m = cursor === null ? null : CURSOR.exec(cursor);
-  if (cursor !== null && !m) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة.');
+  if (cursor !== null && !m) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'cursor');
   const where = ['n.deleted_at IS NULL', notificationScopeSql('n.dedupe_key')];
   if (filter === 'unread') where.push(UNREAD);
   if (filter === 'open') where.push("t.status = 'open' AND t.deleted_at IS NULL");
@@ -137,11 +138,11 @@ export function markNotificationsRead(tx: Tx, userId: string, target: { all: tru
 export const notificationsList: RouteHandler = async (c) => {
   const userId = await viewer(c);
   const filter = (c.req.query('filter') ?? 'all') as NotificationFilter;
-  if (!NOTIFICATION_FILTERS.includes(filter)) throw new ApiError('validation', 'فلتر الإشعارات مش معروف');
+  if (!NOTIFICATION_FILTERS.includes(filter)) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'filter');
   const category = (c.req.query('category') ?? 'all') as NotificationCategoryFilter;
-  if (!NOTIFICATION_CATEGORY_FILTERS.includes(category)) throw new ApiError('validation', 'تصنيف الإشعارات مش معروف');
+  if (!NOTIFICATION_CATEGORY_FILTERS.includes(category)) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'category');
   const cursor = c.req.query('cursor') ?? null;
-  if (cursor !== null && cursor.length > 128) throw new ApiError('validation', 'مؤشر الصفحة مش صالح. ارجع لأول القائمة.');
+  if (cursor !== null && cursor.length > 128) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', 'cursor');
   return c.json(await listNotifications(c.env.DB, userId, filter, cursor, category));
 };
 
@@ -158,7 +159,7 @@ export const notificationsMarkRead: RouteHandler = async (c) => {
   let target: { all: true } | { ids: string[] };
   if (body.all === true && body.ids === undefined) target = { all: true };
   else if (Array.isArray(body.ids) && body.ids.length > 0 && body.ids.length <= MAX_MARK && body.ids.every(x => typeof x === 'string' && /^[A-Za-z0-9_]{1,64}$/.test(x)) && body.all === undefined) target = { ids: body.ids as string[] };
-  else throw new ApiError('validation', 'حدد إشعارات (لحد 100) أو «الكل»');
+  else throw new ApiError('validation', REASON_TEXT.invalid_limit, 'invalid_limit');
   const tx = c.var.tx;
   markNotificationsRead(tx, userId, target, new Date().toISOString());
   await tx.commit();

@@ -40,7 +40,7 @@ async function loadSub(ctx: Ctx, subId: string): Promise<SubRow> {
     `SELECT s.id, s.child_id, s.family_id, s.teacher_id, s.start_date, s.end_date, s.status, s.schedule_tz, p.lesson_minutes
        FROM subscriptions s JOIN packages p ON p.id = s.package_id WHERE s.id = ?1 AND s.deleted_at IS NULL`,
   ).bind(subId).first<SubRow>();
-  if (!sub) throw new ApiError('not_found', 'subscription not found');
+  if (!sub) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   return sub;
 }
 

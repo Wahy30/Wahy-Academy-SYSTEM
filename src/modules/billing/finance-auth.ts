@@ -69,7 +69,7 @@ export const notFound = (message: string, reason?: ApiErrorReason): never => { t
 
 function routeAuth(c: C): Authorization {
   const auth = c.var.auth;
-  if (!auth) throw new ApiError('unauthorized', 'login required');
+  if (!auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   return auth;
 }
 /** Pure gate check (unit-testable layer by layer): route key, scope all, human role, every grant on the real role. No DB access. */
@@ -106,7 +106,7 @@ export async function staffPayrollCtx(c: C, write: boolean): Promise<Ctx> {
 
 /** GET handlers run on a read-only Tx; services that stage read assertions (discountPolicy) get a discard shim, never committed. */
 export function readShim(ctx: Ctx): Ctx {
-  const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', 'internal error'); };
+  const actor = ctx.tx.actor, no = (): never => { throw new ApiError('internal', REASON_TEXT.unexpected, 'unexpected'); };
   const tx: Tx = { actor, pending: 0, assert() { return tx; }, run: no, append: no, expect: no, emit: no, enqueueJob: no, commit: no } as unknown as Tx;
   return { ...ctx, tx };
 }

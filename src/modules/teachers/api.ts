@@ -1,4 +1,5 @@
 // routes وحدة teachers → service (مفيش منطق هنا). الصلاحية على كل route في module.ts.
+import { REASON_TEXT } from '../../shared/reason-text';
 import { ApiError } from '../../contracts/api';
 import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
@@ -12,7 +13,7 @@ const body = (c: C) => readJsonObject(c.req.raw);
 // ولو اتبعت غلط الرسالة بتقول المشكلة الحقيقية بدل «invalid JSON or UTF-8» اللي كانت مضللة.
 const optionalBody = async (c: C) => (c.req.raw.body === null ? {} : body(c));
 const ctx = (c: C): s.Ctx => {
-  if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
+  if (!c.var.auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() };
 };
 const p = (c: C, k: string) => c.req.param(k)!;

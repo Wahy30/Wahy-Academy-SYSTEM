@@ -9,8 +9,8 @@ import { ACTIVE_USER_WITH_ROLE_SQL, getUserRef } from '../core/queries';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS } from './keys';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 type Input = Record<string, unknown>;
-export const fail = (m: string): never => {
-  throw new ApiError('validation', m);
+export const fail = (m: string, field?: string): never => {
+  throw new ApiError('validation', m, 'field_invalid_format', field);
 };
 export const has = (o: Input, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 

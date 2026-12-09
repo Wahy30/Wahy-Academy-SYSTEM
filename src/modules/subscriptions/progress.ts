@@ -2,7 +2,7 @@
 // الإرسال لولي الأمر = حدث progressReport.sent ← المحادثات بتبعت الرسالة (نفس حارس الإرسال) وبتسجلها في message_log.
 // تقرير كويس (rating ≥ الحد) أو ختم سورة ← referral.askSuggested (families بتسجل الطلب والمهام بتطلّع المهمة لو مسموح).
 import { REASON_TEXT } from '../../shared/reason-text';
-import { ApiError, type Authorization } from '../../contracts/api';
+import { ApiError, type ApiErrorReason, type Authorization } from '../../contracts/api';
 import { readConfig } from '../../config/read';
 import { likeContains, normalizedText, searchNameKey, searchNameSql } from '../../shared/text';
 import { parseLimit } from '../../shared/limit';
@@ -14,7 +14,9 @@ import { getProgressReport, reportNumbers, salesFamilyScope, type ProgressReport
 import type { Ctx } from './booking';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (field?: string, reason: ApiErrorReason = 'field_invalid_format'): never => {
+  throw new ApiError('validation', REASON_TEXT[reason], reason, field);
+};
 const isTeacher = (a: Authorization) => a.principal.kind === 'user' && a.principal.role === 'teacher';
 const userOf = (a: Authorization) => (a.principal.kind === 'user' ? a.principal.userId : a.principal.tokenId);
 const FIELDS = ['subscription_id', 'month', 'memorized_from', 'memorized_to', 'level_key', 'rating', 'surah_completed', 'teacher_notes', 'support_points', 'next_month_plan'];
@@ -30,9 +32,9 @@ async function myTeacherId(ctx: Pick<Ctx, 'db' | 'auth'>): Promise<string | null
 function reportCursor(raw: string | undefined): [string, string, string] | null {
   if (!raw) return null;
   const parts = raw.split('|');
-  if (parts.length !== 3 || parts.some((p) => !p)) invalid('cursor must be month|submitted_at|id');
+  if (parts.length !== 3 || parts.some((p) => !p)) invalid('cursor');
   const [month, submittedAt, id] = parts as [string, string, string];
-  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) invalid('cursor must be month|submitted_at|id');
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) invalid('cursor');
   return [month, submittedAt, id];
 }
 
@@ -44,18 +46,18 @@ export async function listReports(ctx: Omit<Ctx, 'tx'>, q: Record<string, string
   const own = salesFamilyScope(ctx.auth, 'p');
   if (own) (where.push(own.sql), params.push(...own.params));
   if (q.status) {
-    if (!['draft', 'approved', 'not_sent', 'sent', 'failed'].includes(q.status)) invalid('status: draft / approved / not_sent / sent / failed');
+    if (!['draft', 'approved', 'not_sent', 'sent', 'failed'].includes(q.status)) invalid('status');
     if (q.status === 'draft' || q.status === 'approved') { where.push('p.content_state = ?'); params.push(q.status); }
     else { where.push('p.send_state = ?'); params.push(q.status); }
   }
   if (q.month) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) invalid('month must be YYYY-MM');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(q.month)) invalid('month');
     where.push('p.month = ?'); params.push(q.month);
   }
   if (q.subscription_id) (where.push('p.subscription_id = ?'), params.push(q.subscription_id));
   const term = (q.q ?? '').trim();
   if (term) {
-    if (term.length > 60) invalid('q max 60 chars');
+    if (term.length > 60) invalid('q');
     const like = likeContains(searchNameKey(term));
     where.push(`(${searchNameSql('c.name')} LIKE ? ESCAPE '\\' OR ${searchNameSql('f.parent_name')} LIKE ? ESCAPE '\\' OR ${searchNameSql('t.name')} LIKE ? ESCAPE '\\')`);
     params.push(like, like, like);
@@ -103,16 +105,16 @@ export async function pendingReports(ctx: Omit<Ctx, 'tx'>) {
 }
 
 function reportInput(input: Record<string, unknown>) {
-  if (Object.keys(input).some((k) => !FIELDS.includes(k) && k !== 'expected_updated_at')) invalid('unexpected fields');
-  if (typeof input.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) invalid('month must be YYYY-MM');
-  if (!Number.isInteger(input.rating) || (input.rating as number) < 1 || (input.rating as number) > 5) invalid('rating: 1–5');
-  if (input.surah_completed !== undefined && typeof input.surah_completed !== 'boolean') invalid('surah_completed must be true/false');
+  if (Object.keys(input).some((k) => !FIELDS.includes(k) && k !== 'expected_updated_at')) invalid(undefined, 'query_invalid');
+  if (typeof input.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(input.month)) invalid('month');
+  if (!Number.isInteger(input.rating) || (input.rating as number) < 1 || (input.rating as number) > 5) invalid('rating');
+  if (input.surah_completed !== undefined && typeof input.surah_completed !== 'boolean') invalid('surah_completed');
   return {
     month: input.month as string,
     memorized_from: normalizedText(input.memorized_from, 'memorized_from', 80),
     memorized_to: normalizedText(input.memorized_to, 'memorized_to', 80),
     level_key: input.level_key === undefined || input.level_key === null || input.level_key === '' ? null
-      : typeof input.level_key === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(input.level_key) ? input.level_key : invalid('level_key invalid'),
+      : typeof input.level_key === 'string' && /^[a-z][a-z0-9_]{0,39}$/.test(input.level_key) ? input.level_key : invalid('level_key'),
     rating: input.rating as number,
     surah_completed: input.surah_completed ? 1 : 0,
     teacher_notes: normalizedText(input.teacher_notes, 'teacher_notes', 1000, false, 'multiline'),
@@ -128,14 +130,14 @@ const filled = (v: string | null | undefined) => typeof v === 'string' && v.trim
  *  الأرقام (حضور الحصص) بيتسحبها النظام هنا وقت كل حفظ، مش بتيجي من العميل. */
 export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
   const mine = await myTeacherId(ctx);
-  if (typeof input.subscription_id !== 'string') invalid('subscription_id required');
+  if (typeof input.subscription_id !== 'string') invalid('subscription_id');
   const sub = await ctx.db.prepare('SELECT id, family_id, child_id, teacher_id, status, start_date FROM subscriptions WHERE id = ?1 AND deleted_at IS NULL').bind(input.subscription_id)
     .first<{ id: string; family_id: string; child_id: string; teacher_id: string; status: string; start_date: string }>();
-  if (!sub || (mine && sub.teacher_id !== mine)) throw new ApiError('not_found', 'subscription not found');
+  if (!sub || (mine && sub.teacher_id !== mine)) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const v = reportInput(input);
   const thisMonth = cairoToday(ctx.now).slice(0, 7);
-  if (v.month > thisMonth) invalid('month is in the future');
-  if (v.month < sub.start_date.slice(0, 7)) invalid('month is before the subscription started');
+  if (v.month > thisMonth) invalid('month');
+  if (v.month < sub.start_date.slice(0, 7)) invalid('month');
   const old = await ctx.db.prepare('SELECT * FROM progress_reports WHERE subscription_id = ?1 AND month = ?2 AND deleted_at IS NULL AND superseded_by_id IS NULL').bind(sub.id, v.month).first<ProgressReportRow>();
   const at = ctx.now.toISOString();
   const numbers = await reportNumbers(ctx.db, sub.id, v.month);
@@ -174,13 +176,13 @@ export async function submitReport(ctx: Ctx, input: Record<string, unknown>) {
 /** تفاصيل تقرير واحد لصفحة الكتابة: التقرير + أرقام الحصص + أسماء العرض (نفس مصدر القايمة). */
 export async function reportDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
   const r = await getProgressReport(ctx.db, id);
-  if (!r) throw new ApiError('not_found', 'report not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const mine = await myTeacherId(ctx);
-  if (mine && r.teacher_id !== mine) throw new ApiError('not_found', 'report not found');
+  if (mine && r.teacher_id !== mine) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const own = salesFamilyScope(ctx.auth, 'x');
   if (own) {
     const ok = await ctx.db.prepare(`SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`).bind(r.family_id, own.params[0]).first();
-    if (!ok) throw new ApiError('not_found', 'report not found');
+    if (!ok) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   }
   const names = await ctx.db.prepare(
     `SELECT c.name AS child_name, f.parent_name AS family_name, t.name AS teacher_name FROM progress_reports p
@@ -191,13 +193,13 @@ export async function reportDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
 }
 
 async function reviewable(ctx: Ctx, id: string, input: Record<string, unknown>) {
-  if (isTeacher(ctx.auth)) throw new ApiError('forbidden', 'teachers cannot send reports to parents');
+  if (isTeacher(ctx.auth)) throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const r = await getProgressReport(ctx.db, id);
-  if (!r) throw new ApiError('not_found', 'report not found');
+  if (!r) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const own = salesFamilyScope(ctx.auth, 'x');
   if (own) {
     const ownerSql = `SELECT 1 FROM families x WHERE x.id = ?1 AND x.assignee_id = ?2 AND x.deleted_at IS NULL`;
-    if (!(await ctx.db.prepare(ownerSql).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', 'report not found');
+    if (!(await ctx.db.prepare(ownerSql).bind(r.family_id, own.params[0]).first())) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
     ctx.tx.assert(ownerSql, [r.family_id, own.params[0]]); // still true at commit
   }
   requireExpectedUpdatedAt(input.expected_updated_at);
@@ -233,7 +235,7 @@ export async function approveReport(ctx: Ctx, id: string, input: Record<string, 
 export async function correctReport(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const mine = await myTeacherId(ctx);
   const r = await getProgressReport(ctx.db, id);
-  if (!r || (mine && r.teacher_id !== mine)) throw new ApiError('not_found', 'report not found');
+  if (!r || (mine && r.teacher_id !== mine)) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (r.superseded_by_id) throw new ApiError('conflict', REASON_TEXT.report_superseded, 'report_superseded');
   if (r.content_state !== 'approved') throw new ApiError('conflict', REASON_TEXT.report_not_approved, 'report_not_approved');
   const reason = normalizedText(input.correction_reason, 'correction_reason', 500, true, 'multiline');

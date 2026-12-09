@@ -1,5 +1,6 @@
 // Core-only staging helper. Future Config Management API owns authorization, approval and commit.
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { Tx } from '../../contracts/module';
 import { buildConfigChange, type ConfigChangeInput } from '../../config/history';
 import { CONFIG_REGISTRY } from '../../config/registry';
@@ -12,7 +13,7 @@ export async function stageConfigChange(db:D1Database,tx:Tx,input:ChangeInput){
   // One config change per fresh Tx: guards execute before all staged writes.
   if(tx.pending!==0)throw new ApiError('conflict','config change requires a fresh transaction', 'record_changed');
   const definition=CONFIG_REGISTRY.find(d=>d.key===input.key);
-  if(!definition||definition.class!==2)throw new ApiError('validation','unknown or non-editable config key');
+  if(!definition||definition.class!==2)throw new ApiError('validation', REASON_TEXT.field_unknown, 'field_unknown', 'key');
   const stored=await db.prepare('SELECT id,value_json,updated_at,deleted_at FROM settings WHERE key=?1').bind(definition.key).first<Stored>();
   const oldValue=resolveConfigValue(definition,stored?.deleted_at===null?stored.value_json:null);
   const built=buildConfigChange({...input,oldValue,actor:tx.actor}),h=built.historyRow;

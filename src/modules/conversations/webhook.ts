@@ -1,6 +1,7 @@
 // webhook respond.io: التوقيع بيتفحص قبل أي معالجة (guard webhook_signature — مستثنى من CSRF لأن التوقيع هو الحماية).
 // الرفض: 401 + تنبيه للإدارة مرة في اليوم (CLAUDE.md §١٣ «webhook بيرفض = مهمة تنبيه»).
 import { ApiError } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import type { RouteGuard } from '../../contracts/module';
 import { capBody } from '../../shared/body';
 import { cairoToday } from '../../shared/time';
@@ -23,5 +24,5 @@ export const webhookSignatureGuard: RouteGuard = async (c) => {
       ...systemAlertStatements(db, { dedupeKey: 'respondio_webhook_rejected:' + cairoToday(now), title: 'respond.io: webhook اترفض (توقيع غلط) — راجع مفتاح التوقيع في الإعدادات', actor: 'handler:conversations.webhookGuard', now }),
     ]).catch((e) => console.error('webhook reject alert', e instanceof Error ? e.name : 'error'));
   }
-  throw new ApiError('unauthorized', 'invalid signature');
+  throw new ApiError('unauthorized', REASON_TEXT.webhook_signature_invalid, 'webhook_signature_invalid');
 };

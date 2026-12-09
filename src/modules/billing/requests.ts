@@ -120,7 +120,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   if(decision==='confirm'&&(reason_code!==undefined||reason_note!==undefined)||decision==='reject'&&(!isReasonCode(reason_code)||Object.prototype.hasOwnProperty.call(input,'duplicate_ack')))return invalid('invalid payment request reason','field_invalid_format','reason_code');
   const note=decision==='reject'?normalizeReasonNote(reason_note):null;
   const r=await ctx.db.prepare('SELECT * FROM payment_requests WHERE id=?1').bind(id).first<RequestRow>();
-  if(!r)throw new ApiError('not_found','payment request not found');
+  if(!r)throw new ApiError('not_found', REASON_TEXT.payment_not_found, 'payment_not_found');
   if(r.status!=='pending')return conflict('payment request already decided','invalid_state');
   if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request','maker_checker');
   ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);

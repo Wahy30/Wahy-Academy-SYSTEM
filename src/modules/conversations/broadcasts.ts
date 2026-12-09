@@ -1,6 +1,8 @@
 // الإرسال لشريحة (CLAUDE.md §٦ segments/broadcasts): فلاتر من قائمة ثابتة في الكود بس — ممنوع SQL حر من الواجهة.
 // المسار: مسودة ← معاينة بالعدد وأسباب الاستبعاد ← موافقة (إدارة/مالك) ← job بدفعات صغيرة، وكل مستلم بيعدي على نفس حارس الإرسال الفردي.
 import { ApiError } from '../../contracts/api';
+import type { ApiErrorReason } from '../../contracts/api';
+import { REASON_TEXT } from '../../shared/reason-text';
 import { STAGE_KEYS } from '../../contracts/types';
 import type { HandlerCtx, HandlerTx, JobBatchResult, JobRecord } from '../../contracts/module';
 import { ulid } from '../../shared/ulid';
@@ -15,7 +17,7 @@ import { BROADCAST_BATCH, BROADCAST_JOB, SEGMENT_FILTERS, SEGMENT_FILTER_LABELS,
 import { insertMessage, refreshWindow, sendFacts, type Ctx } from './service';
 import { requireExpectedUpdatedAt } from '../../shared/expected-updated-at';
 
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 const userId = (ctx: Ctx) => (ctx.auth.principal.kind === 'user' ? ctx.auth.principal.userId : ctx.auth.principal.tokenId);
 
 // ===== الشرائح =====
@@ -23,14 +25,14 @@ export interface SegmentRow { id: string; name: string; filter_key: SegmentFilte
 type Params = { days?: number; stage_key?: string };
 
 function segmentParams(filter: SegmentFilter, raw: unknown): Params {
-  const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : invalid('params must be an object');
+  const p = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : invalid('params must be an object', 'field_invalid_format', 'params');
   if (filter === 'stage_is') {
-    if (Object.keys(p).some((k) => k !== 'stage_key')) invalid('params: stage_key only');
-    if (!(STAGE_KEYS as readonly unknown[]).includes(p.stage_key)) invalid('stage_key unknown');
+    if (Object.keys(p).some((k) => k !== 'stage_key')) invalid('params: stage_key only', 'field_unknown', 'params');
+    if (!(STAGE_KEYS as readonly unknown[]).includes(p.stage_key)) invalid('stage_key unknown', 'field_unknown', 'stage_key');
     return { stage_key: p.stage_key as string };
   }
-  if (Object.keys(p).some((k) => k !== 'days')) invalid('params: days only');
-  if (!Number.isInteger(p.days) || (p.days as number) < 1 || (p.days as number) > 365) invalid('days: 1–365');
+  if (Object.keys(p).some((k) => k !== 'days')) invalid('params: days only', 'field_unknown', 'params');
+  if (!Number.isInteger(p.days) || (p.days as number) < 1 || (p.days as number) > 365) invalid('days: 1–365', 'value_out_of_range', 'days');
   return { days: p.days as number };
 }
 
@@ -63,9 +65,9 @@ export async function listSegments(db: D1Database) {
 }
 
 export async function createSegment(ctx: Ctx, input: Record<string, unknown>) {
-  if (Object.keys(input).some((k) => !['name', 'filter_key', 'params'].includes(k))) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !['name', 'filter_key', 'params'].includes(k))) invalid('unexpected fields', 'field_unknown');
   const name = normalizedText(input.name, 'name', 80, true);
-  if (!(SEGMENT_FILTERS as readonly unknown[]).includes(input.filter_key)) invalid('filter_key unknown');
+  if (!(SEGMENT_FILTERS as readonly unknown[]).includes(input.filter_key)) invalid('filter_key unknown', 'field_unknown', 'filter_key');
   const filter = input.filter_key as SegmentFilter;
   const params = segmentParams(filter, input.params);
   const id = ulid(), at = ctx.now.toISOString();
@@ -76,7 +78,7 @@ export async function createSegment(ctx: Ctx, input: Record<string, unknown>) {
 }
 
 export async function deleteSegment(ctx: Ctx, id: string) {
-  if (!(await getSegment(ctx.db, id))) throw new ApiError('not_found', 'segment not found');
+  if (!(await getSegment(ctx.db, id))) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   ctx.tx.assert("SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM broadcasts WHERE segment_id = ?1 AND status IN ('approved', 'sending'))", [id]);
   ctx.tx.run('UPDATE segments SET deleted_at = ?2, updated_at = ?2 WHERE id = ?1 AND deleted_at IS NULL', [id, ctx.now.toISOString()], { entity: 'segments', entityId: id, action: 'delete', before: { deleted_at: null }, after: { deleted_at: ctx.now.toISOString() } });
   await ctx.tx.commit();
@@ -122,12 +124,12 @@ function summary(map: Map<string, SendBlock | null>, truncated: boolean) {
 async function messageSpec(db: D1Database, input: Record<string, unknown>): Promise<{ spec: MessageSpec; templateId: string | null; body: string | null }> {
   const hasText = typeof input.text === 'string' && input.text !== '';
   const hasTpl = typeof input.template_id === 'string' && input.template_id !== '';
-  if (hasText === hasTpl) invalid('send either text or template_id');
+  if (hasText === hasTpl) invalid('send either text or template_id', 'field_required');
   if (hasTpl) {
     const t = await db.prepare('SELECT id, category, provider_name, active FROM message_templates WHERE id = ?1 AND deleted_at IS NULL').bind(input.template_id)
       .first<{ id: string; category: TemplateCategory; provider_name: string | null; active: number }>();
-    if (!t || !t.active) throw new ApiError('not_found', 'template not found');
-    if (!t.provider_name) invalid('template is not linked to a respond.io template name');
+    if (!t || !t.active) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
+    if (!t.provider_name) invalid('template is not linked to a respond.io template name', 'invalid_state');
     return { spec: { kind: 'template', category: t.category }, templateId: t.id, body: null };
   }
   return { spec: { kind: 'text', category: null }, templateId: null, body: normalizedText(input.text, 'text', 1024, true, 'multiline') };
@@ -135,7 +137,7 @@ async function messageSpec(db: D1Database, input: Record<string, unknown>): Prom
 
 export async function previewSegment(ctx: Omit<Ctx, 'tx'>, segmentId: string, input: Record<string, unknown>) {
   const seg = await getSegment(ctx.db, segmentId);
-  if (!seg) throw new ApiError('not_found', 'segment not found');
+  if (!seg) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const { spec } = await messageSpec(ctx.db, input);
   const { ids, truncated } = await segmentFamilyIds(ctx.db, seg, ctx.now);
   return summary(await classify(ctx.db, ids, spec, ctx.now), truncated);
@@ -161,7 +163,7 @@ export async function listBroadcasts(db: D1Database) {
 
 export async function broadcastDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
   const b = await getBroadcast(ctx.db, id);
-  if (!b) throw new ApiError('not_found', 'broadcast not found');
+  if (!b) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const { results } = await ctx.db.prepare("SELECT status, skip_reason, COUNT(*) AS n FROM broadcast_recipients WHERE broadcast_id = ?1 GROUP BY status, skip_reason").bind(id)
     .all<{ status: string; skip_reason: SendBlock | 'provider_error' | null; n: number }>();
   let preview = null;
@@ -181,8 +183,8 @@ export async function broadcastDetail(ctx: Omit<Ctx, 'tx'>, id: string) {
 }
 
 export async function createBroadcast(ctx: Ctx, input: Record<string, unknown>) {
-  if (Object.keys(input).some((k) => !['segment_id', 'template_id', 'text'].includes(k))) invalid('unexpected fields');
-  if (typeof input.segment_id !== 'string' || !(await getSegment(ctx.db, input.segment_id))) throw new ApiError('not_found', 'segment not found');
+  if (Object.keys(input).some((k) => !['segment_id', 'template_id', 'text'].includes(k))) invalid('unexpected fields', 'field_unknown');
+  if (typeof input.segment_id !== 'string' || !(await getSegment(ctx.db, input.segment_id))) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const m = await messageSpec(ctx.db, input);
   const id = ulid(), at = ctx.now.toISOString();
   ctx.tx.assert('SELECT 1 FROM segments WHERE id = ?1 AND deleted_at IS NULL', [input.segment_id]);
@@ -195,7 +197,7 @@ export async function createBroadcast(ctx: Ctx, input: Record<string, unknown>) 
 /** الموافقة (إدارة أو مالك بس — broadcasts.approve). الإرسال بيبدأ في job بعد الرد. */
 export async function approveBroadcast(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const b = await getBroadcast(ctx.db, id);
-  if (!b) throw new ApiError('not_found', 'broadcast not found');
+  if (!b) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (b.status !== 'draft') throw new ApiError('conflict', 'broadcast is not a draft', 'broadcast_not_draft');
   requireExpectedUpdatedAt(input.expected_updated_at);
   const stored = await readStored(ctx.db);
@@ -211,7 +213,7 @@ export async function approveBroadcast(ctx: Ctx, id: string, input: Record<strin
 
 export async function cancelBroadcast(ctx: Ctx, id: string) {
   const b = await getBroadcast(ctx.db, id);
-  if (!b) throw new ApiError('not_found', 'broadcast not found');
+  if (!b) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if (b.status === 'done' || b.status === 'cancelled') throw new ApiError('conflict', 'broadcast already finished', 'broadcast_finished');
   const at = ctx.now.toISOString();
   ctx.tx.run(`UPDATE broadcasts SET status = 'cancelled', finished_at = ?2, updated_at = ?2 WHERE id = ?1 AND status IN ('draft', 'approved', 'sending')`, [id, at],

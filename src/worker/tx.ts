@@ -1,5 +1,6 @@
 // تنفيذ Tx (src/contracts/module.ts): كل الكتابات + audit + outbox في db.batch() واحد.
 import type { AuditEntry, ModuleDef, Tx } from '../contracts/module';
+import { REASON_TEXT } from '../shared/reason-text';
 import { auditReason } from './audit-reason';
 import { MAX_EVENT_ATTEMPTS, type EventName, type EventPayloads } from '../contracts/events';
 import type { ActorRef, Ulid } from '../contracts/types';
@@ -230,17 +231,17 @@ export class TxImpl implements Tx {
   async requeueDeadEvent(id: Ulid): Promise<void> {
     this.guard();
     const db = this.o.db, userId = this.o.userId;
-    if (this.o.module.name !== 'core' || !userId || this.actor !== 'user:' + userId || this.o.runtimeCommitOnly) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+    if (this.o.module.name !== 'core' || !userId || this.actor !== 'user:' + userId || this.o.runtimeCommitOnly) throw new ApiError('forbidden', 'للإدارة والمالك فقط', 'not_permitted');
     const staff = "SELECT 1 FROM users WHERE id=?1 AND active=1 AND deleted_at IS NULL AND role IN ('owner','admin')";
-    if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط');
+    if (!await db.prepare(staff).bind(userId).first()) throw new ApiError('forbidden', 'للإدارة والمالك فقط', 'not_permitted');
     const row = await db.prepare('SELECT status, attempts, locked_until, updated_at, failure_kind, json_valid(payload_json) AS valid_payload FROM events WHERE id=?1').bind(id).first<{status:string; attempts:number; locked_until:string|null; updated_at:string; failure_kind:string|null; valid_payload:number}>();
-    if (!row) throw new ApiError('not_found', 'الحدث مش متاح');
-    if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي');
+    if (!row) throw new ApiError('not_found', 'الحدث مش متاح', 'not_found');
+    if (row.status !== 'failed' || row.attempts < MAX_EVENT_ATTEMPTS) throw new ApiError('conflict', 'الحدث مش فشل نهائي', 'invalid_state');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
     const now = this.nowIso();
     if (row.locked_until !== null && row.locked_until > now) throw new ApiError('conflict', 'locked by a running worker', 'worker_locked');
     // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-    if (row.failure_kind === 'invalid_payload' || row.valid_payload !== 1) throw new ApiError('conflict', 'بيانات الحدث غير صالحة لإعادة التشغيل');
+    if (row.failure_kind === 'invalid_payload' || row.valid_payload !== 1) throw new ApiError('conflict', 'بيانات الحدث غير صالحة لإعادة التشغيل', 'invalid_state');
     this.assert(staff, [userId]);
     this.assert("SELECT 1 FROM events WHERE id=?1 AND status='failed' AND attempts=?2 AND updated_at=?3 AND locked_until IS ?4 AND (locked_until IS NULL OR locked_until<=?5) AND failure_kind IS NOT 'invalid_payload' AND json_valid(payload_json)=1", [id,row.attempts,row.updated_at,row.locked_until,now]);
     this.stmts.push(db.prepare("UPDATE events SET status='pending', attempts=0, locked_until=NULL, next_attempt_at=NULL, last_error=NULL, failure_kind=NULL, updated_at=?2 WHERE id=?1").bind(id,this.nowIso()));
@@ -287,7 +288,7 @@ export class TxImpl implements Tx {
     } catch (e) {
       if (isGuardViolation(e)) { const wrapped = new ApiError('conflict', STALE_WRITE_MESSAGE, 'record_changed'); (wrapped as { cause?: unknown }).cause = e; throw wrapped; }
       // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-      if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده');
+      if (/teacher busy: overlapping lesson/i.test(String((e as Error)?.message ?? e))) throw new ApiError('conflict', 'المدرس مشغول في الموعد ده', 'teacher_unavailable');
       throw e;
     }
     const eventIds = [...this.eventIds];

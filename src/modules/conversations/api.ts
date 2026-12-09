@@ -10,19 +10,19 @@ import * as b from './broadcasts';
 
 type C = Parameters<RouteHandler>[0];
 const ctx = (c: C): s.Ctx => {
-  if (!c.var.auth) throw new ApiError('unauthorized', 'login required');
+  if (!c.var.auth) throw new ApiError('unauthorized', REASON_TEXT.sign_in_again, 'sign_in_again');
   return { db: c.env.DB, tx: c.var.tx, auth: c.var.auth, now: new Date() };
 };
 const param = (c: C, k: string) => {
   const v = c.req.param(k);
-  if (!v || v.length > 64) throw new ApiError('validation', k + ' invalid');
+  if (!v || v.length > 64) throw new ApiError('validation', REASON_TEXT.field_invalid_format, 'field_invalid_format', k);
   return v;
 };
 const body = (c: C) => (c.req.raw.body ? readJsonObject(c.req.raw) : Promise.resolve({} as Record<string, unknown>));
 /** أخطاء الربط ثابتة — مفيش تفاصيل تشفير أو مزود في الرد. */
 const secure = (run: RouteHandler): RouteHandler => async (c) => {
   try { return await run(c); } catch (e) {
-    if (e instanceof ApiError) throw e.code === 'validation' || e.code === 'forbidden' || e.code === 'conflict' ? e : new ApiError(e.code, 'respond.io connection unavailable');
+    if (e instanceof ApiError) throw e.code === 'validation' || e.code === 'forbidden' || e.code === 'conflict' ? e : new ApiError(e.code, REASON_TEXT.not_permitted, 'not_permitted');
     throw new ApiError('internal', REASON_TEXT.respondio_connection_unavailable, 'respondio_connection_unavailable');
   }
 };
@@ -42,7 +42,7 @@ export const webhook: RouteHandler = async (c) => {
 // قرار الإدارة 5 ديسمبر 2026 (فحص QA للمحاسب): دور المحاسب مالوش صلاحية محادثات — الشاشة مخفية عنه، والـAPI بيرفض بنفس القاعدة.
 const denyAccountant = (c: C) => {
   const p = c.var.auth?.principal;
-  if (p && p.kind === 'user' && p.role === 'accountant') throw new ApiError('forbidden', 'forbidden');
+  if (p && p.kind === 'user' && p.role === 'accountant') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
 };
 export const inbox: RouteHandler = async (c) => { denyAccountant(c); return c.json(await s.inbox(ctx(c), { view: c.req.query('view') })); };
 export const thread: RouteHandler = async (c) => { denyAccountant(c); return c.json(await s.thread(ctx(c), param(c, 'familyId'))); };

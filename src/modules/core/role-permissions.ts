@@ -121,7 +121,7 @@ export const rolePermissionsGet: RouteHandler = async c => {
 
 const roleParam = (c: Parameters<RouteHandler>[0]): Role => {
   const role = c.req.param('role');
-  if (!isRole(role)) throw invalid();
+  if (!isRole(role)) throw invalid('field_invalid_format');
   return role;
 };
 
@@ -131,13 +131,13 @@ export const rolePermissionsPut: RouteHandler = async c => {
   const role = roleParam(c);
   const body = (await c.req.json().catch(() => null)) as { grants?: Record<string, unknown> } | null;
   const grants = body?.grants;
-  if (!grants || typeof grants !== 'object' || Array.isArray(grants)) throw invalid();
+  if (!grants || typeof grants !== 'object' || Array.isArray(grants)) throw invalid('field_invalid_format');
   const clean: Record<string, Scope | null> = {};
   for (const [key, value] of Object.entries(grants)) {
-    if (!isPermission(key)) throw invalid();
+    if (!isPermission(key)) throw invalid('field_invalid_format');
     if (value === null) clean[key] = null;
     else if (typeof value === 'string' && (SCOPES as string[]).includes(value)) clean[key] = value as Scope;
-    else throw invalid();
+    else throw invalid('field_invalid_format');
   }
   const lockout = ownerLockoutError(role, clean);
   if (lockout) throw lockout;

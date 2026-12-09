@@ -5,6 +5,7 @@
 //   ووحدة billing بتعمل «طلب دفعة» مستني تأكيد الإدارة (الخيار A في Q32 — مراجعة بشرية). الوحدة دي مبتكتبش في جداول الفلوس.
 // - فاتورة اتدفعت يدوي أو اتلغت أو المتبقي اتغير ← اللينك بيتلغي عند PayPal تلقائي.
 import { REASON_TEXT } from '../../shared/reason-text';
+import type { ApiErrorReason } from '../../contracts/api';
 import { ApiError, type Authorization } from '../../contracts/api';
 import { productionOutboundOnly } from '../../integrations/outbound-guard';
 import type { EventHandler, HandlerCtx, HandlerTx, JobBatchResult, JobRecord, PeriodicHook, Tx } from '../../contracts/module';
@@ -45,7 +46,7 @@ export interface LinkRow {
 }
 export interface Ctx { db: D1Database; tx: Tx; auth: Authorization; now: Date }
 export const readConnection = (db: D1Database) => db.prepare(`SELECT * FROM ${TABLE} WHERE id = ?1`).bind(ID).first<Stored>();
-const invalid = (m: string): never => { throw new ApiError('validation', m); };
+const invalid = (m: string, reason: ApiErrorReason, field?: string): never => { throw new ApiError('validation', m, reason, field); };
 
 let injected: Fetcher | undefined;
 /** fetch وهمي للتيستات — local من غيره مفيش اتصال خالص. */
@@ -53,9 +54,9 @@ export function setPayPalFetcher(f: Fetcher | undefined) { injected = f; }
 
 async function owner(ctx: Ctx, write = false) {
   const p = ctx.auth.principal;
-  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (ctx.auth.permission !== 'settings.manage' || ctx.auth.scope !== 'all' || p.kind !== 'user' || p.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   const u = await getUserRef(ctx.db, p.userId);
-  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', 'owner required');
+  if (!u?.active || u.role !== 'owner') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
   if (write) ctx.tx.assert(ACTIVE_USER_WITH_ROLE_SQL, [p.userId, 'owner']);
 }
 function guardRevision(tx: HandlerTx, s: Stored | null) {
@@ -76,16 +77,16 @@ export async function connectionStatus(ctx: Ctx, env: Env) { await owner(ctx); r
 
 export async function saveConnection(ctx: Ctx, env: Env, input: Record<string, unknown>) {
   await owner(ctx, true);
-  if (Object.keys(input).some((k) => !['client_id', 'secret', 'mode', 'enabled'].includes(k))) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => !['client_id', 'secret', 'mode', 'enabled'].includes(k))) invalid('unexpected fields', 'field_unknown');
   if (!integrationKeyAvailable(env)) throw new ApiError('conflict', 'encryption key unavailable on the server (INTEGRATION_ENC_KEY)', 'integration_not_configured');
   const old = await readConnection(ctx.db);
   const hasNew = input.client_id !== undefined || input.secret !== undefined;
-  if (hasNew && (!validClientId(typeof input.client_id === 'string' ? input.client_id.trim() : '') || !validSecret(typeof input.secret === 'string' ? input.secret.trim() : ''))) invalid('PayPal Client ID and Secret are both required');
-  if (!hasNew && !old?.secret_ciphertext) invalid('PayPal Client ID and Secret are required');
+  if (hasNew && (!validClientId(typeof input.client_id === 'string' ? input.client_id.trim() : '') || !validSecret(typeof input.secret === 'string' ? input.secret.trim() : ''))) invalid('PayPal Client ID and Secret are both required', 'field_invalid_format');
+  if (!hasNew && !old?.secret_ciphertext) invalid('PayPal Client ID and Secret are required', 'field_required');
   let mode: PayPalMode = old?.mode ?? 'sandbox';
-  if (input.mode !== undefined) { if (input.mode !== 'sandbox' && input.mode !== 'live') invalid('mode: sandbox / live'); mode = input.mode as PayPalMode; }
+  if (input.mode !== undefined) { if (input.mode !== 'sandbox' && input.mode !== 'live') invalid('mode: sandbox / live', 'field_invalid_format', 'mode'); mode = input.mode as PayPalMode; }
   let enabled = old?.enabled ?? 0;
-  if (input.enabled !== undefined) { if (typeof input.enabled !== 'boolean') invalid('enabled must be true/false'); enabled = input.enabled ? 1 : 0; }
+  if (input.enabled !== undefined) { if (typeof input.enabled !== 'boolean') invalid('enabled must be true/false', 'field_invalid_format', 'enabled'); enabled = input.enabled ? 1 : 0; }
   const revision = ulid(), at = ctx.now.toISOString();
   let cid: string, sec: string;
   try {
@@ -164,12 +165,12 @@ export type LinkView = Pick<LinkRow, 'id' | 'family_id' | 'invoice_id' | 'mode' 
 /** المبيعات (عملاؤه بس) والإدارة والمالك — نفس صلاحية «تسجيل دفعة». */
 async function scopedFamily(ctx: Ctx, familyId: string) {
   const a = ctx.auth;
-  if (a.permission !== 'billing.recordPayment' || (a.scope !== 'all' && a.scope !== 'own') || a.principal.kind !== 'user') throw new ApiError('forbidden', 'payment links require a staff user');
-  try { return await getFamilyScoped(ctx.db, a, familyId); } catch (e) { if (e instanceof ApiError && e.code === 'not_found') throw new ApiError('not_found', 'family not found'); throw e; }
+  if (a.permission !== 'billing.recordPayment' || (a.scope !== 'all' && a.scope !== 'own') || a.principal.kind !== 'user') throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');
+  try { return await getFamilyScoped(ctx.db, a, familyId); } catch (e) { if (e instanceof ApiError && e.code === 'not_found') throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found'); throw e; }
 }
 
 export async function listForFamily(ctx: Ctx, familyId: string) {
-  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(familyId)) invalid('invalid family');
+  if (!/^[0-9A-HJKMNP-TV-Z]{26}$/.test(familyId)) invalid('invalid family', 'field_invalid_format', 'family_id');
   await scopedFamily(ctx, familyId);
   const s = await readConnection(ctx.db);
   const links = (await ctx.db.prepare(`SELECT ${VIEW_COLS} FROM payment_links WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND deleted_at IS NULL ORDER BY created_at DESC, id DESC LIMIT 50`).bind(familyId).all<LinkView>()).results;
@@ -205,7 +206,7 @@ function insertLink(tx: HandlerTx, i: { id: string; family_id: string; balance: 
 }
 
 export async function createLink(ctx: Ctx, input: Record<string, unknown>) {
-  if (Object.keys(input).some((k) => k !== 'invoice_id') || typeof input.invoice_id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.invoice_id)) invalid('invoice_id required');
+  if (Object.keys(input).some((k) => k !== 'invoice_id') || typeof input.invoice_id !== 'string' || !/^[0-9A-HJKMNP-TV-Z]{26}$/.test(input.invoice_id)) invalid('invoice_id required', 'field_invalid_format', 'invoice_id');
   const s = await readConnection(ctx.db);
   if (!s?.enabled || !s.secret_ciphertext) throw new ApiError('conflict', REASON_TEXT.paylink_state, 'paylink_state');
   const i = await payableInvoice(ctx.db, input.invoice_id as string);
@@ -220,7 +221,7 @@ export async function createLink(ctx: Ctx, input: Record<string, unknown>) {
 
 export async function cancelLink(ctx: Ctx, id: string) {
   const l = await ctx.db.prepare('SELECT * FROM payment_links WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<LinkRow>();
-  if (!l) throw new ApiError('not_found', 'link not found');
+  if (!l) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   await scopedFamily(ctx, (await mergePath(ctx.db, l.family_id)).at(-1)!);
   if (l.status === 'cancelling') {
     // DEF-4: إلغاء عالق ← إعادة محاولة صريحة (نفس job الإلغاء) بدل 409. بتتسجل في سجل التغييرات، والـjob نفسه idempotent.
@@ -244,11 +245,11 @@ export async function cancelLink(ctx: Ctx, id: string) {
 export async function forceCloseLink(ctx: Ctx, id: string, input: Record<string, unknown>) {
   const p = ctx.auth.principal;
   if (p.kind !== 'user' || (p.role !== 'owner' && p.role !== 'admin')) throw new ApiError('forbidden', 'not permitted', 'not_permitted');
-  if (Object.keys(input).some((k) => k !== 'reason')) invalid('unexpected fields');
+  if (Object.keys(input).some((k) => k !== 'reason')) invalid('unexpected fields', 'field_unknown');
   const why = input.reason;
   if (typeof why !== 'string' || why.trim() !== why || why.length < 3 || why.length > 300) throw new ApiError('validation', 'reason required', 'field_invalid_format', 'reason');
   const l = await ctx.db.prepare('SELECT * FROM payment_links WHERE id = ?1 AND deleted_at IS NULL').bind(id).first<LinkRow>();
-  if (!l) throw new ApiError('not_found', 'link not found');
+  if (!l) throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   await scopedFamily(ctx, (await mergePath(ctx.db, l.family_id)).at(-1)!);
   if (l.status !== 'cancelling') throw new ApiError('conflict', 'only a stuck cancelling link can be closed manually', 'invalid_state');
   const at = ctx.now.toISOString();

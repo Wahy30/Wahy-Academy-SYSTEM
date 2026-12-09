@@ -13,7 +13,7 @@ import { assertOwner, ownerId, uploadEnvironment, AI_RESERVE, providerReady, rea
 import { ARCHIVE_LIMIT, archiveKeyValid, CHUNK_LIMIT, digest, uploadChat, type UploadChat } from '../imports/old-chat-upload-format';
 import { providerClassifier, classificationSignals, ProviderUnavailable } from '../../integrations/old-chat-classifier';
 // The original generated-range endpoint remains local only; uploaded rows have a distinct owner-only path.
-function local(env:{APP_ENV:string}){if(env.APP_ENV!=='local')throw new ApiError('forbidden','synthetic old chats are local only');}
+function local(env:{APP_ENV:string}){if(env.APP_ENV!=='local')throw new ApiError('forbidden', REASON_TEXT.not_permitted, 'not_permitted');}
 const activeStaff="SELECT 1 FROM users WHERE id=?1 AND role<>'teacher' AND active=1 AND deleted_at IS NULL";
 interface ChatRow { id:string; external_id:string; batch_id:string; family_id:string|null; job_id:string|null; phone_e164:string|null; parent_name:string|null; raw_text:string|null; ai_category:string|null; priority:string|null; status:string; reason_key:string|null; updated_at:string; created_by:string|null; assignee_id:string; archive_key:string|null; ai_reserved_day:string|null; ai_reserved_neurons:number }
 const rowSql='SELECT r.*,b.assignee_id,b.archive_key FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id WHERE r.id=?1 AND r.deleted_at IS NULL AND b.deleted_at IS NULL';
@@ -53,7 +53,7 @@ async function stageChatRows(db:D1Database,tx:HandlerTx,id:string,actor:string,a
 }
 export const stageOldChats:RouteHandler=async c=>{
   local(c.env);const user=importUser(c.var.auth),body=await boundedBody(c),{start,count}=body;
-  if(Object.keys(body).some(k=>!['start','count','assignee_id'].includes(k))||typeof start!=='number'||typeof count!=='number'||!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||start<0||count<1||count>OLD_CHAT_BATCH_LIMIT||start+count>FAKE_CHAT_COUNT)throw invalid();
+  if(Object.keys(body).some(k=>!['start','count','assignee_id'].includes(k))||typeof start!=='number'||typeof count!=='number'||!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||start<0||count<1||count>OLD_CHAT_BATCH_LIMIT||start+count>FAKE_CHAT_COUNT)throw invalid('field_invalid_format');
   const db=c.env.DB,tx=c.var.tx,actor='user:'+user,at=new Date().toISOString();
   const uploaded='SELECT 1 FROM old_chat_batches WHERE archive_key IS NOT NULL';
   if(await db.prepare(uploaded).first())throw conflict();tx.assert('SELECT 1 WHERE NOT EXISTS ('+uploaded+')',[]);
@@ -70,10 +70,10 @@ export const stageOldChats:RouteHandler=async c=>{
 export const stageUploadedOldChats:RouteHandler=async c=>{
   const user=ownerId(c.var.auth);uploadEnvironment(c.env);
   const body=await boundedBody(c),{archive_key,start,total,rows,assignee_id}=body;
-  if(Object.keys(body).length!==5||!archiveKeyValid(archive_key)||typeof start!=='number'||!Number.isSafeInteger(start)||start<0||typeof total!=='number'||!Number.isSafeInteger(total)||total<1||total>ARCHIVE_LIMIT||!Array.isArray(rows)||!rows.length||rows.length>CHUNK_LIMIT||start+rows.length>total)throw invalid();
+  if(Object.keys(body).length!==5||!archiveKeyValid(archive_key)||typeof start!=='number'||!Number.isSafeInteger(start)||start<0||typeof total!=='number'||!Number.isSafeInteger(total)||total<1||total>ARCHIVE_LIMIT||!Array.isArray(rows)||!rows.length||rows.length>CHUNK_LIMIT||start+rows.length>total)throw invalid('field_invalid_format');
   const db=c.env.DB,tx=c.var.tx,actor='user:'+user,at=new Date().toISOString(),count=rows.length;
-  const fixtures=rows.map((v,i)=>{const r=uploadChat(v);if(!r)throw invalid();const normalized=phone(r.phone);
-    if(c.env.APP_ENV==='local'&&!/^\+1[2-9]\d{2}55501\d{2}$/.test(normalized))throw invalid();
+  const fixtures=rows.map((v,i)=>{const r=uploadChat(v);if(!r)throw invalid('field_invalid_format');const normalized=phone(r.phone);
+    if(c.env.APP_ENV==='local'&&!/^\+1[2-9]\d{2}55501\d{2}$/.test(normalized))throw invalid('field_invalid_format');
     return {...r,phone:normalized,parent_name:text(r.parent_name,'parent_name',120,true),external_id:'upload-v1-'+String(start+i).padStart(4,'0')};});
   const owner=await assignee(db,c.var.auth!,assignee_id);
   const hash=await digest(fixtures),existing=await db.prepare('SELECT id,archive_key,archive_total,chunk_digest,created_by,assignee_id,row_count FROM old_chat_batches WHERE start_index=?1 AND deleted_at IS NULL').bind(start).first<{id:string;archive_key:string|null;archive_total:number|null;chunk_digest:string|null;created_by:string;assignee_id:string;row_count:number}>();
@@ -100,7 +100,7 @@ export const uploadedOldChatReview:RouteHandler=async c=>{
   const stray=strayQueryParam(q,['after']);
   if(stray)throw new ApiError('validation',REASON_TEXT.query_param_unsupported,'query_param_unsupported',stray);
   const user=ownerId(c.var.auth);uploadEnvironment(c.env);const after=q['after']?.[0]??'';
-  if(after&&!/^upload-v1-\d{4}$/.test(after))throw invalid();
+  if(after&&!/^upload-v1-\d{4}$/.test(after))throw invalid('field_invalid_format');
   const rows=(await c.env.DB.prepare('SELECT r.id,r.external_id,r.status,r.ai_category,r.priority,r.family_id,r.reason_key FROM old_chats r JOIN old_chat_batches b ON b.id=r.batch_id WHERE b.archive_key IS NOT NULL AND b.created_by=?1 AND b.deleted_at IS NULL AND r.deleted_at IS NULL AND r.external_id>?2 ORDER BY r.external_id LIMIT 51').bind('user:'+user,after).all<{id:string;external_id:string}>()).results;
   return c.json({rows:rows.slice(0,50),next:rows.length>50?rows[49]!.external_id:null});
 };
@@ -144,11 +144,11 @@ export const classifyOldChat:JobRunner=async(job,ctx)=>{
 };
 async function convertChat(c:Parameters<RouteHandler>[0],uploaded:boolean){
   if(uploaded)uploadEnvironment(c.env);else local(c.env);
-  const user=uploaded?ownerId(c.var.auth):importUser(c.var.auth),body=await boundedBody(c);if(Object.keys(body).length)throw invalid();
+  const user=uploaded?ownerId(c.var.auth):importUser(c.var.auth),body=await boundedBody(c);if(Object.keys(body).length)throw invalid('field_invalid_format');
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
-  const id=c.req.param('id');if(!id)throw new ApiError('not_found','old chat not found');
+  const id=c.req.param('id');if(!id)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   const db=c.env.DB,tx=c.var.tx,now=new Date(),r=await readRow(db,id);
-  if(!r||r.created_by!=='user:'+user||(r.archive_key!==null)!==uploaded)throw new ApiError('not_found','old chat not found');
+  if(!r||r.created_by!=='user:'+user||(r.archive_key!==null)!==uploaded)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');
   if(r.status==='converted'&&r.family_id)return c.json({id:r.id,family_id:r.family_id,status:'converted'});
   // Explicit staff review only; no inferred qualification, opt-out override or automatic CRM priority changes.
   if(r.status!=='classified'||!['schedule_interest','price_question'].includes(r.ai_category??'')||!r.phone_e164||!r.parent_name)throw conflict();
@@ -172,7 +172,7 @@ export const convertOldChat:RouteHandler=c=>convertChat(c,false);
 export const convertUploadedOldChat:RouteHandler=c=>convertChat(c,true);
 export const oldChatStatus:RouteHandler=async c=>{
   local(c.env);const user=importUser(c.var.auth),row=await c.env.DB.prepare('SELECT id,external_id,status,ai_category,priority,family_id,reason_key FROM old_chats WHERE id=?1 AND created_by=?2 AND deleted_at IS NULL AND external_id LIKE \'fake-chat-v1-%\'').bind(c.req.param('id'),'user:'+user).first();
-  if(!row)throw new ApiError('not_found','old chat not found');return c.json(row);
+  if(!row)throw new ApiError('not_found', REASON_TEXT.not_found, 'not_found');return c.json(row);
 };
 export const oldChatCleanup:PeriodicHook=async({env,tx,now})=>{
   if(env.APP_ENV!=='local'&&!deploymentReady(env))return;

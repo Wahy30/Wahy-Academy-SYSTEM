@@ -150,7 +150,10 @@
     linear-gradient(currentColor,currentColor) left bottom / 6px 6px no-repeat,
     linear-gradient(currentColor,currentColor) right bottom / 6px 6px no-repeat;
 }
-.wahy-odoo-panel .control-panel-pager {
+/* الترقيم واحد في السيستم كله، فقواعده مش مربوطة بغلاف اللوحة: الباجر بيرسم كمان جوّه الفورمات
+   (اختيار الأسرة في الاشتراكات والتجارب، أسر المهام، اختيار أسرة في الدفع) وبرّه `.wahy-odoo-panel`،
+   فكان بيطلع من غير جريد ولا مسافات والزرارين لازقين في النص. */
+.control-panel-pager {
   display: grid;
   grid-template-columns: auto minmax(5.9rem, auto) auto;
   align-items: center;
@@ -159,8 +162,9 @@
   font-size: .8rem;
   white-space: nowrap;
 }
+/* عرض الزرار 34px جوّه اللوحة بس: برّه اللوحة الزرار بيحتفظ بحجمه الطبيعي (هدف اللمس). */
 .wahy-odoo-panel .control-panel-pager button { width: 34px; padding: 0; }
-.wahy-odoo-panel .control-panel-pager button span {
+.control-panel-pager button span {
   /* span فاضي جوه زرار: من غير display الأبعاد والحدود مش بتترسم فالسهم مايظهرش (QA 5 ديسمبر) */
   display: inline-block;
   width: 6px;
@@ -169,9 +173,17 @@
   border-right: 1.5px solid currentColor;
   transform: rotate(45deg);
 }
-.wahy-odoo-panel:dir(ltr) .control-panel-pager .control-panel-previous span,
-.wahy-odoo-panel:dir(rtl) .control-panel-pager .control-panel-next span { transform: rotate(225deg); }
-.wahy-odoo-panel .control-panel-pager :is(.disabled-reason, .wahy-odoo-pager-note) { grid-column: 1 / -1; margin: 0; font-size: .72rem; color: var(--muted); }
+.control-panel-pager:dir(ltr) .control-panel-previous span,
+.control-panel-pager:dir(rtl) .control-panel-next span { transform: rotate(225deg); }
+.control-panel-pager :is(.disabled-reason, .wahy-odoo-pager-note) { grid-column: 1 / -1; margin: 0; font-size: .72rem; color: var(--muted); }
+/* هدف اللمس ٤٤px على الموبايل (styles.css، @media max-width:640px) بيتكسر في شاشات الفلوس والتقارير:
+   `.billing-screen *` و`.reports-screen *` فيهم `min-inline-size: 0` (0,1,0) وده بيغلب
+   `main button { min-width: 44px }` (0,0,2)، فالزرار بيرجع لعرضه الطبيعي 43px.
+   القاعدة دي (0,1,1) بترجّعه ٤٤ من غير !important ومن غير ما نلمس billing.css ولا reports.css.
+   جوّه اللوحة مفيش تغيير: الزرار هناك 44px أصلًا من نفس القاعدة العامة. */
+@media (max-width: 640px) {
+  .control-panel-pager button { min-width: 44px; }
+}
 .wahy-odoo-panel .control-panel-fallback { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
 .wahy-odoo-panel.o_mobile_sticky { position: sticky; z-index: 2; }
 /* ١٢٠٠ وأكثر: صف واحد — المسار والأزرار | البحث والفلاتر | الندّافة والتحويل. */

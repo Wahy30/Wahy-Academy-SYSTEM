@@ -9,13 +9,15 @@ const row=(code:string)=>env.DB.prepare('SELECT active,updated_at FROM financial
 const audits=async()=>(await env.DB.prepare("SELECT action,before_json,after_json FROM audit_log WHERE entity='financial_source_types' ORDER BY at").all()).results;
 beforeAll(resetFamilies,120000);
 
-it('lists every source to the owner only, with no writes',async()=>{
+it('lists every source to the owner and admin, with no writes',async()=>{
   const res=await call(frt,'GET',list,{role:'owner'});expect(res.status).toBe(200);
   const body=await res.json() as {sources:{code:string;active:boolean;updated_at:string}[]};
   expect(body.sources.map(s=>s.code)).toEqual(['account_transfer','ad_spend','credit_application','credit_note','expense','expense_payment','fx_conversion','gateway_fee','invoice','journal_reversal','opening_balance','owner_contribution','owner_drawing','payment','payment_reversal','payroll_accrual','payroll_payment','refund','staff_payroll_accrual','staff_payroll_payment']);
   expect(body.sources.every(s=>s.active===false&&typeof s.updated_at==='string')).toBe(true);
   expect((await call(frt,'GET',list)).status).toBe(401);
-  for(const role of ['admin','sales','marketing','teacher','coordinator'] as const)expect((await call(frt,'GET',list,{role})).status,role).toBe(403);
+  // قرار 5 ديسمبر 2026 (دور المحاسب): القراءة لأي دور عنده الصلاحيات — الأدمن بيقرا، والكتابة تحت للمالك بس.
+  expect((await call(frt,'GET',list,{role:'admin'})).status).toBe(200);
+  for(const role of ['sales','marketing','teacher','coordinator'] as const)expect((await call(frt,'GET',list,{role})).status,role).toBe(403);
   expect((await call(frt,'GET',list,{token:'billing.recordPayment,billing.read'})).status).toBe(403);
   expect(await audits()).toEqual([]);
 });

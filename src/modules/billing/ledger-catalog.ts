@@ -81,7 +81,8 @@ export async function registerFinancialSource(ctx:Ctx,input:unknown){
 }
 /** Owner-only read of the source switches (code, on/off, version stamp for the optimistic check). */
 export async function listFinancialSources(ctx:Ctx){
-  await ledgerAuth(ctx,true);
+  // قرار 5 ديسمبر 2026 (دور المحاسب): القراءة لأي دور عنده الصلاحيات (anyRole)، والتبديل تحت بيفضل ownerOnly.
+  await ledgerAuth(ctx,false,false,true);
   const r=await ctx.db.prepare('SELECT code,active,updated_at FROM financial_source_types ORDER BY code').all<{code:string;active:number;updated_at:string}>();
   return {sources:r.results.map(x=>({code:x.code,active:x.active===1,updated_at:x.updated_at}))};
 }

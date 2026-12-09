@@ -2,7 +2,7 @@
 import type { RouteHandler } from '../../contracts/module';
 import { readJson, invalid } from './validation';
 import { REASON_TEXT } from '../../shared/reason-text';
-import { financeCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body, bindId } from './finance-auth';
+import { financeCtx, financeReadCtx, staffPayrollCtx, ownTeacher, pathId, noQuery, body, bindId } from './finance-auth';
 import { readPriceConfirmation,confirmPrice } from './price-confirmation';
 import { listPrices, createPrice, withdrawPrice } from './prices';
 import * as inv from './finance-invoice';
@@ -189,8 +189,8 @@ export const listPricesRoute:RouteHandler=async c=>{const ctx=await financeCtx(c
 export const createPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await createPrice(ctx,await readJson(c.req.raw)),201);};
 export const withdrawPriceRoute:RouteHandler=async c=>{const ctx=await financeCtx(c,'I');noQuery(c);return c.json(await withdrawPrice(ctx,c.req.param('id')!,await readJson(c.req.raw)));};
 
-// ── Ledger source switches (gate L: owner only). Turning a source on lets confirm/post write journals for it. ──
-export const ledgerSourcesRoute: RouteHandler = async (c) => { const ctx = await financeCtx(c, 'L'); noQuery(c); return c.json(await listFinancialSources(ctx)); };
+// ── Ledger source switches: القراءة (LR) لأي دور عنده الصلاحيات، والتبديل (L) للمالك. Turning a source on lets confirm/post write journals for it. ──
+export const ledgerSourcesRoute: RouteHandler = async (c) => { const ctx = await financeReadCtx(c, 'LR'); noQuery(c); return c.json(await listFinancialSources(ctx)); };
 export const setLedgerSourceRoute: RouteHandler = async (c) => {
   const ctx = await financeCtx(c, 'L'); noQuery(c);
   const source_type = ledgerCode(c.req.param('code')), b = body(await readJson(c.req.raw));

@@ -46,6 +46,10 @@ export const GATES = {
   AF: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner', 'accountant'], ownerOnly: false, anyRole: true },
   /** L: ledger source switches (A05) — owner only, human session, audited by the service. */
   L: { route: ['billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: ['owner'], ownerOnly: true },
+  /** LR: قراءة مفاتيح المصادر المالية (code/active/updated_at بس) — قرار 5 ديسمبر 2026 (دور المحاسب):
+   *  القراءة مسموحة لأي دور عنده الصلاحيات، والتبديل (Gate L) يفضل للمالك. الشاشة بتقرأ الحالة قبل ما ترسم المفاتيح،
+   *  والقراءة دي مش كتابة ومبترجّعش أي مبالغ. */
+  LR: { route: ['billing.read', 'billing.recordPayment'], grants: ['billing.read', 'billing.recordPayment'], roles: [], ownerOnly: false, anyRole: true },
   PW: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.manage.grants], roles: [...PAYROLL_ACCESS.manage.roles], ownerOnly: false },
   /** PV: عكس اعتماد مرتب مدرس — مالك بس، لأنه قيد عكسي في دفتر الحسابات. الأدمن بيعمل باقي المرتبات. */
   PV: { route: ['payroll.manage'], grants: [...PAYROLL_ACCESS.settle.grants], roles: [...PAYROLL_ACCESS.settle.roles], ownerOnly: true },

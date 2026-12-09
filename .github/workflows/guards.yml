@@ -53,6 +53,10 @@ jobs:
         run: node scripts/css-override-guard.mjs
       - name: Error reasons carry a registered reason
         run: node scripts/error-reason-guard.mjs
+      # ٩ ديسمبر ٢٠٢٦: docs/IMPROVEMENTS-BACKLOG.md بقى مولّد من changelog.d/ (ملف لكل تغيير).
+      # التعديل بالإيد على الملف المولّد بيتلغي في أول بيلد — الخطوة دي بتفشل عليه.
+      - name: Backlog is generated from changelog.d/ (no hand edits)
+        run: node scripts/changelog/build.mjs --check
 
   # ٨ ديسمبر ٢٠٢٦: `vitest.web.config.ts` ماكانش بيتشغّل في أي workflow — يعني كل تستات الويب
   # (٣٠٣٨ تست) ماكانتش بتحمي أي PR. الوظيفة دي بتشغّلها على ٣ شرائح بالتوازي.

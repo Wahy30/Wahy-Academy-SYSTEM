@@ -1,3 +1,4 @@
+import type { FieldProblem, FieldSpec } from '../../../web/form';
 import { canonicalZone, isIanaZone, isLocalTime } from '../../../shared/time';
 import { GENDER_KEYS, LANGUAGE_KEYS, SUBJECT_KEYS, SUSPEND_REASON_KEYS, DEFAULT_AVAILABILITY_TZ } from '../keys';
 export interface Teacher { id:string; user_id:string|null; name:string; gender:string; subjects:string[]; languages:string[]; max_weekly_minutes:number; active:boolean; updated_at:string }
@@ -15,17 +16,36 @@ const keysIn=(values:string[],keys:readonly string[])=>values.every(v=>keys.incl
 export const compareText=(a:string,b:string)=>a<b?-1:a>b?1:0;
 export const orderedTeachers=(rows:readonly Teacher[])=>[...rows].sort((a,b)=>compareText(a.name,b.name)||compareText(a.id,b.id));
 export const orderedSlots=(rows:readonly Slot[])=>[...rows].sort((a,b)=>a.weekday-b.weekday||compareText(a.start_local,b.start_local)||compareText(a.id,b.id));
-/** B8-16: الخانات الإلزامية اللي ناقصة فعلًا، بالترتيب اللي بيتقال بيه الرسالة. */
-export type TeacherFieldKey='name'|'gender'|'max_weekly_minutes';
-export const TEACHER_FIELD_LABELS:Record<TeacherFieldKey,string>={name:'اسم المدرس',gender:'النوع',max_weekly_minutes:'الحد الأسبوعي بالدقائق'};
-export const TEACHER_FIELD_MESSAGES:Record<TeacherFieldKey,string>={name:'اكتب اسم المدرس، 120 حرف كحد أقصى.',gender:'اختار النوع.',max_weekly_minutes:'اكتب الحد الأسبوعي بالدقائق، من 1 إلى 10080.'};
-export function teacherMissing(d:TeacherDraft):TeacherFieldKey[]{
-  const name=d.name.trim(),minutes=Number(d.max_weekly_minutes),out:TeacherFieldKey[]=[];
-  if(!name||name.length>120)out.push('name');
-  if(!hasKey(GENDER_KEYS,d.gender))out.push('gender');
-  if(d.max_weekly_minutes.trim()===''||!Number.isInteger(minutes)||minutes<1||minutes>10080)out.push('max_weekly_minutes');
-  return out;
+/**
+ * خانات ملف المدرس — الوصف هنا، والشاشة بتربط بس (قرار أحمد، ٨ ديسمبر ٢٠٢٦).
+ * القواعد بترجّع مفاتيح من كتالوج `web/form/messages.ts`: مفيش نص رسالة في الملف ده ولا في الشاشة.
+ */
+export const MAX_TEACHER_NAME = 120;
+export const MIN_WEEKLY_MINUTES = 1;
+export const MAX_WEEKLY_MINUTES = 10080;
+
+export function teacherFields(_draft: TeacherDraft): readonly FieldSpec<TeacherDraft>[] {
+  return [
+    {
+      name: 'name', id: 'teacher-name', label: 'اسم المدرس', required: true, live: true,
+      rule: value => value.trim().length > MAX_TEACHER_NAME ? { key: 'maxLength', params: { max: MAX_TEACHER_NAME } } : null,
+    },
+    { name: 'gender', id: 'teacher-gender', label: 'النوع', required: true, kind: 'select' },
+    {
+      name: 'max_weekly_minutes', id: 'teacher-max_weekly_minutes', label: 'الحد الأسبوعي بالدقائق', required: true, live: true,
+      rule: (value): FieldProblem | null => {
+        // الفاضي رسالته «مطلوب»؛ القاعدة دي بتحكم على اللي اتكتب بس.
+        if (!value.trim()) return null;
+        const minutes = Number(value);
+        if (!Number.isInteger(minutes)) return 'wholeNumber';
+        return minutes < MIN_WEEKLY_MINUTES || minutes > MAX_WEEKLY_MINUTES
+          ? { key: 'numberRange', params: { min: MIN_WEEKLY_MINUTES, max: MAX_WEEKLY_MINUTES } }
+          : null;
+      },
+    },
+  ];
 }
+
 export const teacherDraft=(t?:Teacher):TeacherDraft=>({name:t?.name??'',gender:t?.gender??'',subjects:t?[...t.subjects]:[],languages:t?[...t.languages]:[],max_weekly_minutes:t?String(t.max_weekly_minutes):'',active:t?.active??true,user_id:t?.user_id??null});
 export function teacherBody(d:TeacherDraft,original:Teacher|undefined,staff:readonly Staff[],canLink:boolean):TeacherBody|null {
   const name=d.name.trim(), minutes=Number(d.max_weekly_minutes);

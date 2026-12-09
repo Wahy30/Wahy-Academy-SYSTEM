@@ -16,6 +16,7 @@
 //   node scripts/layering-report.mjs            // تقرير + مقارنة بالبيسلاين (فشل لو (أ) زاد)
 //   node scripts/layering-report.mjs --json     // نفس الحكم، مخرَج JSON
 //   node scripts/layering-report.mjs --update   // يكتب scripts/layering-baseline.json من الشجرة الحالية
+//   node scripts/layering-report.mjs --root <dir>  // يشغّل العدّاد على شجرة تانية (للتستات)
 //
 // القاعدة: البيسلاين بيتقاس على الشجرة اللي الباتش نازل عليها. أي زيادة في (أ) = فشل البيلد،
 // والتخفيض مسموح وبيطبع تنبيه تحديث البيسلاين. الاستثناء الوحيد المسموح: تعديل البيسلاين
@@ -25,7 +26,10 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+// ٩ ديسمبر ٢٠٢٦: `--root` عشان السكريبت يتشغّل على شجرة مؤقتة في التستات (test/layering-update-guard.test.ts).
+// الافتراضي زي ما هو: الشجرة اللي السكريبت عايش جواها.
+const rootArgIdx = process.argv.indexOf('--root');
+const root = rootArgIdx > -1 ? resolve(process.argv[rootArgIdx + 1]) : join(dirname(fileURLToPath(import.meta.url)), '..');
 const headSha = (() => { try { return execFileSync('git', ['rev-parse', '--short=12', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(); } catch { return 'unknown'; } })();
 const srcDir = join(root, 'src');
 const baselinePath = join(root, 'scripts', 'layering-baseline.json');

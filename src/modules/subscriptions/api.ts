@@ -5,6 +5,7 @@ import type { RouteHandler } from '../../contracts/module';
 import { readJsonObject } from '../../shared/body';
 import * as s from './service';
 import * as sc from './scheduled-changes';
+import { bookingClash as clashCheck } from './booking-clash';
 import { previewBackfill, runBackfill } from './backfill';
 
 type C = Parameters<RouteHandler>[0];
@@ -29,6 +30,8 @@ export const hours: RouteHandler = async (c) => c.json(await s.hours(ctx(c), c.r
 export const capacity: RouteHandler = async (c) => c.json(await s.capacity(ctx(c), c.req.query()));
 // D1 (٩ ديسمبر ٢٠٢٦): السعر اللي الإنشاء هيستخدمه، للعرض للعلم في فورم الاشتراك.
 export const bookingPrice: RouteHandler = async (c) => c.json(await s.bookingPrice(ctx(c), c.req.query()));
+// ٩ ديسمبر ٢٠٢٦: تعارض مواعيد الاشتراك الجديد مع مواعيد المدرس والطفل — قبل الحفظ، تحذير مش منع.
+export const bookingClash: RouteHandler = async (c) => c.json(await clashCheck(ctx(c), c.req.query()));
 export const get: RouteHandler = async (c) => c.json(await s.getOne(ctx(c), p(c, 'id')));
 export const create: RouteHandler = async (c) => c.json(await s.create(ctx(c), await body(c)), 201);
 export const change: RouteHandler = async (c) => c.json(await s.change(ctx(c), p(c, 'id'), await body(c)), 201);

@@ -7,15 +7,15 @@ import { CURRENCIES } from '../../../contracts/types';
 import { useResource } from '../../../web/useResource';
 import { formatDate, todayInCairo } from '../../../web/format';
 import { moneyText } from '../../../shared/ui/money';
-import { bookingFamily, bookingPackages, bookingPrice, bookingSnapshot, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
-import { labelFor } from '../../../web/labels';
-import { bookingDraft, bookingPlan, bookingMissing, canBackdateEntry, eligibleFamily, lessonsText } from './validation';
+import { bookingClash, bookingFamily, bookingPackages, bookingPrice, bookingSnapshot, bookingTeachers, canBookSubscription, canChangeSubscription, canOverrideCapacity, getBookingCapacity, seeMoney } from './client';
+import { labelFor, WEEKDAYS } from '../../../web/labels';
+import { bookingDraft, bookingPlan, bookingMissing, canBackdateEntry, eligibleFamily, lessonsText, sameSlots } from './validation';
 import { FamilyChildPicker } from './FamilyChildPicker';
 import { PackagePicker } from './PackagePicker';
 import { ScheduleEditor } from './ScheduleEditor';
 import { CapacityOverride, CapacityWarning } from './CapacityWarning';
 import { useBookingMutation } from './SubscriptionActions';
-import type { BookingCapacity, BookingDraft, Subscription, SubscriptionLabels } from './types';
+import type { BookingCapacity, BookingClashRow, BookingDraft, Subscription, SubscriptionLabels } from './types';
 /**
  * D4 (٩ ديسمبر ٢٠٢٦): القفل ونصه والزر من مصدر واحد — الطور.
  *
@@ -40,6 +40,29 @@ export function formLock(phase:string):{message:string|null;review:boolean}{
   if(phase==='complete')return {message:'الاشتراك اتسجل. جاري فتح صفحته.',review:false};
   return {message:'الاشتراك مقفول دلوقتي. حدّث الصفحة وجرّب تاني، ولو فضل مقفول كلّم الإدارة.',review:false};
 }
+/**
+ * ٩ ديسمبر ٢٠٢٦ (قرار المالك): التحذير بيسمّي **إيه اللي بيتكرر بالظبط** — الباقة، المدرس، المواعيد —
+ * ولو أكتر من واحد بيتذكروا كلهم. تحذير مش منع: الزرار بيفضل شغال.
+ */
+export function duplicateRepeats(s:Subscription,draft:BookingDraft):string[]{
+  const out:string[]=[];
+  if(s.package?.id===draft.package_id)out.push('نفس الباقة');
+  if(s.teacher_id===draft.teacher_id)out.push('نفس المدرس');
+  if(sameSlots(s.schedules.map(x=>({weekday:x.weekday,start_local:x.start_local})),draft.schedules))out.push('نفس المواعيد');
+  return out;
+}
+export function duplicateText(s:Subscription,draft:BookingDraft,labels:SubscriptionLabels):string{
+  const pkg=s.package?labelFor(labels.packages,s.package.key):'باقة مش محددة';
+  const repeats=duplicateRepeats(s,draft);
+  const what=repeats.length?`المتكرر: ${repeats.join(' و ')}.`:'مفيش تشابه في الباقة ولا المدرس ولا المواعيد، بس الفترتين متداخلتين.';
+  return `الطفل عنده اشتراك نشط في نفس الفترة: ${pkg} · اشتراك ${ltrIsolate(s.id)} · من ${formatDate(s.start_date)} ${s.end_date?'لحد '+formatDate(s.end_date):'(مفتوح)'}. ${what} لو كمّلت، الطفل هياخد حصص من الاتنين والأسرة هتتحاسب مرتين.`;
+}
+/** نص تعارض المواعيد: بسمّي الطرف (باسم المدرس لو متاح) واليوم والساعة والتاريخ. */
+export function clashText(c:BookingClashRow,teacherName:string|null):string{
+  const who=c.side==='both'?'المدرس والطفل الاتنين عندهم حصة تانية':c.side==='teacher'?(teacherName?`المدرس ${teacherName} عنده حصة تانية`:'المدرس عنده حصة تانية'):'الطفل عنده حصة تانية';
+  const day=WEEKDAYS[c.weekday]??'يوم غير محدد';
+  return `${who} يوم ${day} الساعة ${c.start_local}${c.date?` (${formatDate(c.date)})`:''}. اختار ميعاد تاني.`;
+}
 export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef}:{me:Me;old?:Subscription;labels:SubscriptionLabels;onCancel:()=>void;onSaved:(s:Subscription,capacity?:BookingCapacity)=>void;onDirty?:(dirty:boolean)=>void;saveRef?:{current:(()=>Promise<boolean>)|null}}){
   const [draft,setDraft]=useState(()=>bookingDraft(old)),[invalid,setInvalid]=useState(false),[initial]=useState(()=>JSON.stringify(bookingDraft(old)));
   // B8-03: العلم يطلع للأب؛ تعديل المنطقة الزمنية التلقائي من الأسرة مش بيعدّ تغيير لوحده (الأسرة نفسها تغيير).
@@ -53,6 +76,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   const packages=useResource(allowed?'booking-packages:'+(currentPackageId??''):null,s=>bookingPackages(me,s,currentPackageId));
   const family=families.resource.status==='ready'?families.resource.data:null,teacher=teachers.resource.status==='ready'?teachers.resource.data.find(t=>t.id===draft.teacher_id):undefined,pkg=packages.resource.status==='ready'?packages.resource.data.find(p=>p.id===draft.package_id):undefined;
   const capacity=useResource(allowed&&teacher?teacher.id:null,s=>getBookingCapacity(me,teacher!.id,s));
+  // عدد المواعيد المطلوب من الباقة — الفحص والشرط والزرار كلهم بيقروا نفس القيمة.
+  const slotsNeeded=pkg?.lessons_per_week??0;
   // تحذير الاشتراك المكرر (٩ ديسمبر ٢٠٢٦، قرار المالك): اشتراك نشط لنفس الطفل على نفس الباقة ومداه بيتقاطع مع
   // البداية الجديدة. **تحذير مش منع** — أودو نفسه مابيمنعش، والاستبدال والتجديد بيدخلوا بنفس الشكل، فالمنع بيقفل
   // شغل حقيقي. اللي بيخلي الموظف ياخد باله: الغلطة بتدي الطفل حصص مضاعفة وتحمّل الأسرة مرتين.
@@ -60,7 +85,13 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // على كل حرف بيكتبه الموظف، ولا في شاشة التغيير اللي بتقفل القديم وتحسب جديد.
   const siblingsKey=!old&&allowed&&canBookSubscription(me)&&draft.child_id&&draft.package_id?JSON.stringify([draft.child_id,draft.package_id,draft.start_date]):null;
   const siblings=useResource(siblingsKey,s=>bookingSnapshot(me,draft.child_id,s));
-  const duplicates=siblings.resource.status==='ready'?siblings.resource.data.rows.filter(s=>s.status==='active'&&s.child_id===draft.child_id&&s.id!==old?.id&&s.package?.id===draft.package_id&&(s.end_date===null||s.end_date>draft.start_date)):[];
+  // ٩ ديسمبر ٢٠٢٦ (قرار المالك): الشرط بقى **نفس الطفل + فترة متداخلة** بس — مش نفس الباقة.
+  // الشرط القديم (نفس الباقة) كان بيسيب نفس المدرس أو نفس المواعيد بباقة تانية من غير أي تحذير،
+  // والأسرة بتتحاسب مرتين. الباقة والمدرس والمواعيد بقوا تفاصيل بتتسمّى في التحذير مش شرط لظهوره.
+  const duplicates=siblings.resource.status==='ready'?siblings.resource.data.rows.filter(s=>s.status==='active'&&s.child_id===draft.child_id&&s.id!==old?.id&&(s.end_date===null||s.end_date>draft.start_date)&&(!draft.end_date||s.start_date<draft.end_date)):[];
+  // ٩ ديسمبر ٢٠٢٦: تعارض المواعيد المقترحة مع مواعيد المدرس والطفل — نفس فحص الحفظ، قبل الحفظ.
+  const clashKey=!old&&allowed&&canBookSubscription(me)&&draft.child_id&&draft.teacher_id&&draft.package_id&&draft.tz&&draft.start_date&&slotsNeeded>0&&draft.schedules.length===slotsNeeded&&draft.schedules.every(s=>s.weekday>=0&&!!s.start_local)?JSON.stringify([draft.child_id,draft.teacher_id,draft.package_id,draft.tz,draft.start_date,draft.end_date,draft.schedules]):null;
+  const clashes=useResource(clashKey,s=>bookingClash(me,{teacher_id:draft.teacher_id,child_id:draft.child_id,package_id:draft.package_id,tz:draft.tz,start_date:draft.start_date,end_date:draft.end_date,schedules:draft.schedules},s));
   // D1: السعر للعلم بس، بيتحسب على السيرفر بنفس دالة الإنشاء (باقة + عملة + تاريخ البداية).
   const price=useResource(allowed&&!old&&pkg&&draft.currency&&draft.start_date?'booking-price:'+pkg.id+'|'+draft.currency+'|'+draft.start_date:null,s=>bookingPrice(me,pkg!.id,draft.currency,draft.start_date,s));
   const mutation=useBookingMutation(me);
@@ -84,7 +115,6 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
   // QA: زرار التأكيد كان بيتقفل بصمت. أي قفل لازم يقول السبب وخطوة الإصلاح — والخطوة لازم تكون
   // موجودة على الشاشة فعلًا (D4): الزر بيتـرسم بنفس `lock.review` اللي النص بيوعد بيه.
   // B8-01: نص السطر حسب أول شرط ناقص، بالترتيب اللي في المواصفة.
-  const slotsNeeded=pkg?.lessons_per_week??0;
   // B8-01: نوع المانع يحدد هل الزرار بيتضغط (بيانات ناقصة) ولا معطّل (قاعدة/تحميل).
   const reasonKind:string|null=locked?'rule'
     :!draft.family_id||!draft.child_id?'data'
@@ -113,7 +143,8 @@ export function SubscriptionForm({me,old,labels,onCancel,onSaved,onDirty,saveRef
     {draft.family_id&&families.resource.status==='loading'&&<LoadingState/>}
     {teachers.resource.status==='error'?<ErrorState code={teachers.resource.code} read network={teachers.resource.network} retry={teachers.reload}/>:teachers.resource.status!=='ready'?<LoadingState/>:<SearchSelect label="المدرس" emptyLabel="اختار المدرس" value={draft.teacher_id} disabled={locked} onChange={v=>setDraft(d=>({...d,teacher_id:v,override_reason:''}))} options={teachers.resource.data.map(t=>({key:t.id,label:t.name,dir:'auto' as const}))}/>}
     {packages.resource.status==='error'?<ErrorState code={packages.resource.code} read network={packages.resource.network} retry={packages.reload}/>:packages.resource.status!=='ready'?<LoadingState/>:<PackagePicker packages={packages.resource.data} currentPackageId={currentPackageId} value={draft.package_id} labels={labels.packages} disabled={locked} onChange={id=>update('package_id',id)}/>}
-    {duplicates.map(s=><StatusNotice key={s.id} tone="warning" text={`الطفل عنده اشتراك نشط على نفس الباقة: ${labelFor(labels.packages,s.package!.key)} · اشتراك ${ltrIsolate(s.id)} · من ${formatDate(s.start_date)} ${s.end_date?'لحد '+formatDate(s.end_date):'(مفتوح)'}. لو كمّلت، الطفل هياخد حصص من الاتنين والأسرة هتتحاسب مرتين.`}/>)}
+    {duplicates.map(s=><StatusNotice key={s.id} tone="warning" text={duplicateText(s,draft,labels)}/>)}
+    {clashes.resource.status==='ready'&&clashes.resource.data.map(c=><StatusNotice key={`${c.slot}-${c.side}`} tone="warning" text={clashText(c,teacher?.name??null)}/>)}
     {!old&&<><DateField label="تاريخ البداية (القاهرة)" min={canBackdateEntry(me)?undefined:todayInCairo()} value={draft.start_date} disabled={locked} onChange={v=>update('start_date',v)}/><DateField label="تاريخ النهاية (اختياري)" min={draft.start_date||undefined} value={draft.end_date} disabled={locked} onChange={v=>update('end_date',v)}/><p className="hint">النهاية غير شاملة: مفيش حصة هتتولد يوم النهاية أو بعده. سيبه فاضي لو الاشتراك مفتوح.</p>{canBackdateEntry(me)&&draft.start_date&&draft.start_date<todayInCairo()&&<TextArea label="سبب الإدخال بأثر رجعي (إلزامي)" value={draft.backdate_reason} disabled={locked} reason={locked ? 'الاشتراك متقفل — افتحه للتعديل.' : null} maxLength={300} onChange={v=>update('backdate_reason',v)} help="الاشتراك هيبدأ في الماضي. السبب بيتسجل في السجل، والحصص القديمة مش هتتولد لوحدها — بتتولد من زرار «توليد حصص بأثر رجعي» في شاشة الاشتراك."/>}<LabelSelect label="عملة الاشتراك (محتاجة تأكيد المالك)" emptyLabel="اختار العملة بنفسك" value={draft.currency} disabled={locked} onChange={v=>update('currency',v)} options={CURRENCIES.map(c=>({key:c,label:c}))}/>{seeMoney(me)&&price.resource.status==='ready'&&(price.resource.data?<p className="hint">السعر من قائمة الأسعار: <span className="money" dir="ltr">{moneyText(price.resource.data.amount,price.resource.data.currency)}</span> · ساري من {formatDate(price.resource.data.effective_from)}</p>:<EmptyState message="مفيش سعر ساري للباقة دي بالعملة دي من تاريخ البداية. الفاتورة هتوقف لحد ما السعر يتحدد في قائمة الأسعار."/>)}</>}
     {family?.timezone&&!old&&<ActionButton type="button" shape="legacy" disabled={locked} label={`استخدام توقيت الأسرة (${family.timezone})`} onClick={()=>update('tz',family.timezone!)} />}
     <ScheduleEditor slots={draft.schedules} count={pkg?.lessons_per_week??0} hasPackage={!!pkg} tz={draft.tz} disabled={locked} onChange={s=>update('schedules',s)} onZone={tz=>update('tz',tz)}/>

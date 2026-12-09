@@ -55,6 +55,6 @@ describe('QA-I13 and invoice list',()=>{
     await act(async()=>go.click());
     expect(bodies).toHaveLength(2);
     expect(bodies[1]).toEqual({...bodies[0],duplicate_ack:true});
-    expect(host.textContent).toContain('تم تسجيل الدفعة');
+    expect(host.textContent).toContain('اتسجلت الدفعة');
   });
 });

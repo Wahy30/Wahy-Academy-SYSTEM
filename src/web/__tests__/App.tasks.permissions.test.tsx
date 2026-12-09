@@ -178,11 +178,11 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it.each(['owner','admin'] as const)('%s can create a system task with the exact Slice 1 body',async(role)=>{
     current=me(role);await openCreate();expectArabicControlNames(host,4);
-    expect(button('إنشاء المهمة')?.disabled).toBe(false);
-    await click('إنشاء المهمة');
+    expect(button('حفظ')?.disabled).toBe(false);
+    await click('حفظ');
     expect(writes()).toHaveLength(0);
     expect(host.contains(document.activeElement)).toBe(true);
-    await fillSystem();await click('إنشاء المهمة');
+    await fillSystem();await click('حفظ');
     expect(writes()).toHaveLength(1);expect(writes()[0]![0]).toBe('/api/tasks');
     expect(bodyAt(0)).toEqual({idempotency_key:expect.stringMatching(/^[0-9a-f-]{36}$/i),scope:'system',type_key:'next_step',family_id:null,teacher_id:null,assignee_id:current.user.id,due_at:'2027-01-17T13:00:00.000Z'});
     expect(host.textContent).toContain('تفاصيل المهمة');
@@ -192,7 +192,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openCreate();await field('نوع المهمة','followup','select');
     await field('اختيار الأسرة',familyId,'select');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
-    await click('إنشاء المهمة');
+    await click('حفظ');
     expect(bodyAt(0)).toMatchObject({scope:'family',type_key:'followup',family_id:familyId,teacher_id:null});
     expect(writes()).toHaveLength(1);
     expect(host.textContent).toContain('دورة المتابعة المرجعية');
@@ -203,7 +203,7 @@ describe('task workspace permissions, requests and session fences',()=>{
     expect(host.querySelector('select option[value="followup"]')).toBeNull();
     await field('اختيار المدرس',teacherId,'select');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
-    await click('إنشاء المهمة');
+    await click('حفظ');
     expect(bodyAt(0)).toMatchObject({scope:'teacher',type_key:'next_step',family_id:null,teacher_id:teacherId});
     expect(writes()).toHaveLength(1);
   });
@@ -211,19 +211,19 @@ describe('task workspace permissions, requests and session fences',()=>{
     await openCreate();
     await field('مرجع الأسرة','not-a-valid-id');
     await field('موعد المهمة بتوقيت القاهرة','2027-01-17T15:00');
-    expect(button('إنشاء المهمة')?.disabled).toBe(false);
-    await click('إنشاء المهمة');
+    expect(button('حفظ')?.disabled).toBe(false);
+    await click('حفظ');
     expect(writes()).toHaveLength(0);
     await field('مرجع الأسرة',familyId);
     await field('موعد المهمة بتوقيت القاهرة','');
-    expect(button('إنشاء المهمة')?.disabled).toBe(false);
-    await click('إنشاء المهمة');
+    expect(button('حفظ')?.disabled).toBe(false);
+    await click('حفظ');
     expect(writes()).toHaveLength(0);
     expect(host.contains(document.activeElement)).toBe(true);
   });
   it('reuses the same create body and UUID after uncertain delivery and explicit review',async()=>{
     await openCreate();await fillSystem();writeError=500;
-    await click('إنشاء المهمة');
+    await click('حفظ');
     expect(host.textContent).toContain('مش عارفين لو العملية اتسجلت');
     expect(host.textContent).not.toContain('FAKE_PRIVATE_ERROR');
     expect(button('إلغاء الإنشاء')?.disabled).toBe(true);
@@ -236,17 +236,17 @@ describe('task workspace permissions, requests and session fences',()=>{
   // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
   it('releases the create form when the reviewed retry gets a definitive error',async()=>{
     await openCreate();await fillSystem();writeError=500;
-    await click('إنشاء المهمة');await click('مراجعة قائمة المهام');
+    await click('حفظ');await click('مراجعة قائمة المهام');
     writeError=409;await click('راجعت القائمة، إعادة نفس الطلب');
     expect(writes()).toHaveLength(2);
     expect(host.textContent).not.toContain('مراجعة طلب الإنشاء');
     expect(button('إلغاء الإنشاء')?.disabled).toBe(false);
-    expect(button('إنشاء المهمة')?.disabled).toBe(false);
+    expect(button('حفظ')?.disabled).toBe(false);
   });
   it('blocks duplicate creation while the request is pending',async()=>{
     await openCreate();await fillSystem();
     const slow=deferred<Response>();writeDelay=slow.promise;
-    const submit=button('إنشاء المهمة')!;
+    const submit=button('حفظ')!;
     await act(async()=>{submit.click();submit.click();});
     expect(writes()).toHaveLength(1);
     expect(button('إلغاء الإنشاء')?.disabled).toBe(true);
@@ -363,7 +363,7 @@ describe('task workspace permissions, requests and session fences',()=>{
   });
   it('aborts pending creation when the authenticated user changes',async()=>{
     await openCreate();await fillSystem();const slow=deferred<Response>();writeDelay=slow.promise;
-    await click('إنشاء المهمة');const request=writes()[0]!;
+    await click('حفظ');const request=writes()[0]!;
     current=me('owner','fictional-other-user');await focus();
     expect(request[1]?.signal?.aborted).toBe(true);
     await act(async()=>slow.resolve(response({task_id:id},201)));

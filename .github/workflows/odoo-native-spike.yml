@@ -1,0 +1,124 @@
+name: Odoo native engine spike
+on:
+  push:
+    branches: [chatgpt/odoo-native-spike]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-form:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: odoo
+          POSTGRES_PASSWORD: experiment-only
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U odoo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test the Wahy contract adapter
+        run: node --test experiments/odoo-native/teacher_adapter.test.mjs
+      - name: Fetch exact upstream Community source
+        uses: actions/checkout@v4
+        with:
+          repository: odoo/odoo
+          ref: fc67ef99bcb976458629c24727af7bba8279d62b
+          path: upstream-odoo
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install upstream build and browser dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libldap2-dev libsasl2-dev libpq-dev libxml2-dev libxslt1-dev libssl-dev libffi-dev libmagic1 fonts-dejavu-core
+          python -m pip install -r upstream-odoo/requirements.txt websocket-client
+          google-chrome --version
+      - name: Install isolated tests into upstream test bundle
+        run: |
+          set -eux
+          dest=upstream-odoo/addons/web/static/tests/views/form
+          cp experiments/odoo-native/wahy_teacher.test.js "$dest/wahy_teacher.test.js"
+          cp experiments/odoo-native/teacher_adapter.mjs "$dest/wahy_teacher_adapter.js"
+          sed 's|"./teacher_adapter.mjs"|"./wahy_teacher_adapter"|' experiments/odoo-native/teacher_fixture.mjs > "$dest/wahy_teacher_fixture.js"
+          test "$(git -C upstream-odoo rev-parse HEAD)" = fc67ef99bcb976458629c24727af7bba8279d62b
+      - name: Execute original Odoo form in Chromium via upstream HOOT
+        shell: bash
+        run: |
+          set -o pipefail
+          cd upstream-odoo
+          python odoo-bin -d wahy_native_spike --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=experiment-only \
+            --http-interface=127.0.0.1 --without-demo=all -i web --test-enable \
+            --test-tags '/web:WebSuite.test_unit_desktop[@web/views/form/wahy_teacher]' \
+            --stop-after-init --log-level=info 2>&1 | tee ../odoo-native-spike.log
+          cd ..
+          # A skipped/empty test filter is not success.
+          grep -F 'WAHY_NATIVE_FORM_SAVE_OK' odoo-native-spike.log
+          grep -F 'WAHY_NATIVE_FORM_DISCARD_OK' odoo-native-spike.log
+          grep -F '[HOOT] Test suite succeeded' odoo-native-spike.log
+      - name: Install locked dependencies for the standalone CSP probe
+        run: npm ci
+      - name: Verify pinned native form compilation under Wahy's CSP
+        env:
+          CHROME_BIN: google-chrome
+        run: node experiments/odoo-native/owl-csp.test.mjs upstream-odoo
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: odoo-native-spike-log
+          path: odoo-native-spike.log
+          if-no-files-found: warn
+      - name: Export the original Community WebClient with mail and lazy bundles
+        env:
+          WAHY_ODOO_ASSET_DIR: ${{ runner.temp }}/wahy-odoo-assets
+        run: |
+          cd upstream-odoo
+          python odoo-bin -d wahy_native_spike --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=experiment-only \
+            --without-demo --no-http --stop-after-init -i mail
+          python odoo-bin shell -d wahy_native_spike --db_host=127.0.0.1 --db_port=5432 --db_user=odoo --db_password=experiment-only \
+            --no-http < ../experiments/odoo-native/webclient/export_assets.py
+      - name: Boot the exported WebClient without Odoo or PostgreSQL requests
+        env:
+          CHROME_BIN: google-chrome
+        run: node experiments/odoo-native/webclient/boot.test.mjs "${{ runner.temp }}/wahy-odoo-assets"
+      - name: Read migrated local D1 through the native Teachers list
+        env:
+          CHROME_BIN: google-chrome
+          WAHY_LOCAL_WORKER: http://127.0.0.1:54321
+          WAHY_FIXTURE_USER: local_webclient_user
+          WAHY_FIXTURE_PASSWORD: local-webclient-fixture-only
+        run: |
+          local_db="$RUNNER_TEMP/wahy-odoo-d1"
+          node experiments/odoo-native/webclient/seed-fixture.mjs > "$RUNNER_TEMP/wahy-odoo-fixture.sql"
+          npx --no-install wrangler d1 migrations apply DB --local --persist-to "$local_db"
+          npx --no-install wrangler d1 execute DB --local --persist-to "$local_db" --file "$RUNNER_TEMP/wahy-odoo-fixture.sql"
+          ./node_modules/.bin/wrangler dev --local --ip 127.0.0.1 --port 54321 --persist-to "$local_db" > "$RUNNER_TEMP/wahy-local-worker.log" 2>&1 &
+          worker_pid=$!
+          trap 'kill "$worker_pid" 2>/dev/null || true' EXIT
+          for attempt in {1..40}; do
+            if curl -s -o /dev/null "$WAHY_LOCAL_WORKER/api/auth/me"; then break; fi
+            sleep 0.25
+          done
+          node experiments/odoo-native/webclient/boot.test.mjs "$RUNNER_TEMP/wahy-odoo-assets" || {
+            tail -40 "$RUNNER_TEMP/wahy-local-worker.log"
+            exit 1
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: odoo-community-webclient-assets
+          path: ${{ runner.temp }}/wahy-odoo-assets
+          if-no-files-found: error

@@ -29,6 +29,13 @@ import {
 
 type Input = Record<string, unknown>;
 
+// The row's timestamp doubles as its optimistic version. Advance it in D1
+// even if two writes see the same millisecond or a request's clock is behind.
+function nextTeacherVersionSql(now: '?2' | '?3'): string {
+  return `CASE WHEN julianday(updated_at) >= julianday(${now})
+    THEN strftime('%Y-%m-%dT%H:%M:%fZ', updated_at, '+0.001 seconds') ELSE ${now} END`;
+}
+
 export interface Ctx {
   db: D1Database;
   tx: Tx;
@@ -105,7 +112,7 @@ export async function setDefaultJoinUrl(ctx: Ctx, teacherId: string, input: Inpu
   await availabilityWriter(ctx.db, ctx.tx, ctx.auth, teacherId);
   const t = await getTeacherScoped(ctx.db, ctx.auth, teacherId);
   if ((t.default_join_url ?? null) !== url) {
-    ctx.tx.run('UPDATE teachers SET default_join_url = ?2, updated_at = ?3 WHERE id = ?1 AND deleted_at IS NULL', [teacherId, url, ctx.now.toISOString()], {
+    ctx.tx.run(`UPDATE teachers SET default_join_url = ?2, updated_at = ${nextTeacherVersionSql('?3')} WHERE id = ?1 AND deleted_at IS NULL`, [teacherId, url, ctx.now.toISOString()], {
       entity: 'teachers', entityId: teacherId, action: 'default_join_url', before: { default_join_url: t.default_join_url ?? null }, after: { default_join_url: url },
     });
     await commit(ctx.tx);
@@ -191,7 +198,7 @@ export async function updateTeacher(ctx: Ctx, id: string, input: Input) {
     });
   }
   tx.run(
-    `UPDATE teachers SET ${fields.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ?2 WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
+    `UPDATE teachers SET ${fields.map((k, i) => `${k} = ?${i + 3}`).join(', ')}, updated_at = ${nextTeacherVersionSql('?2')} WHERE id = ?1 AND updated_at = ?${fields.length + 3}`,
     [id, at, ...fields.map((k) => set[k]), exp],
     {
       entity: 'teachers', entityId: id, action: 'update',
@@ -397,7 +404,7 @@ export async function suspendTeacher(ctx: Ctx, id: string, input: Input) {
   tx.expect('teachers', id, exp);
   // H-03: سطر تعليق على الحساب (teacher_suspensions — append-only) في نفس الـ batch ← جلسات الحساب القديمة ميتة من لحظة الـ commit
   // وللأبد، والدخول ممنوع لحد ما التعليق يترفع. سطر لكل تعليق: نقل الملف لحساب تاني وتعليقه مبيكتبش فوق تعليق الحساب الأول.
-  tx.run(`UPDATE teachers SET active = 0, updated_at = ?2 WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
+  tx.run(`UPDATE teachers SET active = 0, updated_at = ${nextTeacherVersionSql('?2')} WHERE id = ?1 AND updated_at = ?3`, [id, at, exp], {
     entity: 'teachers', entityId: id, action: 'emergency_suspend', before: { active: 1 }, after: { active: 0, reason_key: reasonKey, note, user_id: before.user_id },
   });
   // كل تعليق بيسيب سطر — مربوط بحساب أو لأ — ومعاه السبب والملاحظة ومين عمله (المصدر الدائم للحقيقة).

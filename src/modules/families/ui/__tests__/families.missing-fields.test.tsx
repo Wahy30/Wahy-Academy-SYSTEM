@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ROLE_GRANTS } from '../../../../contracts/permissions';
 import type { Me } from '../../../../web/api';
+import { cairoDateTimeInput } from '../../../../web/format';
 import { FamilyForm } from '../FamilyForm';
 import { pickDay } from '../../../../web/__tests__/date-picker-helpers';
 import type { FamilyLabels } from '../client';
@@ -56,7 +57,7 @@ describe('family form missing fields (B8-15)',()=>{
     await set('family-parent_name','ولي أمر تجريبي');await set('family-next_step','متابعة');
     await set('family-source_key','referral');
     // التاريخ من التقويم نفسه زي الموظف — مفيش كتابة يدوية في الحقل.
-    const future=new Date(Date.now()+86400000).toISOString().slice(0,10);
+    const future=cairoDateTimeInput(new Date(Date.now()+86400000).toISOString()).slice(0,10);
     await pickDay(host, host.querySelector<HTMLElement>('#family-next_step_at')!, future);
     await set('family-phone-0','01000000000');await set('family-phone-1','01000000000');
     await click('حفظ');

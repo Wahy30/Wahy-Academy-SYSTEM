@@ -27,6 +27,7 @@ export const def: ModuleDef = {
     // ضغط المدرس (?teacher_id=) — تحذير الحجز.
     { method: 'GET', path: '/subscriptions/capacity', handler: 'capacity', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions/booking/price', handler: 'bookingPrice', permission: 'subscriptions.read' },
+    { method: 'GET', path: '/subscriptions/booking/clash', handler: 'bookingClash', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions', handler: 'list', permission: 'subscriptions.read' },
     { method: 'GET', path: '/subscriptions/:id', handler: 'get', permission: 'subscriptions.read' },
     { method: 'POST', path: '/subscriptions', handler: 'create', permission: 'subscriptions.write' },

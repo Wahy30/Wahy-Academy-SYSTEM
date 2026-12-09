@@ -10,7 +10,7 @@ import { LIST_LIMIT_MAX, NOTE_MAX, STOP_REASON_KEYS, SUBSCRIPTION_STATUS_KEYS } 
 import { addDays, CAIRO_TZ, isIanaZone, isIsoDate, localDate } from '../../../shared/time';
 import { REASON_TEXT } from '../../../shared/reason-text';
 import { canBackdateEntry, assertConflictAck, assertConflictLesson, conflictRequest, CONFLICT_STATUSES, orderedConflicts, parseConflict, sameConflict, validConflictQuery, lifecycleState, lifecycleRequest, sameSlots, bookingPlan, bookingBody, matchesBooking, matchesBookingMoney, parseCapacity, validBookingTeacher, defaultSubscriptions, lessonActionBody, lessonIntent, instant, malformed, nonempty, nullableDate, nullableId, nullableInstant, oneOf, orderedLessons, orderedPackages, orderedSchedules, orderedSubscriptions, parseLesson, parsePackageRef, parsePrice, parseSchedule, record, unique, validCurrency, validLessonQuery, validMoney, validSubscriptionQuery } from './validation';
-import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingDraft, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Price, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
+import type { ConflictAction, ConflictIntent, ConflictQuery, ConflictResult, ConflictSubscription, LessonConflict, LifecycleAction, LifecycleIntent, LifecycleKind, LifecycleResult, BookingCapacity, BookingClashRow, BookingDraft, BookingSlot, BookingFamily, BookingFamilyChoice, BookingPlan, BookingResult, LessonAction, LessonIntent, LessonWriteResult, FamilyNames, Lesson, LessonLabels, LessonQuery, Limited, Package, Price, Subscription, SubscriptionCursor, SubscriptionLabels, SubscriptionQuery } from './types';
 const denied=()=>new HttpError(403,'forbidden'),invalid=()=>new HttpError(400,'validation'),notFound=()=>new HttpError(404,'not_found');
 // QA ٧ ديسمبر: الحارس ده كان 'all' بس، فالمدرس (own) كان بياخد «الصفحة مش متاحة» رغم إن خريطة الوصول (web/access.ts)
 // بتسمح بـ all||own. الحارس المحلي بيتبع نفس القاعدة من مصدر واحد — مفيش شاشة أضيق من البوابة.
@@ -244,6 +244,23 @@ export async function getBookingCapacity(me:Me,teacherId:string,signal:AbortSign
 }
 /** السعر الساري اللي الإنشاء هيستخدمه — عرض للعلم بس في فورم الاشتراك (D1، ٩ ديسمبر ٢٠٢٦).
  *  السيرفر بيرجّعه بنفس دالة الإنشاء، والواجهة مبتعدلش سعر ولا بتحسبه لوحدها. */
+/**
+ * ٩ ديسمبر ٢٠٢٦ (قرار المالك): تعارض المواعيد المقترحة مع مواعيد المدرس أو الطفل، قبل الحفظ.
+ * نفس الفحص اللي الحفظ بيعمله (السيرفر بيستخدم teacher-busy)، ونتيجته تحذير مش منع.
+ */
+export async function bookingClash(me:Me,p:{teacher_id:string;child_id:string;package_id:string;tz:string;start_date:string;end_date:string;schedules:readonly BookingSlot[]},signal:AbortSignal):Promise<BookingClashRow[]>{
+  if(!canBookSubscription(me))throw denied();
+  if(!nonempty(p.teacher_id)||!nonempty(p.child_id)||!nonempty(p.package_id)||!isIanaZone(p.tz)||!isIsoDate(p.start_date)||!p.schedules.length)throw invalid();
+  if(!p.schedules.every(s=>Number.isInteger(s.weekday)&&s.weekday>=0&&s.weekday<=6&&typeof s.start_local==='string'&&/^\d{2}:\d{2}$/.test(s.start_local)))throw invalid();
+  const q=new URLSearchParams({teacher_id:p.teacher_id,child_id:p.child_id,package_id:p.package_id,tz:p.tz,start_date:p.start_date,schedules:JSON.stringify(p.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local})))});
+  if(isIsoDate(p.end_date))q.set('end_date',p.end_date);
+  const v=await api<unknown>('GET','/subscriptions/booking/clash?'+q.toString(),undefined,signal);
+  if(!record(v)||!Array.isArray(v.clashes))throw malformed();
+  return v.clashes.map(x=>{
+    if(!record(x)||!Number.isInteger(x.slot)||(x.slot as number)<0||!Number.isInteger(x.weekday)||(x.weekday as number)<0||(x.weekday as number)>6||typeof x.start_local!=='string'||!['teacher','child','both'].includes(String(x.side))||typeof x.source!=='string'||!(x.date===null||typeof x.date==='string'))throw malformed();
+    return {slot:x.slot as number,weekday:x.weekday as number,start_local:x.start_local as string,side:x.side as BookingClashRow['side'],source:x.source as string,date:(x.date ?? null) as string|null};
+  });
+}
 export async function bookingPrice(me:Me,packageId:string,currency:string,startDate:string,signal:AbortSignal):Promise<Price|null>{
   if(!canBookSubscription(me)||!seeMoney(me))throw denied();
   if(!nonempty(packageId)||!validCurrency(currency))throw invalid();

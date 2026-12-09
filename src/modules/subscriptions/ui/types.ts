@@ -43,6 +43,9 @@ export interface BookingFamilyChoice {id:string;parent_name:string|null}
 export interface BookingSlot {weekday:number;start_local:string}
 export interface BookingDraft {family_id:string;child_id:string;teacher_id:string;package_id:string;currency:string;start_date:string;/** نهاية الاشتراك (غير شاملة) — فاضي = مفتوح (D6). */end_date:string;tz:string;schedules:BookingSlot[];override_reason:string;backdate_reason:string}
 export interface BookingCapacity {used_minutes:number;max_minutes:number;percent:number;warn_percent:number;near_limit:boolean;at_limit:boolean}
+/** ٩ ديسمبر ٢٠٢٦: تعارض مواعيد الاشتراك الجديد مع مواعيد المدرس أو الطفل — من نفس فحص الحفظ (تحذير مش منع). */
+export type ClashSide='teacher'|'child'|'both';
+export interface BookingClashRow {slot:number;weekday:number;start_local:string;side:ClashSide;source:string;date:string|null}
 export interface BookingPlan {family_id:string;child_id:string;teacher_id:string;package:PackageRef;start_date:string;end_date?:string;tz:string;schedules:BookingSlot[];currency?:Currency;replaces_subscription_id:string|null;expected_updated_at?:string;override_reason?:string;backdate_reason?:string;keptMoney?:Pick<Subscription,'agreed_amount'|'price_list_id'>}
 export interface BookingResult {subscription:Subscription;capacity:BookingCapacity}
 

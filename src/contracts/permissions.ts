@@ -141,6 +141,9 @@ export const ROLE_GRANTS: Record<Role, Grants> = {
     'billing.notes': 'all',
     'billing.review': 'all',
     'billing.recordPayment': 'all',
+    // قرار 9 ديسمبر 2026 (طلب الأب): المحاسب لازم يقدر يأكد إشعار دائن — التأكيد مش إنشاء،
+    // والمنشئ مايأكدش بنفسه (guardDistinctConfirmer). البوابة CN هي اللي بتسمحله.
+    'billing.creditNoteApprove': 'all',
     // قرار المنسق 5 ديسمبر (Q53): إقفال الفترة مش من شغل المحاسب — المصفوفة كانت بتدّي المفتاح
     // والسيرفر بيرفضه (Gate L للمالك)، فالظاهر كان بيقول حاجة والتطبيق حاجة تانية. المفتاح اتشال.
     'chatter.read': 'all',

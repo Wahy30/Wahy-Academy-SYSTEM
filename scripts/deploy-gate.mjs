@@ -11,7 +11,7 @@
 //
 //   node scripts/deploy-gate.mjs
 import { spawnSync } from 'node:child_process';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +23,42 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 // فالافتراضي بقى `reports` عشان البوابة تقرا اللي البايبلاين بيكتبه فعلًا.
 const resultsDir = process.env.KNOWN_FAILURES_RESULTS ?? join(root, 'reports');
 const receiptFile = join(resultsDir, 'known-failures.receipt.json');
+
+// ٩ ديسمبر ٢٠٢٦: البوابة كانت بتفشل من غير ما تقول على أي شجرة فشلت — وده خلّى فشل
+// `form-layer-boundary` على 1af1389f ياخد جولة كاملة وهو مجرد node_modules قديمة.
+// من هنا: البوابة بتطبع HEAD والشجرة وعمر node_modules الأول، وبترفض فورًا لو الشجرة مش نضيفة.
+const gitOut = (args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout?.trim() ?? '';
+const gateHead = gitOut(['rev-parse', 'HEAD']);
+const gateTree = gitOut(['rev-parse', 'HEAD^{tree}']);
+const gateDirty = gitOut(['status', '--porcelain']).split('\n').map((l) => l.trim()).filter(Boolean);
+const lockFile = join(root, 'package-lock.json');
+const nmDir = join(root, 'node_modules');
+const nmExists = existsSync(nmDir);
+const nmMtime = nmExists ? statSync(nmDir).mtimeMs : 0;
+const lockMtime = existsSync(lockFile) ? statSync(lockFile).mtimeMs : 0;
+const nmState = !nmExists
+  ? 'مش موجود — شغّل npm ci'
+  : lockMtime > nmMtime
+    ? 'أقدم من package-lock — شغّل npm ci'
+    : 'متثبت بعد آخر تعديل على package-lock';
+console.log(`deploy-gate: HEAD ${gateHead || '(unknown)'} · tree ${gateTree || '(unknown)'}`);
+console.log(`deploy-gate: الشجرة ${gateDirty.length ? `متعدّلة — ${gateDirty.length} ملف` : 'نضيفة'}`);
+console.log(`deploy-gate: node_modules ${nmState}`);
+if (!gateHead) {
+  console.error('✖ مش قادر أقرا HEAD من git — البوابة لازم تحكم على كوميت معروف.');
+  process.exit(1);
+}
+if (gateDirty.length) {
+  console.error('✖ الشجرة مش نضيفة — البوابة بترفض. اعمل commit أو stash الأول.');
+  console.error('  السبب: البوابة بتحكم على كوميت، والملفات المتعدّلة مش جزء من الكوميت — فنتيجة الحارس مش بتاعة أي حاجة منشورة.');
+  for (const line of gateDirty.slice(0, 10)) console.error(`  ${line}`);
+  if (gateDirty.length > 10) console.error(`  … و${gateDirty.length - 10} كمان`);
+  process.exit(1);
+}
+if (!nmExists) {
+  console.error('✖ node_modules مش موجود — شغّل npm ci الأول (الحراس اللي بتقرا TS/CSS محتاجاه).');
+  process.exit(1);
+}
 
 const GUARDS = ['error-text-guard', 'raw-input-guard', 'cell-label-guard', 'reasoned-button-guard', 'row-numbering-guard', 'palette-guard', 'selection-guard', 'ui-primitives-report', 'css-override-guard', 'error-reason-guard'];
 

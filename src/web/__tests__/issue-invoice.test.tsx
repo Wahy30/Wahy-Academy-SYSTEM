@@ -145,7 +145,8 @@ describe('sales invoice pilot',()=>{
   let host:HTMLDivElement,root:Root;
   beforeEach(()=>{localStorage.clear();/* المسودات المحلية الجديدة بتتعزل بين الاختبارات */vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);vi.stubGlobal('crypto',{randomUUID:vi.fn().mockReturnValueOnce(uuid1).mockReturnValue(uuid2)});host=document.createElement('div');document.body.append(host);root=createRoot(host);});
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
-  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
+  // اختيار الأسرة بقى صف في الليست المشترك (مش زرار): الصف نفسه بيتتدّل بـaria-label «اختيار الأسرة، الاسم».
+  const button=(label:string)=>(Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)??(label==='اختيار الأسرة'?host.querySelector<HTMLElement>('tr[aria-label^="اختيار الأسرة، "]')??undefined:undefined))as HTMLButtonElement;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
   const input=(label:string)=>labelInput(host,label);
   // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.
@@ -270,6 +271,14 @@ expect(host.textContent).not.toContain(moneyText(0,'USD'));expect(host.textConte
   });
   it('requires actual conflict code and status for the allowlisted overlap message',async()=>{
     const fetch=await prepared(fake({confirmStatus:409,confirmCode:'validation',confirmMessage:'invoice period already issued'}));await click('حفظ كمسودة');await click('تأكيد وإصدار');expect(host.textContent).toContain('تعارض في السجل من غير ما يوضح التفاصيل');expect(host.textContent).not.toContain('فترة متداخلة');
+  });
+  it('family picker draws no search box or pager of its own: they belong to the shared control panel (Ahmed 9 Dec)',async()=>{
+    await act(async()=>{vi.stubGlobal('fetch',fake());root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>);});
+    await act(async()=>{await new Promise(r=>setTimeout(r,60));});
+    expect(host.querySelector('tr[aria-label^="اختيار الأسرة، "]')).not.toBeNull();
+    expect(host.querySelector('input[type=search],input[placeholder="اكتب اسم الأسرة"]')).toBeNull();
+    expect(Array.from(host.querySelectorAll('button')).some(b=>['السابقة','التالية'].includes(b.textContent??''))).toBe(false);
+    expect(host.querySelector('.wahy-form-view[data-record]')).not.toBeNull();
   });
   it('shows a distinct policy conflict instead of unavailable or empty data',async()=>{
     const fetch=fake({policyStatus:409});vi.stubGlobal('fetch',fetch);await act(async()=>root.render(<PageTitleProvider route="فاتورة مبيعات"><IssueInvoice me={actor('admin')}/></PageTitleProvider>));/* كان بيدوّر على نص مكتوب بإيد («تعارض في السجل») مش موجود في سجل الرسائل؛
@@ -465,7 +474,8 @@ describe('invoice local drafts (UX ask 2: refresh never loses half-written work)
   afterEach(async()=>{await act(async()=>root.unmount());host.remove();vi.unstubAllGlobals();});
   const me=actor('admin');
   const draftKey='wahy.draft.issueInvoice.'+me.user.id+'.'+family,pickKey='wahy.draft.issueInvoicePick.'+me.user.id;
-  const button=(label:string)=>Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)!;
+  // اختيار الأسرة بقى صف في الليست المشترك (مش زرار): الصف نفسه بيتتدّل بـaria-label «اختيار الأسرة، الاسم».
+  const button=(label:string)=>(Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(b=>b.textContent===label)??(label==='اختيار الأسرة'?host.querySelector<HTMLElement>('tr[aria-label^="اختيار الأسرة، "]')??undefined:undefined))as HTMLButtonElement;
   const click=async(label:string)=>{expect(button(label)).toBeTruthy();await act(async()=>button(label).click());};
   const input=(label:string)=>labelInput(host,label);
   // ٧ ديسمبر ٢٠٢٦: حقول التاريخ بقت نص dd/mm/yyyy (DateField) بدل input[type=date]، فالتيست اللي بيدي ISO بيتحوّل هنا.

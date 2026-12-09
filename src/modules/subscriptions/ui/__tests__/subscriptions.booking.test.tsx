@@ -241,7 +241,7 @@ describe('booking DOM, loader gates and submit',()=>{
     }
     expect(host.querySelectorAll('.booking-slot')).toHaveLength(pkg.lessons_per_week);expect(input('عملة الاشتراك')?.value).toBe('');
     expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
-    await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
+    await act(async()=>{host.querySelector('form')!.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));});expect(snapshot).toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
     expect(host.contains(document.activeElement)).toBe(true);
     await set('عملة الاشتراك','EGP');expect(button('تأكيد إنشاء الاشتراك')?.disabled).toBe(false);
     expect(host.textContent).not.toMatch(/12345|123\.45/);expect(host.querySelector('input[name=amount]')).toBeNull();

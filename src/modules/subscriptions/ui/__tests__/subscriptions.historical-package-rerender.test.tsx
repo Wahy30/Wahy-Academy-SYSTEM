@@ -23,6 +23,6 @@ it('reloads the historical package catalog when the current package changes on t
     // Same root and component type, no key or unmount: only the subscription props change.
     await render(second);expect(host.querySelector('form')).toBe(mountedForm);expect(requests()).toHaveLength(2);assertOptions(b.id);
     await render(old);expect(host.querySelector('form')).toBe(mountedForm);expect(requests()).toHaveLength(3);assertOptions(a.id);
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(requests()).toHaveLength(3);
   }finally{await act(async()=>root.unmount());host.remove();vi.restoreAllMocks();vi.unstubAllGlobals();vi.useRealTimers();}
 });

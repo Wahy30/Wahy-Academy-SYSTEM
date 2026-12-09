@@ -402,7 +402,7 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
 @media (min-width: 768px) {
   /* شاشة السجل: .content ارتفاعه ثابت بيقص (مش بيتمرر)، والتمرير جوه شاشة السجل بس —
      نفس قواعد `.content:has(.wahy-form-view[data-record])` اللي كانت في form.css، مربوطة بالسمة. */
-  .content[data-chrome="flush"] { padding-block-end: 0; block-size: calc(100dvh - var(--shell-bar-h, 46px)); min-block-size: 0; overflow: clip; }
+  .content[data-chrome="flush"] { padding-block-end: 0; block-size: calc(100dvh - var(--shell-bar-h)); min-block-size: 0; overflow: clip; }
   .content[data-chrome="flush"] > :has(.wahy-form-view[data-record]),
   .content[data-chrome="flush"] > * > :has(.wahy-form-view[data-record]) { min-block-size: 0; overflow: clip; flex: 1 1 auto; block-size: auto; }
 }

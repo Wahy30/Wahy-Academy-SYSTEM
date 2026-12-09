@@ -20,7 +20,7 @@
 // القاعدة: البيسلاين بيتقاس على الشجرة اللي الباتش نازل عليها. أي زيادة في (أ) = فشل البيلد،
 // والتخفيض مسموح وبيطبع تنبيه تحديث البيسلاين. الاستثناء الوحيد المسموح: تعديل البيسلاين
 // في نفس الكوميت، وبيبان في الـdiff كسطر واحد مبرَّر.
-import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -248,6 +248,48 @@ if (!baseline && !args.has('--update')) {
   console.error('مفيش scripts/layering-baseline.json — البوابة مش هتعدّي من غير بيسلاين (فشل مقصود).');
   process.exit(2);
 }
+/** ملخّص التشغيل في صفحة الـjob (GITHUB_STEP_SUMMARY): الرقم لازم يبان في مكان حد بيبص عليه، مش سطر في لوج أخضر. */
+function writeStepSummary() {
+  const target = process.env.GITHUB_STEP_SUMMARY;
+  if (!target) return;
+  const row = (k) => {
+    const now = allCounts[k] ?? 0;
+    const was = baseline?.counts?.[k];
+    const delta = was === undefined ? '—' : (now - was === 0 ? '0' : now > was ? `+${now - was}` : `${now - was}`);
+    return `| ${k} | ${now} | ${was ?? '—'} | ${delta} |`;
+  };
+  const verdict = regressions.length
+    ? `**فشل** — ${regressions.length} نوع من (أ) زاد: ${regressions.map(r => `${r.key} ${r.was}→${r.now}`).join(' · ')}`
+    : '**نجاح** — مفيش زيادة في (أ)';
+  const debt = tracked.filter(t => !t.note).map(t => `${t.key} ${t.was}→${t.now}`).join(' · ');
+  const lines = [
+    `## بوابة حدود الطبقات — قياس على ${headSha}`,
+    '',
+    verdict,
+    debt ? `> تنبيه: (ب) اتغيّر عن البيسلاين — ${debt}. مش سبب فشل، بس الرقم لازم يتحدّث.` : '',
+    '',
+    '**(أ) مخالفة حقيقية — البوابة بتقفل عليها**',
+    '',
+    '| المفتاح | الآن | البيسلاين | الفرق |',
+    '| --- | ---: | ---: | ---: |',
+    row('domain→web:app'),
+    row('core→web:app'),
+    '',
+    '**(ب) دين الحركة الكبيرة — بيتتبع، مش بيقفل البناء**',
+    '',
+    '| المفتاح | الآن | البيسلاين | الفرق |',
+    '| --- | ---: | ---: | ---: |',
+    row('domain→web:layer1'),
+    row('core→web:layer1'),
+    '',
+    `المجاميع: modules→web ${totals.modulesToWeb} · (أ) ${totals.modulesToWebApp} · (ب) ${totals.modulesToWebLayer1}`,
+    '',
+  ].join('\n');
+  try { appendFileSync(target, lines); } catch { /* الملخّص رفاهية — مايفشّلش البوابة */ }
+}
+
+writeStepSummary();
+
 if (regressions.length) {
   console.error(`\nفشل: ${regressions.length} نوع مخالفة من نوع (أ) زاد. رجّع الاستيراد لمكانه، أو لو الزيادة مقصودة عدّل البيسلاين في نفس الكوميت مع سبب.`);
   process.exit(1);

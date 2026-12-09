@@ -1,0 +1,79 @@
+// 9 ديسمبر 2026 (قرار الأب): إعلان الراوت لازم يوصف الحارس الحقيقي.
+// (أ) المحاسب يقرا الإشعار الدائن اللي بيأكده. (ب) بوابة E للمصروفات مالك/أدمن بس.
+// (ج) إعلانات: anonymize → payroll.manage · ledger/health → system.health · اعتماد/رفض طلب الدفع → billing.paymentRequestApprove.
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { active, invoice, late, run } from './support/accounting-review-2';
+import { createCard, nextPhone, req, resetFamilies } from './support/families-harness';
+import { PERMISSIONS, ROLE_GRANTS } from '../src/contracts/permissions';
+
+beforeAll(async () => { await resetFamilies(); await active('invoice', 'payment', 'credit_note'); });
+beforeEach(async () => { await run("DELETE FROM settings WHERE key='finance.refunds_enabled'"); });
+const MISSING = '01HZZZZZZZZZZZZZZZZZZZZZZZ';
+
+async function draftNote() {
+  const { f, id } = await invoice((await createCard(nextPhone())).family.id);
+  const pay = await req('POST', '/billing/payments', 'admin', { family_id: f, amount: 1000, currency: 'USD', paid_at: late, idempotency_key: crypto.randomUUID(), txn_ref: null, allocations: [{ invoice_id: id, amount: 1000 }] });
+  expect(pay.status).toBe(200);
+  const note = await req('POST', '/billing/credit-notes', 'admin', { invoice_id: id, amount: 300, currency: 'USD', reason_code: 'service_cancelled', idempotency_key: crypto.randomUUID() });
+  expect(note.status, JSON.stringify(note.json)).toBe(200);
+  return note.json.credit_note_id as string;
+}
+
+describe('(أ) المحاسب يقرا الإشعار الدائن', () => {
+  it('المحاسب يقرا إشعار موجود → 200', async () => {
+    const noteId = await draftNote();
+    const r = await req('GET', `/billing/credit-notes/${noteId}`, 'accountant');
+    expect(r.status, JSON.stringify(r.json)).toBe(200);
+    expect(r.json).toMatchObject({ id: noteId, amount: 300 });
+  });
+  it('إشعار مش موجود للمحاسب → 409 برسالة مفهومة (مش 403)', async () => {
+    const r = await req('GET', `/billing/credit-notes/${MISSING}`, 'accountant');
+    expect(r.status).toBe(409);
+    expect(r.json.error).toMatchObject({ code: 'conflict', reason: 'invalid_state' });
+  });
+  it('المدرس والتسويق لسه ممنوعين → 403', async () => {
+    for (const role of ['teacher', 'marketing'] as const)
+      expect((await req('GET', `/billing/credit-notes/${MISSING}`, role)).status).toBe(403);
+  });
+});
+
+describe('(ب) حركة المصروف المرحّل مالك/أدمن بس', () => {
+  it.each([
+    ['PATCH', `/billing/expenses/${MISSING}`],
+    ['POST', `/billing/expenses/${MISSING}/confirm`],
+    ['POST', `/billing/expenses/${MISSING}/payments`],
+    ['POST', `/billing/expenses/${MISSING}/cancel`],
+    ['POST', `/billing/expenses/${MISSING}/void`],
+  ] as const)('المحاسب ممنوع: %s %s → 403', async (m, p) => {
+    expect((await req(m, p, 'accountant', {})).status).toBe(403);
+  });
+  it('المالك بيدخل البوابة (مصروف مش موجود → 404/409 مش 403)', async () => {
+    const r = await req('POST', `/billing/expenses/${MISSING}/confirm`, 'owner', {});
+    expect([400, 404, 409]).toContain(r.status);
+  });
+});
+
+describe('(ج) الإعلانات بقت وصف الحارس الحقيقي', () => {
+  it('anonymize: المحاسب والمدرس 403، والمالك بيدخل البوابة', async () => {
+    expect((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'accountant', {})).status).toBe(403);
+    expect((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'teacher', {})).status).toBe(403);
+    expect([400, 404, 409]).toContain((await req('POST', `/billing/staff-members/${MISSING}/anonymize`, 'owner', {})).status);
+  });
+  it('ledger/health: المحاسب 403، والمالك والأدمن 200', async () => {
+    expect((await req('GET', '/billing/ledger/health', 'accountant')).status).toBe(403);
+    for (const role of ['owner', 'admin'] as const)
+      expect((await req('GET', '/billing/ledger/health', role)).status, role).toBe(200);
+  });
+  it('اعتماد/رفض طلب الدفع: المحاسب والمدرس 403، والمالك بيدخل البوابة', async () => {
+    for (const role of ['accountant', 'teacher'] as const)
+      expect((await req('POST', `/billing/payment-requests/${MISSING}/confirm`, role, { decision: 'confirm' })).status, role).toBe(403);
+    expect([400, 404, 409]).toContain((await req('POST', `/billing/payment-requests/${MISSING}/confirm`, 'owner', { decision: 'confirm' })).status);
+  });
+  it('الصلاحية الجديدة معرّفة للمالك والأدمن بس', () => {
+    expect(PERMISSIONS).toContain('billing.paymentRequestApprove');
+    expect(ROLE_GRANTS.owner['billing.paymentRequestApprove']).toBe('all');
+    expect(ROLE_GRANTS.admin['billing.paymentRequestApprove']).toBe('all');
+    expect(ROLE_GRANTS.accountant['billing.paymentRequestApprove']).toBeUndefined();
+    expect(ROLE_GRANTS.sales['billing.paymentRequestApprove']).toBeUndefined();
+  });
+});

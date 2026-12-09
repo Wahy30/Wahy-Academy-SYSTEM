@@ -21,12 +21,15 @@ const mobileBlockWith = (css: string, needle: string) => {
 };
 
 it('٤٤px هدف اللمس على الموبايل بييجي من توكن واحد، فقواعد الشاشات ما بتكسره', () => {
-  // التوكن: ٤٠ على الديسكتوب، ٤٤ تحت ٦٤٠
+  // التوكن: ٣٠ على الديسكتوب، ٤٤ تحت ٦٤٠ — والقواعد بتقراه من غير fallback (٩ ديسمبر ٢٠٢٦)
   // قرار ٧ ديسمبر ٢٠٢٦: الارتفاع على العنصر نفسه (button/summary) — مفيش سيلكتور بيسمّي شاشة.
-  expect(styles).toMatch(/^button \{[^}]*min-height:\s*var\(--control-min-h, 40px\)/m);
-  expect(styles).toMatch(/^summary \{[^}]*min-height:\s*var\(--control-min-h, 40px\)/m);
+  expect(styles).toMatch(/^button \{[^}]*min-height:\s*var\(--control-min-h\)/m);
+  expect(styles).toMatch(/^summary \{[^}]*min-height:\s*var\(--control-min-h\)/m);
   expect(styles).not.toMatch(/[.-][a-z-]*screen[^{]*\{[^}]*min-height:\s*var\(--control-min-h/);
-  expect(statusbar).toMatch(/\.wahy-form-actions-toggle[^{]*\{[^}]*min-height:\s*var\(--control-min-h, 40px\)/);
+  expect(statusbar).toMatch(/\.wahy-form-actions-toggle[^{]*\{[^}]*min-height:\s*var\(--control-min-h\)/);
+  // والتوكن نفسه معرّف على الكثافتين، فمفيش قيمة تالتة تقدر تتسرّب
+  expect(styles).toMatch(/:root\s*\{[^}]*--control-min-h:\s*30px/);
+  expect(styles).toMatch(/:root\s*\{\s*--control-min-h:\s*44px/);
   const block = mobileBlockWith(styles, 'main button, main a.link, main [role="tab"]');
   expect(block).toMatch(/:root\s*\{\s*--control-min-h:\s*44px/);
   // وقاعدة اللمس العامة لسه موجودة للأزرار واللينكات والتابات

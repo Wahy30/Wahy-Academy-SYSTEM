@@ -70,14 +70,14 @@ const SOURCE_OK="SELECT 1 FROM payments p WHERE p.id=?1 AND p.kind='payment' AND
 async function guardSourceRef(ctx:Ctx,v:StaffPayrollInput):Promise<void>{
   if(v.source_ref===null)return;
   if(!await ctx.db.prepare(SOURCE_OK).bind(v.source_ref,v.currency).first())return conflict('staff payroll source unavailable');
-  ctx.tx.assert('SELECT 1 FROM ('+SOURCE_OK+')',[v.source_ref,v.currency]);
+  ctx.tx.assert('SELECT 1 FROM ('+SOURCE_OK+')',[v.source_ref,v.currency], 'staff_payroll_changed');
 }
 async function resolveFacts(ctx:Ctx,v:StaffPayrollInput):Promise<StaffPayrollFacts>{
   await guardSourceRef(ctx,v);
   const m=await ctx.db.prepare(MEMBER).bind(v.staff_member_id,v.pay_type).first<Membership>();if(!m)return conflict('staff payroll member unavailable');
   const category=await expenseCategory(ctx,m.category_code);
   if(['ads','teacher_pay'].includes(m.category_code)||!await ctx.db.prepare("SELECT 1 FROM ledger_accounts WHERE id=?1 AND code NOT IN ('ads','teacher_pay')").bind(category.account_id).first())return conflict('staff payroll category unavailable');
-  ctx.tx.assert('SELECT 1 FROM ('+MEMBER+') WHERE staff_member_version=?3 AND department_code=?4 AND department_version=?5 AND counts_as_acquisition_cost=?6 AND category_code=?7',[v.staff_member_id,v.pay_type,...CONFIG.map(k=>m[k])]);
+  ctx.tx.assert('SELECT 1 FROM ('+MEMBER+') WHERE staff_member_version=?3 AND department_code=?4 AND department_version=?5 AND counts_as_acquisition_cost=?6 AND category_code=?7',[v.staff_member_id,v.pay_type,...CONFIG.map(k=>m[k])], 'staff_payroll_changed');
   return {...v,...m};
 }
 // Design §3 and teacher 0043:93–96/payroll-ledger.ts:42–45: for staff reserve open drafts too, without altering teachers.
@@ -90,20 +90,20 @@ const SOURCE_DUP="SELECT 1 FROM staff_payroll_state WHERE staff_member_id=?1 AND
 async function guardOverlap(ctx:Ctx,id:string,f:StaffPayrollInput){
   const args=[f.staff_member_id,id,f.period_end,f.period_start,f.pay_type];
   if(await ctx.db.prepare(OVERLAP).bind(...args).first())return conflict('staff payroll period overlaps open document');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+OVERLAP+')',args);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+OVERLAP+')',args, 'staff_payroll_changed');
   if(f.pay_type==='bonus'||f.pay_type==='commission'){
     const dupArgs=[f.staff_member_id,id,f.pay_type,f.period_start,f.period_end,f.amount,f.currency,f.source_ref??null];
     if(await ctx.db.prepare(EXACT_DUP).bind(...dupArgs).first())return conflict('staff payroll duplicates an open document');
-    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+EXACT_DUP+')',dupArgs);
+    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+EXACT_DUP+')',dupArgs, 'staff_payroll_changed');
     // دوت (رِلي المنسق 4:11:23 م): نفس المصدر الحقيقي ميتدفعش عليه استحقاقين لنفس العضو ونفس النوع، حتى لو المبلغ أو الفترة مختلفين.
     if(f.source_ref!==null){
       const srcArgs=[f.staff_member_id,id,f.pay_type,f.source_ref];
       if(await ctx.db.prepare(SOURCE_DUP).bind(...srcArgs).first())return conflict('staff payroll source already earned');
-      ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+SOURCE_DUP+')',srcArgs);
+      ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+SOURCE_DUP+')',srcArgs, 'staff_payroll_changed');
     }
   }
 }
-function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status]);}
+function guardState(ctx:Ctx,e:StaffPayrollState){ctx.tx.assert('SELECT 1 FROM staff_payroll_state WHERE payroll_id=?1 AND id=?2 AND version=?3 AND status=?4',[e.payroll_id,e.id,e.version,e.status], 'staff_payroll_changed');}
 function stageHistory(ctx:Ctx,id:string,version:number,status:'draft'|'cancelled',f:StaffPayrollFacts,reason:string|null=null){
   if(!Number.isSafeInteger(version)||version<1)return conflict('staff payroll version exhausted');
   const h=ulid();

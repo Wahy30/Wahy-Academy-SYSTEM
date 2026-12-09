@@ -47,7 +47,7 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
   const usdEgp=f.from_currency==='USD'&&f.to_currency==='EGP',LAST=lastSql(f.from_currency,f.to_currency);
   if(usdEgp){
     if(await ctx.db.prepare("SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+"").bind(f.effective_date).first())return conflict('an automatic rate is available for that day');
-    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[f.effective_date]);
+    ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM exchange_rates WHERE from_currency='USD' AND to_currency='EGP' AND effective_date=?1 AND status='accepted' AND source NOT LIKE 'manual%' AND rate_scaled BETWEEN "+DIRECTION_BOUNDS['USD:EGP']![0]+" AND "+DIRECTION_BOUNDS['USD:EGP']![1]+")",[f.effective_date], 'exchange_rate_changed');
   }
   // مقارنة الـ ٣٪ على الزوج بالظبط في الاتجاهين (M7) — الاتجاه العكسي كان بيعدّي من غير تأكيد؛ الافتراضي الأشد وقابل للعكس بقرار المالك.
   if(DIRECTION_BOUNDS[f.from_currency+':'+f.to_currency]){
@@ -56,10 +56,10 @@ export async function createExchangeRate(ctx:Ctx,input:unknown):Promise<Exchange
     // بعيد عن الجار اللي قبله أو اللي بعده (نفس سياسة الكاتب اليدوي) ← تأكيد صريح.
     const far=(o:{rate_scaled:number}|null)=>!!o&&Math.abs(f.rate_scaled-o.rate_scaled)*100/o.rate_scaled>JUMP_PCT;
     if((far(last)||far(next))&&v.confirm_large_change!==true)return conflict('rate differs from the neighbouring rate by more than 3%: explicit confirmation required');
-    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[f.effective_date,last.id]);
-    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[f.effective_date]);
-    if(next)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(NEXT)})=?2`,[f.effective_date,next.id]);
-    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${NEXT})`,[f.effective_date]);
+    if(last)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(LAST)})=?2`,[f.effective_date,last.id], 'exchange_rate_changed');
+    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${LAST})`,[f.effective_date], 'exchange_rate_changed');
+    if(next)ctx.tx.assert(`SELECT 1 WHERE (${idOnlySql(NEXT)})=?2`,[f.effective_date,next.id], 'exchange_rate_changed');
+    else ctx.tx.assert(`SELECT 1 WHERE NOT EXISTS(${NEXT})`,[f.effective_date], 'exchange_rate_changed');
   }
   const row:ExchangeRate={id:ulid(),...f,rate_scale:FX_RATE_SCALE,created_at:ctx.now.toISOString(),created_by:ctx.tx.actor};
   guardActor(ctx,actor);

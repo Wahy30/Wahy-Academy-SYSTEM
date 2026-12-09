@@ -105,7 +105,6 @@ export const API_ERROR_REASONS = [
   'refund_changed', 'expense_changed', 'payroll_changed', 'staff_payroll_changed', 'exchange_rate_changed',
   'fx_settings_changed', 'settings_changed', 'price_changed', 'department_changed', 'ledger_account_changed',
   'ad_spend_changed', 'payment_request_changed', 'actor_changed', 'ledger_entry_changed', 'rejection_reason_changed',
-  'family_deleted',
 ] as const;
 export type ApiErrorReason = (typeof API_ERROR_REASONS)[number];
 

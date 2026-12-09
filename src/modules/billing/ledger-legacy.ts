@@ -68,8 +68,8 @@ export async function stageLegacy(ctx:LedgerStageCtx,type:LegacyType,id:string,e
   const expectedLines=(await ctx.db.prepare('SELECT role_code,is_category,currency,debit,credit,account_id FROM ledger_legacy_expected_lines WHERE source_type=?1 AND source_id=?2 ORDER BY role_code').bind(type,id).all<ExpectedLine>()).results;
 
   // Same source facts and valid allocation state must still hold at the beginning of the atomic batch.
-  ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount]);
-  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id]);
+  ctx.tx.assert('SELECT 1 FROM ledger_legacy_documents WHERE source_type=?1 AND source_id=?2 AND posting_kind=?3 AND currency=?4 AND instant=?5 AND amount=?6 AND gross=?7 AND discount=?8 AND valid=1',[type,id,d.posting_kind,d.currency,d.instant,d.amount,d.gross,d.discount], 'ledger_entry_changed');
+  ctx.tx.assert("SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_legacy_issues WHERE source_type=?1 AND source_id=?2 AND issue<>'missing')",[type,id], 'ledger_entry_changed');
   const r=type==='payment'?await stagePaymentLedger(ctx,d,expectedLines,allowDeferral):type==='refund'?await stageRefundLedger(ctx,d,expectedLines,allowDeferral):await stageMappedLegacy(ctx,d,day,expectedLines);
   if(type==='invoice'&&shift!==null&&shift.shiftedFrom!==null)await insertInvoiceDeferral(ctx,id,r.journal_id,shift.shiftedFrom,day);
   return {...r,inserted:true};
@@ -159,7 +159,7 @@ export async function stageNewInvoiceLedger(ctx:LedgerStageCtx,id:string,v:{curr
 async function stagePaymentLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLines:ExpectedLine[],allowDeferral:boolean){
   const original=await postingDate(ctx.db,d.instant),period=original.slice(0,7),locked=await isPeriodLocked(ctx.db,original);
   if(!locked){
-    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period]);
+    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period], 'period_locked');
     return stageMappedLegacy(ctx,d,original,expectedLines);
   }
   if(!allowDeferral)return conflict('closed payment period requires authorized deferral','period_locked');
@@ -179,7 +179,7 @@ export async function stageNewPaymentLedger(ctx:LedgerStageCtx,id:string,v:{curr
 async function stageRefundLedger(ctx:LedgerStageCtx,d:LegacyDocument,expectedLines:ExpectedLine[],allowDeferral:boolean){
   const original=await postingDate(ctx.db,d.instant),period=original.slice(0,7);
   if(!await isPeriodLocked(ctx.db,original)){
-    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period]);
+    ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?1)',[period], 'period_locked');
     return stageMappedLegacy(ctx,d,original,expectedLines);
   }
   if(!allowDeferral||expectedLines.some(l=>l.role_code==='family_credit'))return conflict('closed refund period requires authorized legacy deferral');

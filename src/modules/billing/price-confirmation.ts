@@ -21,7 +21,7 @@ export async function confirmPrice(ctx:Ctx,id:unknown,input:unknown){
   if(p.confirmed_by!==null||p.confirmed_at!==null)return conflict('price already confirmed');
   if(!Number.isSafeInteger(p.amount)||p.amount<=0||v.package_id!==p.package_id||v.currency!==p.currency||v.amount!==p.amount||v.effective_from!==p.effective_from||v.expected_updated_at!==p.updated_at)return conflict('price changed; reload before confirmation');
   guardActor(ctx,actor);
-  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND package_id=?2 AND currency=?3 AND amount=?4 AND effective_from=?5 AND updated_at=?6 AND deleted_at IS NULL AND confirmed_by IS NULL AND confirmed_at IS NULL',[p.id,p.package_id,p.currency,p.amount,p.effective_from,p.updated_at]);
+  ctx.tx.assert('SELECT 1 FROM price_list WHERE id=?1 AND package_id=?2 AND currency=?3 AND amount=?4 AND effective_from=?5 AND updated_at=?6 AND deleted_at IS NULL AND confirmed_by IS NULL AND confirmed_at IS NULL',[p.id,p.package_id,p.currency,p.amount,p.effective_from,p.updated_at], 'price_changed');
   const at=ctx.now.toISOString(),after={confirmed_by:actor[0]!,confirmed_at:at,updated_at:at};
   ctx.tx.run('UPDATE price_list SET confirmed_by=?2,confirmed_at=?3,updated_at=?3 WHERE id=?1',[p.id,after.confirmed_by,at],{entity:'price_list',entityId:p.id,action:'confirm',before:p,after:{...p,...after}});
   try{await ctx.tx.commit();}catch(e){if(e instanceof ApiError&&e.code==='conflict'||/billing_price_confirmation_/i.test(String(e)))return conflict('price confirmation conflict');throw e;}
@@ -36,5 +36,5 @@ export async function guardConfirmedInvoicePrices(ctx:Ctx,subscriptionIds:string
   if(permitsUnconfirmed(ctx))return;
   const args=[JSON.stringify(subscriptionIds)];
   if(!await ctx.db.prepare(ALL_CONFIRMED).bind(...args).first())return conflict('invoice requires confirmed subscription prices');
-  ctx.tx.assert(ALL_CONFIRMED,args);
+  ctx.tx.assert(ALL_CONFIRMED,args, 'price_changed');
 }

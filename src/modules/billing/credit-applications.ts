@@ -5,7 +5,7 @@ import type { Currency } from '../../contracts/types';
 import type { Ctx } from './service';
 import { fields,sourceId,ledgerAuth,guardActor } from './ledger-common';
 import { conflict,invalid } from './validation';
-import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE } from './queries';
+import { LIVE_FAMILY_SQL,invoiceRows,ASSERT_INVOICE, assertFamilyLive } from './queries';
 import { guardReconciledInvoice } from './invoice-issuance';
 import { currency,amount,correctionKey,correctionConflict,stageCorrection,creditLot,stageCreditEntry } from './correction-common';
 interface Application{id:string;origin_id:string;invoice_id:string;amount:number;currency:Currency;journal_id:string;created_by:string}
@@ -35,8 +35,8 @@ export async function applyCredit(ctx:Ctx,input:unknown){
   if(n>l.balance-reserved)return conflict('credit lot balance exceeded','insufficient_balance');
   if(n>i.total-i.allocated)return conflict('invoice balance exceeded','insufficient_balance');
   await guardReconciledInvoice(ctx,id,true);guardActor(ctx,actor);
-  ctx.tx.assert(LIVE_FAMILY_SQL,[i.family_id]);ctx.tx.assert(MANAGED,[id]);ctx.tx.assert(ASSERT_INVOICE,[id,i.family_id,cur,i.total,i.status,i.allocated]);
-  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[origin,i.family_id,cur,n]);
+  assertFamilyLive(ctx.tx,i.family_id);ctx.tx.assert(MANAGED,[id], 'invoice_changed');ctx.tx.assert(ASSERT_INVOICE,[id,i.family_id,cur,i.total,i.status,i.allocated], 'invoice_changed');
+  ctx.tx.assert("SELECT 1 FROM credit_balance_lots l WHERE l.id=?1 AND l.family_id=?2 AND l.currency=?3 AND l.balance-COALESCE((SELECT SUM(a.amount) FROM refund_approvals a WHERE a.credit_lot_id=l.id AND NOT EXISTS(SELECT 1 FROM refunds r WHERE r.approval_id=a.id) AND NOT EXISTS(SELECT 1 FROM refund_approval_cancellations c WHERE c.approval_id=a.id)),0)>=?4",[origin,i.family_id,cur,n], 'credit_lot_changed');
   const aid=ulid(),at=ctx.now.toISOString(),j=await stageCorrection(ctx,'credit_application',aid,'apply',cur,[{role:'family_credit',debit:n,credit:0},{role:'receivable',debit:0,credit:n}]);
   stageCreditEntry(ctx,'credit_application',aid,origin,cur,-n);
   ctx.tx.run('INSERT INTO credit_applications(id,origin_id,invoice_id,amount,currency,journal_id,idempotency_key_hash,created_at,created_by) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,?9)',[aid,origin,id,n,cur,j.journal_id,key,at,ctx.tx.actor],{entity:'credit_applications',entityId:aid,action:'apply',after:{origin_id:origin,invoice_id:id,amount:n,currency:cur,journal_id:j.journal_id}});

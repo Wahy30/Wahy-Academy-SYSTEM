@@ -16,6 +16,6 @@ export async function deferralDay(ctx:LedgerStageCtx,day:string){
     return conflict(own?'no eligible next open period within review limit':'a later accounting period is closed and no month after it is open yet','period_locked');
   }
   // The batch fails if any month from the target onwards is closed in the meantime, or the last closed month reopens.
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1) AND EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?2)',[target.slice(0,7),last.period]);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period>=?1) AND EXISTS(SELECT 1 FROM ledger_effective_period_locks WHERE period=?2)',[target.slice(0,7),last.period], 'period_locked');
   return target;
 }

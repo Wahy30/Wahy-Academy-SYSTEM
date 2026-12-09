@@ -54,7 +54,7 @@ const byKey=(db:D1Database,key:string)=>db.prepare('SELECT * FROM payment_reques
 const NO_PAYMENT='SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE idempotency_key_hash=?1 OR txn_ref_hash=?2)';
 async function noExistingPayment(ctx:Ctx,key:string,ref:string|null){
   if(!await ctx.db.prepare(NO_PAYMENT).bind(key,ref).first())return conflict(undefined,'duplicate_record');
-  ctx.tx.assert(NO_PAYMENT,[key,ref]);
+  ctx.tx.assert(NO_PAYMENT,[key,ref], 'payment_request_changed');
 }
 async function requestReplay(db:Ctx['db'],r:RequestRow,fingerprint:string,createdBy:string,v?:PaymentFacts):Promise<RequestView>{
   // عيب 7 ديسمبر 2026: الحالتين كانوا بيرجعوا نفس الـ409 بنص «حد تاني عدّل السجل» — وده بيهم شخص ماعملش حاجة.
@@ -89,7 +89,7 @@ export async function createRequest(ctx:Ctx,input:unknown):Promise<RequestView>{
   const twin=await samePersonPendingTwin(ctx,v,createdBy);
   if(twin)return conflict(twinMessage(twin),'duplicate_record');
   await guardRequestIdentity(ctx,key,ref);await noExistingPayment(ctx,key,ref);await checkPayment(ctx,v);
-  if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params]);}
+  if(ctx.auth.scope==='own'){const s=scopeWhere(ctx.auth);ctx.tx.assert('SELECT 1 FROM families WHERE id=? AND deleted_at IS NULL AND '+s.sql,[v.family_id,...s.params], 'family_anonymized');}
   const id=ulid(),at=ctx.now.toISOString();
   ctx.tx.run("INSERT INTO payment_requests(id,family_id,amount,currency,paid_at,idempotency_key_hash,request_hash,txn_ref_hash,status,created_at,created_by,updated_at) VALUES(?1,?2,?3,?4,?5,?6,?7,?8,'pending',?9,?10,?9)",
     [id,v.family_id,v.amount,v.currency,v.paid_at,key,fingerprint,ref,at,createdBy],{entity:'payment_requests',entityId:id,action:'create',after:{family_id:v.family_id,amount:v.amount,currency:v.currency,paid_at:v.paid_at,status:'pending'}});
@@ -123,7 +123,7 @@ export async function decide(ctx:Ctx,id:string,input:unknown):Promise<RequestVie
   if(!r)throw new ApiError('not_found', REASON_TEXT.payment_not_found, 'payment_not_found');
   if(r.status!=='pending')return conflict('payment request already decided','invalid_state');
   if(r.created_by===decidedBy)throw new ApiError('forbidden','cannot decide own payment request','maker_checker');
-  ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy]);
+  ctx.tx.assert("SELECT 1 FROM payment_requests WHERE id=?1 AND status='pending' AND family_id=?2 AND created_by<>?3",[id,r.family_id,decidedBy], 'payment_request_changed');
   let ledgerWarning:string|undefined;
   let paymentId:string|null=null;const status:Status=decision==='confirm'?'confirmed':'rejected',reason=decision==='reject'?reason_code as string:null,at=ctx.now.toISOString();
   if(decision==='confirm'){

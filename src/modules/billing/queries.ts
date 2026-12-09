@@ -2,7 +2,17 @@ import { PAYMENT_WITHOUT_JOURNAL_WARNING } from './payment-journal-alert';
 import { CURRENCIES,type Currency } from '../../contracts/types';
 import { conflict } from './validation';
 import { CANONICAL_FAMILY_SQL, FAMILY_AND_MERGED_SQL } from '../families/queries';
+import type { ApiErrorReason } from '../../contracts/api';
 export const LIVE_FAMILY_SQL=CANONICAL_FAMILY_SQL+' AND anonymized_at IS NULL';
+/** شرط «الأسرة الحيّة» كان كود واحد لحالتين مختلفتين (مدمجة / بياناتها اتحذفت) — بقى شرطين بكودين (قرار الأب ٩ ديسمبر ٢٠٢٦).
+ *  الشرط الواحد مكانش بيفرّق بينهم، فالفرق بقى في الشرطين نفسهم مش في النص. */
+export const FAMILY_LIVE_GUARDS = [
+  ['SELECT 1 FROM families WHERE id = ?1 AND merged_into_id IS NULL', 'family_merged'],
+  ['SELECT 1 FROM families WHERE id = ?1 AND deleted_at IS NULL AND anonymized_at IS NULL', 'family_anonymized'],
+] as const;
+export function assertFamilyLive(tx: { assert(sql: string, params: readonly unknown[], code?: ApiErrorReason): unknown }, familyId: string): void {
+  for (const [sql, code] of FAMILY_LIVE_GUARDS) tx.assert(sql, [familyId], code);
+}
 // proposed by engineer, ChatGPT and Gemini; owners have NOT seen it
 // Historical recorded payment, not outstanding balance; a refund does not reopen acquisition cadence.
 export const NO_RECORDED_PAYMENT_SQL=`SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM payments WHERE family_id IN ${FAMILY_AND_MERGED_SQL} AND kind='payment' AND deleted_at IS NULL)`;

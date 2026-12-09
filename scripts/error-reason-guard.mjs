@@ -165,6 +165,15 @@ function selfTest() {
   console.log('\n✔ الحارس بيعض على كل الحالات.');
 }
 
+/** أكواد في العقد ومش مستخدمة في أي مكان: كود من غير موضع رمي = وعد للموظف مش موجود. */
+function unusedCodes() {
+  const contract = readFileSync(join(root, 'src/contracts/api.ts'), 'utf8');
+  const body = contract.slice(contract.indexOf('API_ERROR_REASONS = ['), contract.indexOf('] as const;'));
+  const codes = [...body.matchAll(/'([a-z_0-9]+)'/g)].map((m) => m[1]);
+  const source = walk('src').map((rel) => readFileSync(join(root, rel), 'utf8')).join('\n');
+  return codes.filter((c) => !new RegExp(`'${c}'`).test(source));
+}
+
 const args = new Set(process.argv.slice(2));
 if (args.has('--self-test')) { selfTest(); process.exit(0); }
 
@@ -229,6 +238,11 @@ if (reasonRegressions.length > 0 || guardRegressions.length > 0) {
     for (const r of guardRegressions) console.error(`  ${r.file}: ${r.now} دلوقتي، السقف ${r.cap}.`);
     console.error('  كل tx.assert لازم ياخد كود من API_ERROR_REASONS، وإلا الموظف بياخد نص «حد تاني عدّل السجل».');
   }
+  process.exit(1);
+}
+const unused = unusedCodes();
+if (unused.length > 0) {
+  console.error('✖ أكواد في العقد من غير أي موضع استخدام (وعد من غير تنفيذ): ' + unused.join(', '));
   process.exit(1);
 }
 console.log(`✔ مفيش موضع جديد من غير سبب. أسباب: ${total(reasonCounts)} موضع في ${reasonCounts.size} ملف، شروط commit: ${total(guardCounts)} موضع في ${guardCounts.size} ملف (السقوف في scripts/، وبينزل بس).`);

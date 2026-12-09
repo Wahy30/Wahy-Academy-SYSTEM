@@ -28,7 +28,7 @@ export async function emitOverdueInvoices(ctx:Ctx,currency:Currency){
   if(plan.skipped.length||plan.markers.length!==results.length)return conflict('overdue invoice facts unavailable');
   guardActor(ctx,actor);
   for(const i of results){
-    ctx.tx.assert('SELECT 1 '+ELIGIBLE+' AND i.id=?4 AND i.family_id=?5 AND i.due_date=?6',[...args,i.id,i.family_id,i.due_date]);
+    ctx.tx.assert('SELECT 1 '+ELIGIBLE+' AND i.id=?4 AND i.family_id=?5 AND i.due_date=?6',[...args,i.id,i.family_id,i.due_date], 'invoice_changed');
     ctx.tx.emit('invoice.overdue',{invoiceId:i.id,familyId:i.family_id});
   }
   const {eventIds}=await ctx.tx.commit();

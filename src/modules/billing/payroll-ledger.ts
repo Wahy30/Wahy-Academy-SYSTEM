@@ -23,8 +23,8 @@ async function guardOriginal(ctx:Ctx,e:PayrollState,unreversed=true){
   if(!e.journal_id||!e.posting_date||!e.category_version_id)return conflict('payroll posting unavailable');
   const args=[e.journal_id,e.payroll_id,e.currency,e.posting_date];
   if(!await ctx.db.prepare(ORIGINAL).bind(...args).first()||!await ctx.db.prepare(VALID).bind(e.payroll_id).first())return conflict('payroll does not reconcile');
-  ctx.tx.assert(ORIGINAL,args);ctx.tx.assert(VALID,[e.payroll_id]);
-  if(unreversed){if(!await ctx.db.prepare(NO_REVERSE).bind(e.journal_id).first())return conflict('payroll already reversed');ctx.tx.assert(NO_REVERSE,[e.journal_id]);}
+  ctx.tx.assert(ORIGINAL,args, 'ledger_entry_changed');ctx.tx.assert(VALID,[e.payroll_id], 'ledger_entry_changed');
+  if(unreversed){if(!await ctx.db.prepare(NO_REVERSE).bind(e.journal_id).first())return conflict('payroll already reversed');ctx.tx.assert(NO_REVERSE,[e.journal_id], 'ledger_entry_changed');}
 }
 async function readReplay(ctx:Ctx,e:PayrollState){if(!await ctx.db.prepare(VALID).bind(e.payroll_id).first())return conflict('payroll does not reconcile');return payrollResult(e);}
 export async function confirmPayroll(ctx:Ctx,input:unknown){
@@ -45,7 +45,7 @@ export async function confirmPayroll(ctx:Ctx,input:unknown){
   const overlap=PAYROLL_OVERLAP_SQL;
   const args=[e.teacher_id,id,e.period_end,e.period_start];
   if(await ctx.db.prepare(overlap).bind(...args).first())return conflict('payroll period overlaps confirmed document','duplicate_record');
-  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args);
+  ctx.tx.assert('SELECT 1 WHERE NOT EXISTS('+overlap+')',args, 'payroll_changed');
   guardActor(ctx,actor);guardPayroll(ctx,e);
   const j=await stageExpenseAccrual(ctx,'payroll_accrual',id,'confirm',day,e.currency,e.amount,category,'salary_payable');
   stagePayrollHistory(ctx,id,version+1,'confirmed',e,j.journal_id,category.version_id,day,reason,soleOwner);

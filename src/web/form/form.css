@@ -270,5 +270,20 @@
   font-size: var(--control-font-size, inherit);
   line-height: var(--control-line-height, inherit);
 }
+/* الزرار الأساسي: ٣٠px و٤/١٦px و14.72px / 17.664 (مقاس الفاتورة على ١٤٤٠).
+   زرار الأيقونة شكل تاني ومش بياخد التوكن ده — له --icon-button-*. */
+.wahy-form-view[data-form-density] :where(button.primary-action, button[type="submit"]) {
+  min-block-size: var(--button-min-h, 30px);
+  padding-block: var(--button-padding-block, 4px);
+  padding-inline: var(--button-padding-inline, 16px);
+  border-radius: var(--control-radius, 10px);
+  font-size: var(--button-font-size, 14.72px);
+  line-height: var(--button-line-height, 17.664px);
+}
+/* الليبل مش input: 14.08px / 21.12px في الفاتورة، والحقل نفسه 13px. */
+.wahy-form-view[data-form-density] :where(label) {
+  font-size: var(--label-font-size, 14.08px);
+  line-height: var(--label-line-height, 21.12px);
+}
 /* عنوان قسم الفورم: ٢٣.٢px في الفاتورة، مش ١٧.٦ اللي بيطلع من القاعدة العامة. */
 .wahy-form-view[data-form-density] :where(h3) { font-size: var(--heading-h3-size, inherit); }

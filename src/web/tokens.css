@@ -195,9 +195,14 @@
   --control-font-size: 13px;
   --control-line-height: 19.5px;
   --button-min-h: 44px;
-  --button-padding-block: 8.8px;
-  --button-padding-inline: 17.6px;
+  --button-padding-block: 4px;
+  --button-padding-inline: 16px;
   --button-font-size: 14.72px;
+  --button-line-height: 17.664px;
+  --icon-button-size: 30px;
+  --icon-button-font-size: 13px;
+  --label-font-size: 14.08px;
+  --label-line-height: 21.12px;
   --heading-h3-size: 1.45rem;        /* 23.2px في الفاتورة — نفس المقاس على كل العرض */
 }
 @media (min-width: 641px) {
@@ -210,8 +215,9 @@
     --control-line-height: 19.5px;
     --button-min-h: 30px;
     --button-padding-block: 4px;
-    --button-padding-inline: 12px;
-    --button-font-size: 13px;
+    --button-padding-inline: 16px;
+    --button-font-size: 14.72px;
+    --button-line-height: 17.664px;
   }
 }
 

@@ -420,13 +420,13 @@ td a.start-lesson { margin-top: 0; min-height: 36px; padding: .35rem .9rem; }
   /* هدف اللمس ٤٤px بييجي من التوكن: كل قاعدة بتحدد ارتفاع الأزرار في أي لاير بتقراه،
      فمفيش قاعدة شاشة (‎.billing-screen button‎ وأخواتها) بتكسر الـ٤٤ على الموبايل. */
   :root { --control-min-h: 44px; }
-  main button, .topbar button, .topbar .back, button.ref-link, summary { min-height: 44px; }
+  main button, .topbar button, .topbar .back, button.ref-link, summary { min-height: var(--control-min-h); }
   button.ref-link { min-width: 64px; min-height: 44px !important; }
   /* one shared tap-target rule: buttons, tabs, links used as buttons, inputs and selects are at least 44px */
   /* (٧١) الكونترول المخفي بتاع FileField مستثنى من هدف اللمس: `min-width:44px` كان بيغلب `1px` بتاعه على الموبايل.
      اللي بيتلمس هو زرار «اختيار ملف» نفسه، وده اللي بياخد ٤٤px. */
-  main button, main a.link, main [role="tab"], main input:not([type="checkbox"]):not([type="radio"]):not(.file-field-input), main select, .tabs button { min-height: 44px; min-width: 44px; }
-  .file-field > button { min-height: 44px; }
+  main button, main a.link, main [role="tab"], main input:not([type="checkbox"]):not([type="radio"]):not(.file-field-input), main select, .tabs button { min-height: var(--control-min-h); min-width: 44px; }
+  .file-field > button { min-height: var(--control-min-h); }
   /* المساعد على الموبايل أيقونة في الشريط العلوي (قرار أحمد 5 ديسمبر) — مفيش زر طافي، فمفيش موضع هنا. */
   .invoice-choice { min-height: 44px; display: flex; align-items: center; gap: .6rem; }
   .invoice-choice input[type="checkbox"] { width: 28px; height: 28px; flex: none; }

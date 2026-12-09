@@ -44,7 +44,7 @@ function minor(v:unknown,min=0):number{if(typeof v!=='number'||!Number.isSafeInt
 function discount(v:unknown):Discount{
   const x=fields(v,['mode','value']),value=minor(x.value);
   // عقد الأخطاء (قرار أحمد ٤ ديسمبر): نص واحد لكل reason code من reason-text.ts — مفيش نص مخصوص هنا.
-  if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_over_cap,'discount_over_cap','invoice_discount');
+  if(x.mode!=='amount'&&x.mode!=='bps')return invalid(REASON_TEXT.discount_type_unknown,'discount_type_unknown','invoice_discount');
   return {mode:x.mode,value};
 }
 const present=(v:unknown,k:string)=>!!v&&typeof v==='object'&&!Array.isArray(v)&&Object.prototype.hasOwnProperty.call(v,k);

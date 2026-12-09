@@ -8,6 +8,7 @@ import { createCard, n, req, resetFamilies } from './support/families-harness';
 import { expectErrorBody } from './support/reason-body';
 import { availabilityOf, availabilitySnapshot, AVAILABILITY_SNAPSHOT_SQL } from '../src/modules/teachers/queries';
 import { reservingRows, TEACHER_RESERVING_SNAPSHOT_SQL } from '../src/modules/subscriptions/queries';
+import { assertTeacherFree } from '../src/worker/teacher-busy';
 
 const seedSql = () => env.TEST_STAGING_SEED.split('\n').filter((l) => !l.startsWith('--')).join('\n');
 
@@ -265,6 +266,20 @@ describe('D4 — كل حارس بيرجّع سببه', () => {
     await expectGuard(async (w) => {
       await insertTrial('fake_attended_child', w.childId, w.familyId, w.teacher2Id, slotAt(1, '18:00'), 'attended');
     }, 'child_trial_clash');
+  });
+
+  // ٩ ديسمبر ٢٠٢٦: «المدرس مشغول» بقى له كوده (teacher_slot_taken) في الفحص اللي قبل الكتابة،
+  // بدل ما ياخد كود «المدرس مش متاح» (teacher_unavailable) اللي بيقول للموظف يراجع إتاحة المدرس وهي سليمة.
+  // الرسالة دي عامة من التريجر؛ لو ظهر مصدر تاني بيبعتها لازم يتفرّق بكود تاني.
+  // الموضع التاني لنفس الكود (tx.ts:329) بيتقري من رسالة تريجر عامة، وده دين معماري مسجّل عند الأب مش هيتصلح في الباتش ده.
+  it('المدرس مشغول بحصة قايمة ← teacher_slot_taken (فحص قبل الكتابة)', async () => {
+    const w = await world();
+    const at = slotAt(1, '18:00');
+    await insertLesson('fake_busy_teacher', w.subA, w.otherFamilyId, w.teacherId, at, 'held');
+    const start = new Date(at);
+    const tx = { assert: () => {} } as unknown as Parameters<typeof assertTeacherFree>[1];
+    await expect(assertTeacherFree(env.DB, tx, w.teacherId, start, new Date(start.getTime() + 30 * 60000)))
+      .rejects.toMatchObject({ code: 'conflict', reasonCode: 'teacher_slot_taken' });
   });
 
   it('من غير أي سباق: نفس الطلب بينجح (الحارس مش بيرفض بياناته)', async () => {

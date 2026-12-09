@@ -5,7 +5,7 @@ import { api, errorText, type Me } from '../../../web/api';
 import { useResource } from '../../../web/useResource';
 import { useOptionalRead } from '../../../web/use-optional-read';
 import { Result } from './parts';
-import { canEditFinanceSettings, canManageLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
+import { canEditFinanceSettings, canReadLedgerSources, canSwitchLedgerSources, loadLedgerSources, setLedgerSource, type LedgerSource } from './finance-settings-client';
 import { ConfigGroup } from '../../core/ui/ConfigGroup';
 import { FormNotices } from '../../../web/form';
 
@@ -44,8 +44,8 @@ export const SOURCE_LABELS: Record<string, string> = {
   payroll_payment: 'صرف مرتبات المدرسين', staff_payroll_accrual: 'اعتماد استحقاق مرتب العاملين', staff_payroll_payment: 'صرف مرتبات العاملين', ad_spend: 'الصرف الإعلاني', journal_reversal: 'القيود العكسية (تصحيح)',
 };
 /** Owner-only switches for writing to the ledger. Off = confirm/post for that kind is refused; every change is audited. */
-function LedgerSources({ me }: { me: Me }) {
-  const allowed = canManageLedgerSources(me);
+export function LedgerSources({ me }: { me: Me }) {
+  const allowed = canReadLedgerSources(me), canSwitch = canSwitchLedgerSources(me);
   const { resource, reload } = useResource(allowed ? 'ledger-sources:' + me.user.id : null, (s) => loadLedgerSources(me, s));
   const [pending, setPending] = useState<LedgerSource | null>(null), [busy, setBusy] = useState(false), [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
   if (!allowed) return null;
@@ -57,7 +57,7 @@ function LedgerSources({ me }: { me: Me }) {
   }
   return <Panel variant="billing" aria-label="مصادر دفتر الحسابات">
     <h3>مصادر دفتر الحسابات</h3>
-    <p className="hint">لما المصدر يكون مقفول، تأكيد العملية دي (فاتورة، مصروف، استحقاق…) بيترفض ومفيش حاجة بتتسجل. للمالك بس، وكل تغيير بيتسجل باسمك ووقته.</p>
+    <p className="hint">لما المصدر يكون مقفول، تأكيد العملية دي (فاتورة، مصروف، استحقاق…) بيترفض ومفيش حاجة بتتسجل. التشغيل والإقفال للمالك بس (المحاسب بيشوف الحالة بس)، وكل تغيير بيتسجل باسم المالك ووقته.</p>
     <p className="hint">تنبيه: تشغيل «تسجيل الدفعات» معناه إن تسجيل أي دفعة بيبقى للمالك والإدارة بس.</p>
     {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
     <Result resource={resource} reload={reload}>{(rows) => <ul className="billing-settings">{rows.map((src) => <li key={src.code + ':' + src.updated_at}>
@@ -65,7 +65,7 @@ function LedgerSources({ me }: { me: Me }) {
       <span>{SOURCE_LABELS[src.code] ?? 'مصدر مش معروف'}: <strong>{src.active ? 'نشط' : 'مقفول'}</strong></span>{' '}
       {pending?.code === src.code
         ? <><ActionButton shape="legacy" reasonVisible={false} className="primary-action" label={src.active ? 'أيوه، اقفله' : 'أيوه، شغّله'} action={{ visible: true, allowed: !(busy) }} onClick={() => void apply(src)} /> <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>رجوع</>} onClick={() => setPending(null)} /></>
-        : <ActionButton shape="legacy" reasonVisible={false} className="billing-secondary" action={{ visible: true, allowed: !(busy) }} label={<>{src.active ? 'إقفال' : 'تشغيل'}</>} onClick={() => { setNotice(null); setPending(src); }} />}
+        : <ActionButton shape="legacy" className="billing-secondary" action={canSwitch ? { visible: true, allowed: !(busy) } : { visible: true, allowed: false, reason: 'للمالك بس.' }} label={<>{src.active ? 'إقفال' : 'تشغيل'}</>} onClick={() => { setNotice(null); setPending(src); }} />}
     </li>)}</ul>}</Result>
   </Panel>;
 }

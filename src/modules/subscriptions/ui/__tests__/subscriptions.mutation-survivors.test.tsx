@@ -198,7 +198,8 @@ describe('Commit 1 survivor: isolated screen behavior and component gates',()=>{
     const f=backend(),onApply=vi.fn((q:ReturnType<typeof defaultSubscriptions>)=>{void client.listSubscriptions(me(),q,sig).catch(()=>{});});
     await render(<SubscriptionFilters query={{...defaultSubscriptions(),limit:0}} labels={subLabels} onApply={onApply}/>);
     await submit();
-    expect(host.querySelector('[role=alert]')?.textContent).toContain('راجع الفلاتر وحد النتائج.');
+    // ٩ ديسمبر ٢٠٢٦ (QA): الرسالة العامة بقت رسالة بتسمّي الحقل والمدى — الحارس نفسه ما اتغيرش.
+    expect(host.querySelector('[role=alert]')?.textContent).toContain('حد النتائج لازم يكون رقم صحيح من 1 لـ200.');
     expect(onApply).not.toHaveBeenCalled();expect(f).not.toHaveBeenCalled();
   });
 

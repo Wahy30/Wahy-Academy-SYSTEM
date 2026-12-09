@@ -84,7 +84,17 @@ export function lessonIntent(a:LessonAction):LessonIntent{
   }
 }
 
-export const eligibleFamily=(f:BookingFamily)=>!f.deleted_at&&!f.merged_into_id&&!f.anonymized_at&&f.stage_key!=='disqualified';
+/** سبب عدم أهلية الأسرة للحجز — كل سبب ليه رسالته، مش رسالة واحدة للكل.
+ *  «أسرة من غير أطفال» **مش** سبب عدم أهلية (قرار أحمد، ٩ ديسمبر ٢٠٢٦): الحالة ليها رسالتها في
+ *  `FamilyChildPicker` ومعاها زرار «افتح بطاقة الأسرة» — الرسالة بتقول للموظف يعمل إيه. رسالة أهلية
+ *  تانية لنفس الحالة كانت بتخلي الشاشة تقول المعلومة مرتين، والتانية من غير طريق. */
+export type FamilyEligibilityIssue='family_not_eligible'|'family_contact_stopped';
+export const familyEligibilityIssue=(f:BookingFamily):FamilyEligibilityIssue|null=>{
+  if(f.deleted_at||f.merged_into_id||f.anonymized_at||f.stage_key==='disqualified')return 'family_not_eligible';
+  if(f.contact_opt_out===1)return 'family_contact_stopped';
+  return null;
+};
+export const eligibleFamily=(f:BookingFamily)=>familyEligibilityIssue(f)===null;
 export const validBookingTeacher=(t:Teacher)=>t.active&&nonempty(t.user_id);
 export function bookingDraft(old?:Subscription):BookingDraft{
   return {family_id:old?.family_id??'',child_id:old?.child_id??'',teacher_id:old?.teacher_id??'',package_id:old?.package?.id??'',currency:'',start_date:'',end_date:'',tz:old?.schedule_tz??'',schedules:old?.schedules.map(s=>({weekday:s.weekday,start_local:s.start_local}))??[],override_reason:'',backdate_reason:''};

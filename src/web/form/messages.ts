@@ -76,6 +76,12 @@ export const FORM_MESSAGES = {
   minLength: ({ label, params }: FormMessageContext) => `${label}: ${arabicDigits(params?.min ?? 0)} حروف على الأقل.`,
   /** إقرار لازم يتعلّم قبل الحفظ. `label` اسم قصير للحقل، مش نص الإقرار كله. */
   mustConfirm: ({ label }: FormMessageContext) => `علّم على «${label}» عشان تكمل.`,
+  /** الأسرة مش متاحة للحجز: محذوفة أو مدموجة أو مجهولة أو مرحلتها «غير مؤهل». */
+  family_not_eligible: 'الأسرة دي مش متاحة للحجز — محذوفة أو مدموجة في أسرة تانية أو مرحلتها «غير مؤهل». راجع صفحة الأسرة.',
+  /** التواصل مع الأسرة متوقف. */
+  family_contact_stopped: 'التواصل مع الأسرة دي متوقف. راجع حالة الأسرة قبل ما تحجز.',
+  /** عدد المواعيد مش مطابق للي الباقة بتطلبه: `params.need` المطلوب و`params.have` المضاف. */
+  scheduleSlotCount: ({ params }: FormMessageContext) => `الباقة دي محتاجة ${arabicDigits(params?.need ?? 0)} مواعيد في الأسبوع، وضفت ${arabicDigits(params?.have ?? 0)}.`,
   /** خانة بحث لازم تتملى قبل ما نجيب البيانات. */
   lookupRequired: ({ label }: FormMessageContext) => `اكتب ${label} الأول.`,
   /** تاريخ في الماضي لميعاد المفروض يكون في المستقبل. */

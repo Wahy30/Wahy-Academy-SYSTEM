@@ -224,6 +224,8 @@ export const PRIVACY_REGISTRY: Record<string, TablePrivacy> = {
     other: [
       ...BASE, 'subscription_id', 'family_id', 'schedule_id', 'local_date', 'teacher_id', 'starts_at', 'duration_min', 'reason_key', 'status',
       'opened_at', 'resolution_key', 'resolved_lesson_id', 'resolved_at', 'resolved_by',
+      // ٩ ديسمبر ٢٠٢٦: رقم مرجعي مقروء للتضارب (CONF/YYYY/NNNNN) زي SUB/2026/00001 — مرجع مشرف، مش بيانات شخصية.
+      'conflict_no',
     ],
   },
   lessons: {

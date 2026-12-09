@@ -129,6 +129,18 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
     return hit?.label ?? selectedLabel ?? '';
   }, [value, options, loaded.options, selectedLabel]);
 
+  // ٩ ديسمبر ٢٠٢٦: القايمة تتقفل بس بفعل من الموظف — اختيار، Esc، أو ضغط برّه.
+  // شيلنا الإغلاق على `blur`: أي فقد فوكس عابر (إعادة رسم الخانة، أو عنصر تاني خد الفوكس)
+  // كان بيقفل القايمة والموظف لسه بيكتب، وده اللي ظهر في قايمة المدرس على الستيدج.
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: MouseEvent) => {
+      if (wrap.current && !wrap.current.contains(event.target as Node)) close();
+    };
+    document.addEventListener('mousedown', outside, true);
+    return () => document.removeEventListener('mousedown', outside, true);
+  }, [open]);
+
   const openList = () => {
     if (disabled || open) return;
     setOpen(true);
@@ -186,8 +198,7 @@ export function SearchSelect({ label, value, onChange, options = [], load, place
     : null;
 
   return <div className={className ? 'search-select ' + className : 'search-select'} ref={wrap}
-    onFocus={openList} onKeyDown={onKeyDown}
-    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
+    onFocus={openList} onKeyDown={onKeyDown}>
     <TextField label={label} ariaLabel={ariaLabel} id={fieldId} value={open ? query : chosen} required={required} disabled={disabled}
       error={message} help={help} autoFocus={autoFocus} autoComplete="off" placeholder={open ? (placeholder ?? emptyLabel) : chosen || (placeholder ?? emptyLabel)}
       inputAttrs={{

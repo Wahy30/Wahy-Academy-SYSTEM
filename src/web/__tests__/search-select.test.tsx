@@ -27,6 +27,23 @@ async function mount(element: React.ReactElement) {
   return { host, root, box, close: async () => { await act(async () => root.unmount()); host.remove(); } };
 }
 
+// ٩ ديسمبر ٢٠٢٦: عيب الستيدج — قايمة المدرس كانت بتختفي لوحدها بعد ثانيتين من الكتابة.
+// القاعدة: القايمة تتقفل بس لما الموظف يختار، أو يدوس Esc، أو يدوس برّه. مفيش إغلاق بالوقت ولا بفقد فوكس عابر.
+it('القايمة بتفضل مفتوحة بعد ما الكتابة تهدى، وفقد الفوكس العابر مش بيقفلها — الضغط برّه بس', async () => {
+  const load = vi.fn(async () => ({ options: [{ key: 't1', label: 'مدرس QA-INSTINCT' }, { key: 't2', label: 'مدرس تاني' }], nextCursor: null }));
+  const { host, box, close } = await mount(<SearchSelect label="المدرس" value="" onChange={() => {}} load={load} />);
+  await act(async () => { box.focus(); });
+  await type(box, 'QA');
+  await settle(2600);
+  expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+  expect(shown(host)).toContain('مدرس QA-INSTINCT');
+  await act(async () => { box.blur(); });
+  expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+  await act(async () => { document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); });
+  expect(host.querySelector('[role="listbox"]')).toBeNull();
+  await close();
+});
+
 afterEach(() => vi.unstubAllGlobals());
 
 it('typing part of a name returns every close name, with Arabic normalization', async () => {

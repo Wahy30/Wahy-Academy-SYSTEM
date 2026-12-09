@@ -1,4 +1,4 @@
-# CI تجريبي (pilot): بيبني الواجهة (build:web) على كل push لفروع pilot/** وعلى أي PR. الـ typecheck والاختبارات في workflow اسمه Tests (sharded).
+# CI تجريبي (pilot): بيبني الواجهة (build:web) على كل push لفروع pilot/** وعلى أي PR. الـ typecheck والاختبارات في workflow اسمه Full tests (١٦ شارد LPT)؛ والشارد الكامل ٤٨ في Full suite (48 shards) وقبل النشر بس.
 # صلاحيات قراءة بس، من غير أي secrets أو deploy.
 name: CI
 

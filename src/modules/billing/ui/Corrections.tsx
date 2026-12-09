@@ -20,7 +20,7 @@ import { loadOverdue, overdueSummary } from './overdue-client';
 
 type PaymentFacts = { payment: { id: string; family_id: string; amount: number; currency: Currency; paid_at: string; kind: string; reversed: boolean; refunded: number }; allocations: { id: string; invoice_id: string; amount: number; invoice_reference?: string | null; invoice_status: string; invoice_balance: number; credit_blocked?: boolean | number }[] };
 type CreditLot = { id: string; source_type: string; source_id: string; currency: Currency; original_amount: number; balance: number; invoice_id: string | null; reference?: string | null; payment_id?: string | null };
-type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; approved_by: string | null }[] };
+type Setup = { enabled: boolean; requesters: { id: string; name: string; role: string }[]; pending: { id: string; payment_id: string; amount: number; currency: Currency; reason_code: string; created_at: string; code: string | null; approved_by: string | null }[] };
 // تسميات أسباب العكس والمرتجع بقت من ملف مشترك واحد (مراجعة 7 ديسمبر 2026).
 import { REVERSAL_REASONS, REFUND_REASONS } from './reversal-reasons';
 import { WRITE_FAIL_STEPS, type UiErrorCode } from '../../../shared/error-text';
@@ -289,6 +289,8 @@ export function useRefundApproval() {
 function RefundApprove({ setup }: { setup: Setup }) {
   const lookup = usePaymentLookup(), [amountText, setAmount] = useState(''), [reason, setReason] = useState('service_cancelled'), [who, setWho] = useState('');
   const approval = useRefundApproval(), key = approval.key, code = approval.done, busy = approval.busy;
+  // ٩ ديسمبر ٢٠٢٦: الكود اللي بيتعرض للموظف بقى اللي جاي من السيرفر (٨ محارف) مش الـUUID اللي في التاب.
+  const [issued, setIssued] = useState<string | null>(null);
   const [error, setError] = useState<ScreenError | null>(null);
   // Credit lots (from confirmed credit notes) on this payment's invoices: a confirmed invoice is refunded only from one of them.
   // ٩ ديسمبر ٢٠٢٦: القراءة دي كانت بتقع على `setLots([])` فالفشل كان بيبان «مفيش أرصدة دائنة»،
@@ -309,10 +311,10 @@ function RefundApprove({ setup }: { setup: Setup }) {
     const allocations = split(); if (!p || !allocations || amount === null) { setError({ code: 'validation', detail: 'المبلغ أكبر من المتبقي على الفواتير المختارة. قلّل المبلغ أو ضيف فاتورة تانية.' }); return; }
     setError(null);
     let failed: unknown = null;
-    const out = await approval.submit(async (k) => { try { await api('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); } catch (e) { failed = e; throw e; } });
+    const out = await approval.submit(async (k) => { try { const made = await api<{ approval_id: string; code?: string | null }>('POST', '/billing/refund-approvals', { payment_id: p.id, amount, currency: p.currency, reason_code: reason, allocations, idempotency_key: k, requester_user_id: who, ...(lot ? { credit_lot_id: lot.id } : {}) }, undefined, REFUND_CONFLICTS); setIssued(made.code ?? null); } catch (e) { failed = e; throw e; } });
     if (out === 'error') setError({ code: 'internal', detail: failed instanceof RequestError ? 'الاتصال اتقطع قبل ما نتأكد إن الموافقة اتسجلت. البيانات والمفتاح محفوظين زي ما هم، فتقدر تعيد بنفس البيانات.' : errorText(failed) });
   };
-  const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); approval.begin(); };
+  const fresh = () => { setAmount(''); setWho(''); setLotId(''); setError(null); setIssued(null); approval.begin(); };
   if (!setup.requesters.length) return <p className="hint">محتاج حساب إدارة أو مالك تاني نشط عشان يسجّل المرتجع.</p>;
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (valid) void submit(); }}><FormSection legend="1. موافقة على مرتجع">
     <PaymentLookup lookup={lookup} />
@@ -324,7 +326,7 @@ function RefundApprove({ setup }: { setup: Setup }) {
       <LabelSelect label="اللي هيسجّل المرتجع" value={who} options={setup.requesters.map((u) => ({ key: u.id, label: u.name }))} onChange={setWho} />
     </div>
     {error && <ErrorState code={error.code} detail={error.detail} fixSteps={WRITE_FAIL_STEPS} />}
-    {code && <FormNotices items={[{ key: 'refund-code', tone: 'neutral', role: 'status', content: <>اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{code}</bdi></> }]} />}
+    {code && <FormNotices items={[{ key: 'refund-code', tone: 'neutral', role: 'status', content: <>اتوافق على المرتجع. ابعت الكود ده للي هيسجّله: <bdi dir="ltr" className="cell-id">{issued ?? code}</bdi></> }]} />}
     <div className="billing-form-footer">{!key || code
       ? <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy) }} onClick={fresh} label={<>إعادة ضبط الموافقة</>} />
       : <ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !valid) }} type="submit" label={<>وافق على المرتجع</>} />}</div>
@@ -348,7 +350,7 @@ function RefundRecord({ setup, onDone }: { setup: Setup; onDone: () => void }) {
   };
   return <form noValidate className="billing-form" onSubmit={(e) => { e.preventDefault(); if (pick && code.trim()) void submit(); }}><FormSection legend="2. تسجيل مرتجع اتوافق عليه">{reasonNode}
     {setup.pending.length === 0 ? <EmptyState message={`مفيش مرتجعات مستنياك.`} /> : <>
-      <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') }))} onChange={setPick} />
+      <div className="billing-fields"><LabelSelect label="المرتجع" value={pick} options={setup.pending.map((a) => ({ key: a.id, label: (a.amount / 100).toFixed(2) + ' ' + a.currency + ' · ' + label(REFUND_REASONS, a.reason_code) + (a.approved_by ? ' · وافق ' + a.approved_by : '') + (a.code ? ' · كود ' + a.code : '') }))} onChange={setPick} />
         <TextField label="كود الموافقة" dir="ltr" value={code} onChange={setCode} /></div>
       {notice && <FormNotices items={[{ key: 'notice', tone: 'neutral', role: notice.ok ? 'status' : 'alert', content: notice.text }]} />}
       <div className="billing-form-footer"><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !pick || !code.trim()) }} type="submit" label={<>سجّل المرتجع</>} /><ActionButton shape="legacy" reasonVisible={false} action={{ visible: true, allowed: !(busy || !pick) }} className="secondary" onClick={() => void cancel()} label={<>إلغاء الموافقة دي</>} /></div></>}

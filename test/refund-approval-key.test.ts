@@ -64,3 +64,21 @@ it('المرتجع ينفّذه نفس الموظف المسمّى وبنفس م
   // نفس المسمّى بمفتاح مختلف: نفس السبب (الربط بمفتاح الموافقة)
   await expect(recordRefund(ctx(owner2),{approval_id:appr.approval_id,idempotency_key:crypto.randomUUID()})).rejects.toMatchObject({code:'conflict',reasonCode:'refund_approval_unavailable'});
 },120000);
+
+it('كود الموافقة القصير: بيتولّد ويتخزن مع البصمة، بيسجّل المرتجع بدل الـUUID، والكود الغلط بيترفض',async()=>{
+  await setup();
+  const {paymentId,allocations}=await legacyPayment();
+  const key=crypto.randomUUID();
+  const appr=await createRefundApproval(ctx(),{payment_id:paymentId,amount:300,currency:'USD',reason_code:'service_cancelled',requester_user_id:'u_owner2',idempotency_key:key,allocations:[{allocation_id:allocations[0]!.id,amount:300}]});
+  expect(appr.code).toMatch(/^[23456789ABCDEFGHJKMNPQRSTUVWXYZ]{8}$/);
+  expect((await stmt('SELECT display_code FROM refund_approvals WHERE id=?1',appr.approval_id).first<{display_code:string}>())!.display_code).toBe(appr.code);
+  // كود مش بتاع الموافقة دي: مرفوض، والرسالة بتقول اسم اللي اعتمد.
+  let msg='';
+  try{await recordRefund(ctx(owner2),{approval_id:appr.approval_id,idempotency_key:'ZZZZZZZZ'});throw Error('expected rejection');}
+  catch(e){msg=String((e as {message?:string}).message??'');}
+  expect(msg).toContain('الموافقة دي مسجلة باسم');
+  // الكود الصح بحروف صغيرة: بيتقبل، وإعادة المحاولة بترجع نفس المرتجع (البصمة هي المخزنة).
+  const first=await recordRefund(ctx(owner2),{approval_id:appr.approval_id,idempotency_key:appr.code!.toLowerCase()});
+  expect((await recordRefund(ctx(owner2),{approval_id:appr.approval_id,idempotency_key:appr.code!})).refund_id).toBe(first.refund_id);
+  expect((await stmt('SELECT COUNT(*) n FROM refunds WHERE approval_id=?1',appr.approval_id).first<{n:number}>())!.n).toBe(1);
+},120000);
